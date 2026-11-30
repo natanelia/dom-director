@@ -38,6 +38,64 @@ class SurfaceTests(BrowserFixture):
             if css.startswith('transform'):
                 self.page.evaluate('document.querySelector("#viewport").style.transform="rotate(15deg)"')
             self.assertEqual(self.page.evaluate('(()=>{const c=sdk.createCamera(options());const kind=c.surface.kind;c.destroy();return kind})()'),'overlay-only')
+    def test_positioned_opt_in_preserves_preflight_and_skips_descendant_style_reads(self):
+        cases = [
+            (12, False, None, 'managed-dom', None),
+            (12, True, None, 'managed-dom', None),
+            (12, False, 'fixed', 'overlay-only', 'POSITIONED_DESCENDANT'),
+            (12, False, 'sticky', 'overlay-only', 'POSITIONED_DESCENDANT'),
+            (12, True, 'fixed', 'managed-dom', None),
+            (12, True, 'sticky', 'managed-dom', None),
+            (10000, False, None, 'managed-dom', None),
+            (10000, True, None, 'managed-dom', None),
+            (10001, False, None, 'overlay-only', 'PREFLIGHT_LIMIT'),
+            (10001, True, None, 'overlay-only', 'PREFLIGHT_LIMIT'),
+        ]
+        for count, allow, positioned, kind, warning in cases:
+            with self.subTest(count=count, allow=allow, positioned=positioned):
+                result=self.page.evaluate('''({count,allow,positioned})=>{
+                  const opts=options(), scene=opts.scene, group=document.createElement('div');
+                  for(let i=1;i<count;i++){
+                    const child=document.createElement('div');
+                    if(i===3&&positioned)child.style.position=positioned;
+                    group.append(child);
+                  }
+                  scene.replaceChildren(group);
+                  const originalStyle=scene.style.cssText, original=window.getComputedStyle;
+                  let reads=0,surface;
+                  window.getComputedStyle=function(element,...args){
+                    if(element!==scene&&scene.contains(element))reads++;
+                    return original.call(this,element,...args);
+                  };
+                  try{surface=sdk.createSurface({...opts,allowPositioned:allow});}
+                  finally{window.getComputedStyle=original;}
+                  const result={kind:surface.kind,warning:surface.warnings[0]?.code??null,reads};
+                  try{surface.apply({x:10,y:20,scale:2});}
+                  finally{surface.destroy();surface.destroy();}
+                  result.restored=scene.style.cssText===originalStyle&&scene.firstElementChild===group&&
+                    scene.querySelectorAll('*').length===count;
+                  return result;
+                }''',{'count':count,'allow':allow,'positioned':positioned})
+                self.assertEqual(result['kind'],kind,result)
+                self.assertEqual(result['warning'],warning,result)
+                self.assertTrue(result['restored'],result)
+                if allow:self.assertEqual(result['reads'],0,result)
+    def test_positioned_opt_in_does_not_bypass_transform_or_overlay_policy(self):
+        result=self.page.evaluate('''()=>{
+          const opts=options();
+          opts.viewport.style.transform='rotate(15deg)';
+          const transformed=sdk.createSurface({...opts,allowPositioned:true});
+          const fallback={kind:transformed.kind,warning:transformed.warnings[0]?.code};
+          transformed.destroy();opts.viewport.style.transform='';
+          const overlay=sdk.createSurface({...opts,allowPositioned:true,kind:'overlay-only'});
+          try{overlay.apply({x:10,y:20,scale:2});
+            return {fallback,kind:overlay.kind,pose:overlay.pose,warnings:overlay.warnings};}
+          finally{overlay.destroy();}
+        }''')
+        self.assertEqual(result['fallback'],{'kind':'overlay-only','warning':'UNSUPPORTED_TRANSFORM'})
+        self.assertEqual(result['kind'],'overlay-only')
+        self.assertEqual(result['pose'],{'x':0,'y':0,'scale':1})
+        self.assertEqual(result['warnings'],[])
     def test_ownership_conflict_preserves_host_change(self):
         code=self.page.evaluate('''() => {const c=sdk.createCamera(options());c.surface.apply({x:1,y:2,scale:1});let error;try{sdk.createCamera(options())}catch(e){error=e.diagnostic.code}document.querySelector('#scene').style.transform='translateX(99px)';c.destroy();return error}''')
         self.assertEqual(code,'SURFACE_BUSY');self.assertEqual(self.page.locator('#scene').evaluate('(el)=>el.style.transform'),'translateX(99px)')

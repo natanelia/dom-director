@@ -16,8 +16,13 @@ export function mountControls(director,container){
   const position=doc.createElement('output');position.setAttribute('aria-live','off');
   const choices=doc.createElement('div');choices.setAttribute('role','group');choices.setAttribute('aria-label','Choose the next scene');
   const details=doc.createElement('details'),summary=doc.createElement('summary'),transcript=doc.createElement('div');summary.textContent='Read transcript';details.append(summary,transcript);
-  const hintText=doc.createElement('p');hintText.dataset.directorHint='';hintText.hidden=true;hintText.setAttribute('aria-live','polite');hintText.setAttribute('aria-atomic','true');
-  root.append(toolbar,status,hintText,caption,progressLabel,position,choices,details);container.append(root);
+  // Keep the announcement region mounted and exposed to assistive technology
+  // even before the first hint. A hidden live region cannot reliably announce its reveal.
+  const hintRegion=doc.createElement('div');hintRegion.setAttribute('aria-live','polite');hintRegion.setAttribute('aria-atomic','true');
+  const emptyHintStyle='position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap';
+  hintRegion.style.cssText=emptyHintStyle;
+  const hintText=doc.createElement('p');hintText.dataset.directorHint='';hintText.hidden=true;hintRegion.append(hintText);
+  root.append(toolbar,status,hintRegion,caption,progressLabel,position,choices,details);container.append(root);
   const buttons={};let destroyed=false,description=null,choiceSignature='',lastStatus='',lastText='',hintScope=null,hintIndex=-1;
   function on(el,name,callback){el.addEventListener(name,callback);cleanups.push(()=>el.removeEventListener(name,callback));}
   function report(result){if(result&&typeof result.then==='function'){result.then(report,()=>{if(!destroyed)status.textContent='The host operation failed.';});return;}if(destroyed)return;if(result?.ok===false){status.textContent=result.diagnostics[0]?.message||'This command is unavailable.';lastStatus='';}else update();}
@@ -43,7 +48,10 @@ export function mountControls(director,container){
   function renderHints(state){
     const hints=syncHintScope(state),visible=hintIndex>=0;
     buttons.hint.hidden=hints.length===0;
-    hintText.hidden=!visible;
+    if(hintText.hidden===visible){
+      hintText.hidden=!visible;
+      hintRegion.style.cssText=visible?'':emptyHintStyle;
+    }
     setText(hintText,visible?hints[hintIndex]:'');
     setText(buttons.hint,!visible?'Show hint':hintIndex<hints.length-1?'Show next hint':'Hide hints');
   }
