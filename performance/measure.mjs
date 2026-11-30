@@ -19,10 +19,14 @@ window.measureWorkload=async({count,updating,kind,runs=20,warmup=5,frames=30})=>
   fixture(count);await nextFrame();await nextFrame();const data=[];
   for(let run=-warmup;run<runs;run++){
     surface.scene.style.transform='';surface.scene.style.transformOrigin='';
-    const timing=scheduler();let director=null;const before=performance.now();
+    const timing=scheduler();let director=null,setupPhasesMs=null;const before=performance.now();
     if(kind==='sdk'){
       director=createDirector({surface,scheduler:timing,targets:{'app.target':()=>$('target')}});
-      const loaded=director.load(script);if(!loaded.ok)throw Error(JSON.stringify(loaded));
+      const constructed=performance.now();
+      const loaded=director.load(script);
+      const prepared=performance.now();
+      if(!loaded.ok)throw Error(JSON.stringify(loaded));
+      setupPhasesMs={construct:constructed-before,load:prepared-constructed};
       if(director.surface.kind!=='managed-dom')throw Error('Benchmark unexpectedly fell back to overlays');
     }else if(kind==='direct')surface.scene.style.transformOrigin='0 0';
     const setupMs=performance.now()-before;
@@ -48,10 +52,25 @@ window.measureWorkload=async({count,updating,kind,runs=20,warmup=5,frames=30})=>
     }
     director?.destroy();if(timing.pending())throw Error('Scheduled work survived destroy');
     surface.scene.style.transform='';surface.scene.style.transformOrigin='';
-    if(run>=0)data.push({setupMs,cpu,intervals,geometryReads:reads});
+    if(run>=0)data.push({setupMs,...(setupPhasesMs&&{setupPhasesMs}),cpu,intervals,geometryReads:reads});
   }
   const cpu=data.flatMap(r=>r.cpu),intervals=data.flatMap(r=>r.intervals);
-  return {count,updating,kind,runs,warmup,frames,summary:{cpuP50Ms:quantile(cpu,.5),cpuP95Ms:quantile(cpu,.95),cpuMaxMs:Math.max(...cpu),frameIntervalP95Ms:quantile(intervals,.95),setupP95Ms:quantile(data.map(r=>r.setupMs),.95),maxGeometryReads:Math.max(...data.map(r=>r.geometryReads))},runsData:data};
+  const summary={cpuP50Ms:quantile(cpu,.5),cpuP95Ms:quantile(cpu,.95),cpuMaxMs:Math.max(...cpu),frameIntervalP95Ms:quantile(intervals,.95),setupP95Ms:quantile(data.map(r=>r.setupMs),.95),maxGeometryReads:Math.max(...data.map(r=>r.geometryReads))};
+  if(kind==='sdk'){
+    summary.setupPhases=Object.fromEntries(['construct','load'].map(phase=>{
+      const samples=data.map(run=>run.setupPhasesMs[phase]);
+      return [phase,{p50Ms:quantile(samples,.5),p95Ms:quantile(samples,.95)}];
+    }));
+  }
+  if(updating){
+    // Host writes occur on frame 0, 4, 8, ...; deferred mutation invalidation
+    // can be observed on the next frame. Preserve the aggregate CPU gate.
+    summary.cpuByFramePhase=Object.fromEntries([['write',0],['afterWrite',1],['other',2]].map(([phase,offset])=>{
+      const samples=data.flatMap(run=>run.cpu.filter((_,index)=>offset===2?index%4>=2:index%4===offset));
+      return [phase,{samples:samples.length,p50Ms:quantile(samples,.5),p95Ms:quantile(samples,.95)}];
+    }));
+  }
+  return {count,updating,kind,runs,warmup,frames,summary,runsData:data};
 };
 window.checkCleanup=async(cycles=100)=>{
   fixture(100);await nextFrame();const scene=surface.scene,original=[scene.style.cssText,surface.viewport.style.cssText,surface.overlay.style.cssText],target=$('target');
