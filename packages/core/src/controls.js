@@ -73,6 +73,33 @@ export function mountControls(director,container){
       event.preventDefault();const state=director.inspect();report(director.seek({timeMs:Math.max(0,Math.min(state.durationMs,state.timeMs+(event.key==='ArrowRight'?5000:-5000)))}));
     }
   });
+  function appendTimedCaptions(section,scene){
+    if(!scene.captions.length)return;
+    const toggle=doc.createElement('button'),list=doc.createElement('ul');
+    toggle.type='button';toggle.textContent='Show timed captions';toggle.setAttribute('aria-expanded','false');
+    list.hidden=true;list.dataset.directorTimedCaptions='';
+    // Create the caption buttons only when requested, not for every scene at mount.
+    toggle.addEventListener('click',()=>{
+      if(destroyed||!root.contains(toggle))return;
+      if(list.hidden&&!list.childElementCount){
+        for(const cue of scene.captions){
+          const item=doc.createElement('li'),jump=doc.createElement('button');
+          const fraction=cue.startMs%1000;
+          jump.type='button';jump.dataset.directorCaptionJump='';
+          jump.textContent=time(cue.startMs)+(fraction?'.'+String(fraction).padStart(3,'0'):'')+' — '+cue.text;
+          jump.style.cssText='max-width:100%;overflow-wrap:anywhere;white-space:pre-wrap;text-align:start';
+          jump.addEventListener('click',()=>{
+            if(!destroyed&&root.contains(jump))report(director.seek({sceneId:scene.id,timeMs:cue.startMs}));
+          });
+          item.append(jump);list.append(item);
+        }
+      }
+      list.hidden=!list.hidden;
+      toggle.setAttribute('aria-expanded',String(!list.hidden));
+      setText(toggle,list.hidden?'Show timed captions':'Hide timed captions');
+    });
+    section.append(toggle,list);
+  }
   function rebuild(info){
     description=info;transcript.replaceChildren();
     modeSelect.replaceChildren();
@@ -83,7 +110,7 @@ export function mountControls(director,container){
       const section=doc.createElement('section'),heading=doc.createElement('h3'),paragraph=doc.createElement('p'),jump=doc.createElement('button');
       heading.textContent=scene.title;paragraph.textContent=scene.transcript||scene.summary;jump.type='button';jump.textContent='Go to '+scene.title;
       jump.addEventListener('click',()=>report(director.seek({sceneId:scene.id,timeMs:0})));
-      section.append(heading,paragraph,jump);transcript.append(section);
+      section.append(heading,paragraph,jump);appendTimedCaptions(section,scene);transcript.append(section);
     }
   }
   function update(){
