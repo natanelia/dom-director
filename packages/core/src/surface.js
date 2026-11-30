@@ -32,8 +32,11 @@ export function createSurface({viewport, scene, overlay, kind='managed-dom', all
       checkChain(scene,null,win);
       const walker=doc.createTreeWalker(scene,win.NodeFilter.SHOW_ELEMENT); let node, count=0;
       while ((node=walker.nextNode()) && ++count<=10000) {
-        if (['fixed','sticky'].includes(win.getComputedStyle(node).position) && !allowPositioned)
-          throw new DirectorError('POSITIONED_DESCENDANT', 'Fixed/sticky children require explicit host opt-in or overlay-only mode.');
+        if (!allowPositioned) {
+          const position=win.getComputedStyle(node).position;
+          if (position==='fixed' || position==='sticky')
+            throw new DirectorError('POSITIONED_DESCENDANT', 'Fixed/sticky children require explicit host opt-in or overlay-only mode.');
+        }
       }
       requireValue(count<=10000,'PREFLIGHT_LIMIT','Surface preflight exceeded 10,000 elements.');
     } catch (error) { if (!(error instanceof DirectorError)) throw error; strategy='overlay-only';warnings.push(error.diagnostic); }
