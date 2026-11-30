@@ -37,3 +37,31 @@ test('dynamic target visibility is checked even when numeric geometry is unchang
   const {state,cache}=fixture();cache.measure(['point']);state.visible=false;
   assert.throws(()=>cache.measure(['point']),e=>e.diagnostic.code==='TARGET_HIDDEN');cache.destroy();
 });
+
+
+test('authored target membership changes do not count as geometric movement',()=>{
+  const {state,registry,cache}=fixture();
+  let otherX=100;
+  registry.register('other',{label:'Other',dynamic:true,bounds:()=>({x:otherX,y:10,width:30,height:40,space:'scene'})});
+  const first=cache.measure(['point']);state.x+=.03;
+  const added=cache.measure(['point','other']);
+  assert.equal(added.geometryRevision,first.geometryRevision);
+  assert.deepEqual(added.bounds.point.rect,first.bounds.point.rect);
+  assert.equal(added.bounds.other.rect.x,100);
+  // A real accumulated movement still counts after adding a dependency.
+  state.x+=.03;
+  const moved=cache.measure(['point','other']);
+  assert.equal(moved.geometryRevision,first.geometryRevision+1);
+  const retired=cache.measure(['other']);
+  assert.equal(retired.geometryRevision,moved.geometryRevision);
+  assert.deepEqual(Object.keys(retired.bounds),['other']);
+  otherX+=20;
+  const changed=cache.measure(['other']);
+  assert.equal(changed.geometryRevision,moved.geometryRevision+1);
+  // Viewport movement is still significant even when all targets retire.
+  state.origin+=10;
+  const empty=cache.measure([]);
+  assert.equal(empty.geometryRevision,changed.geometryRevision+1);
+  assert.deepEqual(Object.keys(empty.bounds),[]);
+  cache.destroy();
+});

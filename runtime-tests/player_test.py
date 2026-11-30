@@ -101,6 +101,29 @@ class PlayerTests(BrowserFixture):
         self.assert_cursor_near(self.cursor_at('next',300),middle)
         self.assertEqual(self.page.evaluate('cursorInputs'),[])
         self.assertEqual(self.page.evaluate('clicks'),0)
+    def test_superseded_camera_target_can_unmount_after_overview(self):
+        result=self.page.evaluate('''() => {
+          const script=structuredClone(tour);
+          script.scenes[0].cues=[
+            {id:'first',kind:'camera',at:0,durationMs:500,target:'save'},
+            {id:'overview',kind:'camera',at:1000,durationMs:500,reset:true}
+          ];
+          window.director=create();
+          window.cameraDiagnostics=[];
+          director.on(event=>{if(event.detail?.diagnostic)cameraDiagnostics.push(event.detail.diagnostic.code)});
+          return director.load(script);
+        }''')
+        self.assertTrue(result['ok'],result)
+        self.assertTrue(self.page.evaluate('director.seek({timeMs:1500}).ok'))
+        self.page.evaluate("document.querySelector('#target').remove();director.registry.invalidate()")
+        state=self.page.evaluate('director.inspect()')
+        self.assertEqual(state['status'],'paused',state)
+        self.assertEqual(self.page.evaluate('cameraDiagnostics'),[])
+        self.assertTrue(self.page.evaluate('director.seek({timeMs:3000}).ok'))
+        self.assertEqual(self.page.evaluate('director.surface.pose'),{'x':0,'y':0,'scale':1})
+        self.page.evaluate('director.seek({timeMs:250})')
+        self.assertIn('TARGET_MISSING',self.page.evaluate('cameraDiagnostics'))
+        self.assertEqual(self.page.evaluate('director.inspect().status'),'error')
     def test_real_time_play_pause_seek_and_no_simulated_clicks(self):
         self.prepare();self.page.evaluate('director.play()')
         # A fixed delay does not guarantee the first animation frame has run.
