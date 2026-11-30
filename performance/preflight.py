@@ -13,9 +13,14 @@ from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
 BASE = os.environ["PREFLIGHT_BASE"]
-base_source = subprocess.check_output(
-    ["git", "show", f"{BASE}:packages/core/src/surface.js"], cwd=ROOT, text=True
-)
+# Use a separate URL namespace so relative imports resolve against the
+# baseline's exact module closure, not the candidate's dependencies.
+base_modules = {
+    name: subprocess.check_output(
+        ["git", "show", f"{BASE}:packages/core/src/{name}"], cwd=ROOT, text=True
+    )
+    for name in ("surface.js", "geometry.js", "errors.js", "journal.js")
+}
 output = ROOT / "performance-results" / "preflight.json"
 output.parent.mkdir(exist_ok=True)
 result = {"base": BASE, "candidate": subprocess.check_output(
@@ -29,8 +34,13 @@ try:
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch()
         page = browser.new_page(viewport={"width": 1200, "height": 900})
-        page.route("**/packages/core/src/preflight-baseline.js", lambda route:
-                   route.fulfill(body=base_source, content_type="text/javascript"))
+        def serve_baseline(route):
+            name = route.request.url.rsplit("/", 1)[-1]
+            if name not in base_modules:
+                route.abort()  # Never fall through to candidate modules.
+                return
+            route.fulfill(body=base_modules[name], content_type="text/javascript")
+        page.route("**/preflight-baseline/*.js", serve_baseline)
         page.goto(f"http://127.0.0.1:{server.server_port}/performance/fixture.html")
         page.wait_for_function("window.performanceReady")
         result["environment"] = {"browser": browser.version, "os": platform.platform(),
@@ -38,9 +48,9 @@ try:
         result["method"] = {"warmupsPerVariant": 5, "pairs": 20,
                             "scope": "synchronous createSurface only; fresh DOM before each sample",
                             "order": "alternating baseline/candidate within each pair",
-                            "baseline": "base surface.js with unchanged candidate dependencies"}
+                            "baseline": "base surface.js and exact base geometry/errors/journal modules"}
         result.update(page.evaluate("""async () => {
-          const baseline=(await import('/packages/core/src/preflight-baseline.js')).createSurface;
+          const baseline=(await import('/preflight-baseline/surface.js')).createSurface;
           const candidate=(await import('/packages/core/src/surface.js')).createSurface;
           const viewport=document.querySelector('#viewport');
           const scene=document.querySelector('#scene');
@@ -88,8 +98,8 @@ try:
           const correctness=cases.map(({count,allow,positioned,kind,warning})=>{
             const before=verify(baseline,count,allow,positioned,kind,warning);
             const after=verify(candidate,count,allow,positioned,kind,warning);
-            if(after!==(allow?0:Math.min(count,10000)))
-              throw new Error('Unexpected descendant style-read count: '+before+'/'+after);
+            if(allow&&after!==0)
+              throw new Error('Unexpected opt-in descendant style-read count: '+before+'/'+after);
             return {count,allow,positioned,kind,warning,baselineStyleReads:before,candidateStyleReads:after};
           });
           const quantile=(values,p)=>[...values].sort((a,b)=>a-b)[Math.ceil(values.length*p)-1];

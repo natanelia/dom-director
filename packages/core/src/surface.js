@@ -32,6 +32,7 @@ export function createSurface({viewport, scene, overlay, kind='managed-dom', all
       checkChain(scene,null,win);
       const walker=doc.createTreeWalker(scene,win.NodeFilter.SHOW_ELEMENT); let node, count=0;
       while ((node=walker.nextNode()) && ++count<=10000) {
+        // Opt-in accepts fixed/sticky semantics, not an unbounded tree walk.
         if (!allowPositioned) {
           const position=win.getComputedStyle(node).position;
           if (position==='fixed' || position==='sticky')

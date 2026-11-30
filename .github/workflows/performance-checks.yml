@@ -33,7 +33,12 @@ jobs:
         if: github.event_name == 'pull_request'
         env:
           PREFLIGHT_BASE: ${{ github.event.pull_request.base.sha }}
-        run: python3 -u performance/preflight.py
+        run: |
+          if git diff --quiet "$PREFLIGHT_BASE" HEAD -- packages/core/src/surface.js packages/core/src/geometry.js packages/core/src/errors.js packages/core/src/journal.js performance/preflight.py performance/fixture.html .github/workflows/performance-checks.yml; then
+            echo "Surface preflight inputs unchanged; paired measurement not needed."
+          else
+            python3 -u performance/preflight.py
+          fi
       - name: Retain raw measurement evidence only
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
