@@ -1,0 +1,526 @@
+{
+  "evidenceVersion": 1,
+  "pullRequest": 55,
+  "runUrl": "https://github.com/natanelia/dom-director/actions/runs/46445257054",
+  "reviewedHead": "a46959d2502198405f2c39939991d068a3d06d62",
+  "rawArtifactId": 15392105026,
+  "provenance": "Exact measurement JSON parsed from the completed workflow job log, prior to regression-test and harness-only hardening. Timings exclude paint, observer callbacks and whole-app startup.",
+  "measurement": {
+    "base": "56687c0fa26461fccc3bc79e5a74e38d5eee5ab3",
+    "candidate": "8eb25acc11901065d376c367cb9d48130042326f",
+    "complete": true,
+    "environment": {
+      "browser": "143.0.7499.4",
+      "os": "Linux-7.0.0-1018-aws-x86_64-with-glibc2.39",
+      "python": "3.13.18"
+    },
+    "method": {
+      "warmupsPerVariant": 5,
+      "pairs": 20,
+      "scope": "synchronous createSurface only; fresh DOM before each sample",
+      "order": "alternating baseline/candidate within each pair",
+      "baseline": "base surface.js with unchanged candidate dependencies"
+    },
+    "correctness": [
+      {
+        "count": 1000,
+        "allow": false,
+        "positioned": null,
+        "kind": "managed-dom",
+        "warning": null,
+        "baselineStyleReads": 1000,
+        "candidateStyleReads": 1000
+      },
+      {
+        "count": 1000,
+        "allow": true,
+        "positioned": null,
+        "kind": "managed-dom",
+        "warning": null,
+        "baselineStyleReads": 1000,
+        "candidateStyleReads": 0
+      },
+      {
+        "count": 1000,
+        "allow": false,
+        "positioned": "fixed",
+        "kind": "overlay-only",
+        "warning": "POSITIONED_DESCENDANT",
+        "baselineStyleReads": 1000,
+        "candidateStyleReads": 1000
+      },
+      {
+        "count": 1000,
+        "allow": false,
+        "positioned": "sticky",
+        "kind": "overlay-only",
+        "warning": "POSITIONED_DESCENDANT",
+        "baselineStyleReads": 1000,
+        "candidateStyleReads": 1000
+      },
+      {
+        "count": 1000,
+        "allow": true,
+        "positioned": "fixed",
+        "kind": "managed-dom",
+        "warning": null,
+        "baselineStyleReads": 1000,
+        "candidateStyleReads": 0
+      },
+      {
+        "count": 1000,
+        "allow": true,
+        "positioned": "sticky",
+        "kind": "managed-dom",
+        "warning": null,
+        "baselineStyleReads": 1000,
+        "candidateStyleReads": 0
+      },
+      {
+        "count": 10000,
+        "allow": true,
+        "positioned": null,
+        "kind": "managed-dom",
+        "warning": null,
+        "baselineStyleReads": 10000,
+        "candidateStyleReads": 0
+      },
+      {
+        "count": 10001,
+        "allow": false,
+        "positioned": null,
+        "kind": "overlay-only",
+        "warning": "PREFLIGHT_LIMIT",
+        "baselineStyleReads": 10000,
+        "candidateStyleReads": 10000
+      },
+      {
+        "count": 10001,
+        "allow": true,
+        "positioned": null,
+        "kind": "overlay-only",
+        "warning": "PREFLIGHT_LIMIT",
+        "baselineStyleReads": 10000,
+        "candidateStyleReads": 0
+      }
+    ],
+    "workloads": [
+      {
+        "count": 1000,
+        "allowPositioned": false,
+        "pairs": [
+          {
+            "baseline": 0.5,
+            "candidate": 0.40000000002328306
+          },
+          {
+            "candidate": 0.5,
+            "baseline": 0.5
+          },
+          {
+            "baseline": 0.39999999999417923,
+            "candidate": 0.39999999999417923
+          },
+          {
+            "candidate": 0.3000000000174623,
+            "baseline": 0.39999999999417923
+          },
+          {
+            "baseline": 0.5,
+            "candidate": 0.39999999999417923
+          },
+          {
+            "candidate": 0.5,
+            "baseline": 0.39999999999417923
+          },
+          {
+            "baseline": 0.40000000002328306,
+            "candidate": 0.29999999998835847
+          },
+          {
+            "candidate": 0.3000000000174623,
+            "baseline": 0.39999999999417923
+          },
+          {
+            "baseline": 0.39999999999417923,
+            "candidate": 0.39999999999417923
+          },
+          {
+            "candidate": 0.40000000002328306,
+            "baseline": 0.39999999999417923
+          },
+          {
+            "baseline": 0.5,
+            "candidate": 0.40000000002328306
+          },
+          {
+            "candidate": 0.3000000000174623,
+            "baseline": 0.6999999999825377
+          },
+          {
+            "baseline": 0.3000000000174623,
+            "candidate": 0.39999999999417923
+          },
+          {
+            "candidate": 0.29999999998835847,
+            "baseline": 0.3000000000174623
+          },
+          {
+            "baseline": 0.39999999999417923,
+            "candidate": 0.29999999998835847
+          },
+          {
+            "candidate": 0.3000000000174623,
+            "baseline": 0.29999999998835847
+          },
+          {
+            "baseline": 0.39999999999417923,
+            "candidate": 0.40000000002328306
+          },
+          {
+            "candidate": 0.29999999998835847,
+            "baseline": 0.29999999998835847
+          },
+          {
+            "baseline": 0.3000000000174623,
+            "candidate": 0.39999999999417923
+          },
+          {
+            "candidate": 0.29999999998835847,
+            "baseline": 0.3000000000174623
+          }
+        ],
+        "baseline": {
+          "p50Ms": 0.39999999999417923,
+          "p95Ms": 0.5,
+          "minMs": 0.29999999998835847,
+          "maxMs": 0.6999999999825377
+        },
+        "candidate": {
+          "p50Ms": 0.39999999999417923,
+          "p95Ms": 0.5,
+          "minMs": 0.29999999998835847,
+          "maxMs": 0.5
+        },
+        "pairedDeltaMs": {
+          "p50Ms": -2.9103830456733704e-11,
+          "p95Ms": 0.09999999997671694,
+          "minMs": -0.3999999999650754,
+          "maxMs": 0.10000000000582077
+        }
+      },
+      {
+        "count": 1000,
+        "allowPositioned": true,
+        "pairs": [
+          {
+            "baseline": 0.40000000002328306,
+            "candidate": 0.10000000000582077
+          },
+          {
+            "candidate": 0.10000000000582077,
+            "baseline": 0.39999999999417923
+          },
+          {
+            "baseline": 0.5,
+            "candidate": 0.20000000001164153
+          },
+          {
+            "candidate": 0.10000000000582077,
+            "baseline": 0.3000000000174623
+          },
+          {
+            "baseline": 0.29999999998835847,
+            "candidate": 0.10000000000582077
+          },
+          {
+            "candidate": 0,
+            "baseline": 0.39999999999417923
+          },
+          {
+            "baseline": 0.29999999998835847,
+            "candidate": 0.09999999997671694
+          },
+          {
+            "candidate": 0.20000000001164153,
+            "baseline": 0.39999999999417923
+          },
+          {
+            "baseline": 0.40000000002328306,
+            "candidate": 0.10000000000582077
+          },
+          {
+            "candidate": 0.10000000000582077,
+            "baseline": 0.39999999999417923
+          },
+          {
+            "baseline": 0.3000000000174623,
+            "candidate": 0.10000000000582077
+          },
+          {
+            "candidate": 0.10000000000582077,
+            "baseline": 0.3000000000174623
+          },
+          {
+            "baseline": 0.39999999999417923,
+            "candidate": 0.20000000001164153
+          },
+          {
+            "candidate": 0.10000000000582077,
+            "baseline": 0.39999999999417923
+          },
+          {
+            "baseline": 0.39999999999417923,
+            "candidate": 0.10000000000582077
+          },
+          {
+            "candidate": 0.09999999997671694,
+            "baseline": 0.40000000002328306
+          },
+          {
+            "baseline": 0.5,
+            "candidate": 0.10000000000582077
+          },
+          {
+            "candidate": 0.10000000000582077,
+            "baseline": 0.29999999998835847
+          },
+          {
+            "baseline": 0.39999999999417923,
+            "candidate": 0.09999999997671694
+          },
+          {
+            "candidate": 0,
+            "baseline": 0.39999999999417923
+          }
+        ],
+        "baseline": {
+          "p50Ms": 0.39999999999417923,
+          "p95Ms": 0.5,
+          "minMs": 0.29999999998835847,
+          "maxMs": 0.5
+        },
+        "candidate": {
+          "p50Ms": 0.10000000000582077,
+          "p95Ms": 0.20000000001164153,
+          "minMs": 0,
+          "maxMs": 0.20000000001164153
+        },
+        "pairedDeltaMs": {
+          "p50Ms": -0.29999999998835847,
+          "p95Ms": -0.1999999999825377,
+          "minMs": -0.39999999999417923,
+          "maxMs": -0.1999999999825377
+        }
+      },
+      {
+        "count": 10000,
+        "allowPositioned": false,
+        "pairs": [
+          {
+            "baseline": 3,
+            "candidate": 3.1999999999825377
+          },
+          {
+            "candidate": 3,
+            "baseline": 3.8999999999941792
+          },
+          {
+            "baseline": 3.3999999999941792,
+            "candidate": 4.800000000017462
+          },
+          {
+            "candidate": 3.2999999999883585,
+            "baseline": 3.6000000000058208
+          },
+          {
+            "baseline": 3.400000000023283,
+            "candidate": 2.8999999999941792
+          },
+          {
+            "candidate": 3.099999999976717,
+            "baseline": 3.7999999999883585
+          },
+          {
+            "baseline": 2.8999999999941792,
+            "candidate": 3
+          },
+          {
+            "candidate": 4.199999999982538,
+            "baseline": 3.8999999999941792
+          },
+          {
+            "baseline": 4.899999999994179,
+            "candidate": 2.8999999999941792
+          },
+          {
+            "candidate": 3,
+            "baseline": 3.1000000000058208
+          },
+          {
+            "baseline": 5.600000000005821,
+            "candidate": 2.8999999999941792
+          },
+          {
+            "candidate": 4.100000000005821,
+            "baseline": 3.099999999976717
+          },
+          {
+            "baseline": 3.3000000000174623,
+            "candidate": 3
+          },
+          {
+            "candidate": 3.2000000000116415,
+            "baseline": 3.1000000000058208
+          },
+          {
+            "baseline": 3.3999999999941792,
+            "candidate": 5.199999999982538
+          },
+          {
+            "candidate": 3.1000000000058208,
+            "baseline": 3.1000000000058208
+          },
+          {
+            "baseline": 3.099999999976717,
+            "candidate": 3.5
+          },
+          {
+            "candidate": 4.800000000017462,
+            "baseline": 3.2000000000116415
+          },
+          {
+            "baseline": 3,
+            "candidate": 3.3999999999941792
+          },
+          {
+            "candidate": 2.7999999999883585,
+            "baseline": 5.100000000005821
+          }
+        ],
+        "baseline": {
+          "p50Ms": 3.3000000000174623,
+          "p95Ms": 5.100000000005821,
+          "minMs": 2.8999999999941792,
+          "maxMs": 5.600000000005821
+        },
+        "candidate": {
+          "p50Ms": 3.1000000000058208,
+          "p95Ms": 4.800000000017462,
+          "minMs": 2.7999999999883585,
+          "maxMs": 5.199999999982538
+        },
+        "pairedDeltaMs": {
+          "p50Ms": 0,
+          "p95Ms": 1.6000000000058208,
+          "minMs": -2.7000000000116415,
+          "maxMs": 1.7999999999883585
+        }
+      },
+      {
+        "count": 10000,
+        "allowPositioned": true,
+        "pairs": [
+          {
+            "baseline": 3.2000000000116415,
+            "candidate": 0.5
+          },
+          {
+            "candidate": 0.29999999998835847,
+            "baseline": 2.900000000023283
+          },
+          {
+            "baseline": 3.3000000000174623,
+            "candidate": 0.1999999999825377
+          },
+          {
+            "candidate": 0.7999999999883585,
+            "baseline": 4.7000000000116415
+          },
+          {
+            "baseline": 4.7000000000116415,
+            "candidate": 0.39999999999417923
+          },
+          {
+            "candidate": 0.29999999998835847,
+            "baseline": 4.600000000005821
+          },
+          {
+            "baseline": 2.900000000023283,
+            "candidate": 0.29999999998835847
+          },
+          {
+            "candidate": 0.7999999999883585,
+            "baseline": 3.099999999976717
+          },
+          {
+            "baseline": 4.600000000005821,
+            "candidate": 0.29999999998835847
+          },
+          {
+            "candidate": 0.29999999998835847,
+            "baseline": 4.5
+          },
+          {
+            "baseline": 2.900000000023283,
+            "candidate": 0.40000000002328306
+          },
+          {
+            "candidate": 0.29999999998835847,
+            "baseline": 2.8999999999941792
+          },
+          {
+            "baseline": 4.600000000005821,
+            "candidate": 0.29999999998835847
+          },
+          {
+            "candidate": 0.7999999999883585,
+            "baseline": 3
+          },
+          {
+            "baseline": 3.6000000000058208,
+            "candidate": 0.20000000001164153
+          },
+          {
+            "candidate": 0.29999999998835847,
+            "baseline": 2.7999999999883585
+          },
+          {
+            "baseline": 4.100000000005821,
+            "candidate": 0.39999999999417923
+          },
+          {
+            "candidate": 0.3000000000174623,
+            "baseline": 4.5
+          },
+          {
+            "baseline": 2.900000000023283,
+            "candidate": 0.29999999998835847
+          },
+          {
+            "candidate": 0.7999999999883585,
+            "baseline": 4.7999999999883585
+          }
+        ],
+        "baseline": {
+          "p50Ms": 3.3000000000174623,
+          "p95Ms": 4.7000000000116415,
+          "minMs": 2.7999999999883585,
+          "maxMs": 4.7999999999883585
+        },
+        "candidate": {
+          "p50Ms": 0.29999999998835847,
+          "p95Ms": 0.7999999999883585,
+          "minMs": 0.1999999999825377,
+          "maxMs": 0.7999999999883585
+        },
+        "pairedDeltaMs": {
+          "p50Ms": -3.3999999999941792,
+          "p95Ms": -2.2999999999883585,
+          "minMs": -4.300000000017462,
+          "maxMs": -2.2000000000116415
+        }
+      }
+    ]
+  }
+}
