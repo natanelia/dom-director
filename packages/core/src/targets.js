@@ -40,7 +40,7 @@ const PIXEL_NOISE=0.05;
 const close=(a,b,keys,tolerance=PIXEL_NOISE)=>keys.every(key=>Math.abs(a[key]-b[key])<=tolerance);
 function sameGeometry(a,b,ids,scale){
   return a&&close(a.origin,b.origin,['x','y'])&&close(a.box,b.box,['x','y','width','height'])&&
-    Object.keys(a.bounds).length===ids.length&&ids.every(id=>a.bounds[id]&&
+    ids.every(id=>!Object.hasOwn(a.bounds,id)||
       a.bounds[id].space===b.bounds[id].space&&close(a.bounds[id].rect,b.bounds[id].rect,['x','y','width','height'],
         b.bounds[id].space==='scene'?PIXEL_NOISE/Math.min(a.scale,scale):PIXEL_NOISE));
 }
@@ -66,6 +66,14 @@ export function createGeometryCache(surface,registry){
       ordered.forEach((id,i)=>{bounds[id]=resolved[i].virtual?{...resolved[i],revision:surface.revision}:base.bounds[index++];});
       const measured={...base,bounds,registryRevision:registry.revision},scale=surface.pose.scale;
       if(!sameGeometry(accepted,measured,ordered,scale)){accepted=numericGeometry(measured,ordered,scale);generation++;}
+      else if(key!==next){
+        // Authored cue boundaries can add or retire dependencies without any
+        // geometric movement. Keep shared accepted coordinates (and their
+        // deadband) while dropping retired bounds and accepting new ones.
+        // Only actual movement should trigger the renderer's camera correction.
+        accepted.bounds=Object.fromEntries(ordered.map(id=>[id,Object.hasOwn(accepted.bounds,id)
+          ?accepted.bounds[id]:{space:bounds[id].space,rect:{...bounds[id].rect}}]));
+      }
       // Keep fresh element identity/revisions, but do not feed measurement noise
       // back into the camera sampler on a logically unchanged measurement.
       for(const id of ordered)bounds[id]={...bounds[id],rect:{...accepted.bounds[id].rect}};

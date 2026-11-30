@@ -52,7 +52,7 @@ Offer named presets: `gentle`, `direct`, `overview`, and `instant`. Resolve pres
 
 P0 avoids rotation, overshooting springs, depth blur, and large parallax effects. A path-planning extension may zoom out before a long pan, preserve context, avoid crossing sensitive regions, or enforce maximum apparent motion. These are proposed UX heuristics, not mathematically guaranteed comfort. Honor user motion preferences over script settings.
 
-Within a scene, a completed replacement camera shot establishes its own absolute pose. Earlier camera targets no longer need to stay mounted after that boundary, unless another still-active cue independently uses them. During a transition the starting shot and destination remain necessary; seeking back to an unavailable shot still reports the normal target diagnostic. This lets live applications replace panels without requiring obsolete DOM elements to survive indefinitely.
+Within a scene, a completed replacement camera shot establishes its own absolute pose. Earlier camera targets no longer need to stay mounted after that boundary, unless another still-active cue independently uses them. During a transition the starting shot and destination remain necessary; seeking back to an unavailable shot still reports the normal target diagnostic. This lets live applications replace panels without requiring obsolete DOM elements to survive indefinitely. Adding or retiring cue dependencies alone does not start a layout-change camera correction; actual changes in the geometry of retained targets or the viewport still do.
 
 ## Layout changes and target following
 

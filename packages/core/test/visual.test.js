@@ -55,3 +55,20 @@ test('completed replacement shots no longer depend on superseded camera targets'
   assert.deepEqual(sampleVisual(shots,2500,{},box).camera,{x:0,y:0,scale:1});
   assert.throws(()=>sampleVisual(shots,300,{},box),e=>e.diagnostic.code==='TARGET_MISSING');
 });
+
+
+test('a superseded camera target stays required by an independently active highlight',()=>{
+  const script=structuredClone(data);
+  script.scenes[0].cues=[
+    {id:'focus',kind:'camera',at:0,durationMs:500,target:'x'},
+    {id:'ring',kind:'highlight',at:500,durationMs:1500,target:'x'},
+    {id:'overview',kind:'camera',at:1000,durationMs:500,reset:true}
+  ];
+  const compiled=compile(script);assert.equal(compiled.ok,true);
+  const shot=compiled.plan.scenes.a;
+  assert.deepEqual(neededTargets(shot,1500),['x']);
+  assert.deepEqual(sampleVisual(shot,1500,bounds,box).overlays.map(c=>c.id),['ring']);
+  assert.throws(()=>sampleVisual(shot,1500,{},box),e=>e.diagnostic.code==='TARGET_MISSING');
+  assert.deepEqual(neededTargets(shot,2000),[]);
+  assert.deepEqual(sampleVisual(shot,2000,{},box).overlays,[]);
+});
