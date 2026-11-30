@@ -130,6 +130,52 @@ export function createGuidance({actions = {}, conditions = {}, authorize = () =>
     requireValue(!action.requiresFixture || fixture?.isolated === true, 'FIXTURE_REQUIRED', 'This action requires an isolated fixture.');
     return action;
   }
+  // Gates observe host state; actions dispatch effects and own ledger evidence.
+  // Keep the two flows separate so neither can inherit the other's recovery policy.
+  async function enterGate(cue, context, capability, parent) {
+    const condition = conditionMap.get(cue.conditionRef);
+    requireValue(condition, 'CONDITION_UNAVAILABLE', 'The condition is not registered.');
+    const req = request(capability, context, cue);
+    const authorizeGate = () => bounded(signal => grant(req, signal), parent, Math.min(cue.timeoutMs, 5000));
+    await authorizeGate();
+    let outcome;
+    try {
+      outcome = await bounded(signal => wait(condition, context, signal), parent, cue.timeoutMs, true);
+    } catch (error) {
+      // Only an observed condition timeout may skip; authorization timeouts
+      // before or after this block must remain failures.
+      if (error?.diagnostic?.code !== 'TIMEOUT' || cue.onTimeout !== 'skip-scene') throw error;
+      outcome = {skipScene: true};
+    }
+    await authorizeGate();
+    return outcome;
+  }
+  async function enterAction(cue, context, capability, parent) {
+    const action = validateAction(cue, context), req = request(capability, context, cue, cue.args);
+    requireValue(action.validate(req.args) === true, 'ACTION_ARGUMENTS', 'Action input did not pass the host validator.');
+    const key = scope + ':' + context.runId + ':' + context.visitId + ':' + cue.id;
+    const fingerprint = canonical({script: context.script, ref: cue.actionRef, args: req.args, mode: context.mode});
+    const previous = ledger.get(key);
+    if (previous) {
+      requireValue(previous.fingerprint === fingerprint, 'ACTION_BINDING_CHANGED', 'Action parameters or script changed for an existing operation.');
+      if (previous.state === 'succeeded') return bounded(async signal => { await grant(req, signal);return {completed: true}; }, parent, cue.timeoutMs);
+      requireValue(previous.state === 'not-started', previous.state === 'unknown' ? 'ACTION_OUTCOME_UNKNOWN' : 'ACTION_IN_PROGRESS', 'Reconcile this action before retrying.');
+    }
+    requireValue(previous || ledger.size < maxLedger, 'ACTION_LEDGER_FULL', 'The bounded effect ledger is full.');
+    const bytes = previous?.bytes || 2 * (fingerprint.length + canonical(req).length);
+    requireValue(previous || retainedBytes + bytes <= maxLedgerBytes, 'ACTION_LEDGER_FULL', 'The effect ledger reached its retained-text budget.');
+    if (!previous) retainedBytes += bytes;
+    const entry = previous || {key, fingerprint, actionRef: cue.actionRef, request: req, bytes};entry.state = 'authorizing';ledger.set(key, entry);
+    try { return await bounded(async signal => {
+      await grant(req, signal);
+      if (action.check) requireValue(await action.check(req, signal) === true, 'ACTION_PRECONDITION', 'The host precondition is not satisfied.');
+      await grant(req, signal);check(signal);entry.state = 'pending';
+      const result = await action.execute(req.args, {...req, idempotencyKey: key, signal});
+      check(signal);requireValue(result?.completed === true, 'ACTION_OUTCOME_UNKNOWN', 'The host did not establish action completion.');
+      entry.state = 'succeeded';return {completed: true};
+    }, parent, cue.timeoutMs); }
+    catch (error) { entry.state = entry.state === 'pending' ? 'unknown' : entry.state === 'succeeded' ? 'succeeded' : 'not-started';throw error; }
+  }
   const api = {
     isolated: fixture?.isolated === true,
     preflight(script, mode) {
@@ -149,39 +195,7 @@ export function createGuidance({actions = {}, conditions = {}, authorize = () =>
       live();requireValue(!resetting && !fixtureUnknown, 'FIXTURE_UNKNOWN', 'Fixture reset must be reconciled before further work.');
       const capability = cue.kind === 'action' ? 'action:' + cue.actionRef : 'condition:' + cue.conditionRef;
       requireValue(['action', 'gate'].includes(cue.kind) && context.script.capabilities.includes(capability), 'CAPABILITY_UNDECLARED', 'The script did not declare this capability.');
-      if (cue.kind === 'gate') {
-        const condition = conditionMap.get(cue.conditionRef);requireValue(condition, 'CONDITION_UNAVAILABLE', 'The condition is not registered.');
-        const req = request(capability, context, cue);
-        await bounded(signal => grant(req, signal), parent, Math.min(cue.timeoutMs, 5000));
-        let result;
-        try { result = await bounded(signal => wait(condition, context, signal), parent, cue.timeoutMs, true); }
-        catch (error) { if (error?.diagnostic?.code === 'TIMEOUT' && cue.onTimeout === 'skip-scene') { await bounded(signal => grant(req, signal), parent, Math.min(cue.timeoutMs, 5000));return {skipScene: true}; }throw error; }
-        await bounded(signal => grant(req, signal), parent, Math.min(cue.timeoutMs, 5000));return result;
-      }
-      const action = validateAction(cue, context), req = request(capability, context, cue, cue.args);
-      requireValue(action.validate(req.args) === true, 'ACTION_ARGUMENTS', 'Action input did not pass the host validator.');
-      const key = scope + ':' + context.runId + ':' + context.visitId + ':' + cue.id;
-      const fingerprint = canonical({script: context.script, ref: cue.actionRef, args: req.args, mode: context.mode});
-      const previous = ledger.get(key);
-      if (previous) {
-        requireValue(previous.fingerprint === fingerprint, 'ACTION_BINDING_CHANGED', 'Action parameters or script changed for an existing operation.');
-        if (previous.state === 'succeeded') return bounded(async signal => { await grant(req, signal);return {completed: true}; }, parent, cue.timeoutMs);
-        requireValue(previous.state === 'not-started', previous.state === 'unknown' ? 'ACTION_OUTCOME_UNKNOWN' : 'ACTION_IN_PROGRESS', 'Reconcile this action before retrying.');
-      }
-      requireValue(previous || ledger.size < maxLedger, 'ACTION_LEDGER_FULL', 'The bounded effect ledger is full.');
-      const bytes = previous?.bytes || 2 * (fingerprint.length + canonical(req).length);
-      requireValue(previous || retainedBytes + bytes <= maxLedgerBytes, 'ACTION_LEDGER_FULL', 'The effect ledger reached its retained-text budget.');
-      if (!previous) retainedBytes += bytes;
-      const entry = previous || {key, fingerprint, actionRef: cue.actionRef, request: req, bytes};entry.state = 'authorizing';ledger.set(key, entry);
-      try { return await bounded(async signal => {
-        await grant(req, signal);
-        if (action.check) requireValue(await action.check(req, signal) === true, 'ACTION_PRECONDITION', 'The host precondition is not satisfied.');
-        await grant(req, signal);check(signal);entry.state = 'pending';
-        const result = await action.execute(req.args, {...req, idempotencyKey: key, signal});
-        check(signal);requireValue(result?.completed === true, 'ACTION_OUTCOME_UNKNOWN', 'The host did not establish action completion.');
-        entry.state = 'succeeded';return {completed: true};
-      }, parent, cue.timeoutMs); }
-      catch (error) { entry.state = entry.state === 'pending' ? 'unknown' : entry.state === 'succeeded' ? 'succeeded' : 'not-started';throw error; }
+      return cue.kind === 'gate' ? enterGate(cue, context, capability, parent) : enterAction(cue, context, capability, parent);
     },
     async reconcile(key, parent) {
       const entry = ledger.get(key);requireValue(entry?.state === 'unknown' && !entry.reconciling, 'ACTION_RECONCILE', 'Only an idle unknown action can be reconciled.');
