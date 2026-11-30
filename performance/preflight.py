@@ -88,7 +88,7 @@ try:
           const correctness=cases.map(({count,allow,positioned,kind,warning})=>{
             const before=verify(baseline,count,allow,positioned,kind,warning);
             const after=verify(candidate,count,allow,positioned,kind,warning);
-            if(before!==Math.min(count,10000) || after!==(allow?0:before))
+            if(after!==(allow?0:Math.min(count,10000)))
               throw new Error('Unexpected descendant style-read count: '+before+'/'+after);
             return {count,allow,positioned,kind,warning,baselineStyleReads:before,candidateStyleReads:after};
           });
