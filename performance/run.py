@@ -30,6 +30,15 @@ try:
         result['complete']=True
         result['budgetMet']=all(w['summary']['cpuP95Ms']<3 for w in result['workloads'] if w['kind']=='sdk')
         save();print('PROVISIONAL_CPU_BUDGET_MET',result['budgetMet'])
+        # Investigate the expensive native reads in a separate instrumented
+        # sample. Never substitute this sample for the normal CPU gate.
+        if any(w['kind']=='sdk' and w['count']==10000 and w['updating'] and
+               w['summary']['cpuP95Ms']>=3 for w in result['workloads']):
+            diagnostic=page.evaluate('options=>window.profileViewportReads(options)',
+                                     {'count':10000,'updating':True,'kind':'sdk'})
+            result['viewportReadDiagnostic']=diagnostic;save()
+            print('VIEWPORT_READ_DIAGNOSTIC',json.dumps(diagnostic['summary']),flush=True)
+            assert not errors,errors
         browser.close()
         if not result['budgetMet']:raise AssertionError('Provisional 3ms p95 synchronous CPU budget exceeded; inspect raw measurements.')
 finally:
