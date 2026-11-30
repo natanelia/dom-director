@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {compile} from '../src/compiler.js';
-import {sampleVisual} from '../src/visual.js';
+import {sampleVisual,neededTargets} from '../src/visual.js';
 import {createTargetRegistry} from '../src/targets.js';
 const data={schemaVersion:'0.1.0-draft.1',id:'visual',title:'Visual',locale:'en',entryScene:'a',modes:['watch'],capabilities:[],targets:{x:{ref:'x'}},scenes:[{id:'a',title:'A',summary:'A scene',durationMs:3000,cues:[
   {id:'cam',kind:'camera',at:0,durationMs:500,target:'x',maxScale:2},
@@ -32,4 +32,26 @@ test('target registrations are lazy, revocable and secret targets cannot be gran
   assert.equal(calls,0);assert.deepEqual(registry.catalog(),[]);assert.throws(()=>registry.resolve('x'));assert.equal(calls,0);
   const other=createTargetRegistry({}, {privateTargets:['secret']});const remove=other.register('secret',{label:'Secret',sensitivity:'secret',bounds(){throw Error('must not call');}});
   assert.throws(()=>other.resolve('secret'),e=>e.diagnostic.code==='TARGET_DENIED');remove();remove();assert.equal(other.has('secret'),false);
+});
+
+
+test('completed replacement shots no longer depend on superseded camera targets',()=>{
+  const second={space:'scene',rect:{x:600,y:300,width:80,height:80}};
+  const script=structuredClone(data);
+  script.targets.y={ref:'y'};
+  script.scenes[0].cues=[
+    {id:'first-shot',kind:'camera',at:0,durationMs:500,target:'x'},
+    {id:'second-shot',kind:'camera',at:1000,durationMs:500,target:'y'},
+    {id:'overview',kind:'camera',at:2000,durationMs:500,reset:true}
+  ];
+  const compiled=compile(script);assert.equal(compiled.ok,true);
+  const shots=compiled.plan.scenes.a,all={...bounds,y:second};
+  assert.deepEqual(neededTargets(shots,1499),['x','y']);
+  assert.throws(()=>sampleVisual(shots,1499,{y:second},box),e=>e.diagnostic.code==='TARGET_MISSING');
+  assert.deepEqual(neededTargets(shots,1500),['y']);
+  assert.deepEqual(sampleVisual(shots,1500,{y:second},box),sampleVisual(shots,1500,all,box));
+  assert.deepEqual(neededTargets(shots,2499),['y']);
+  assert.deepEqual(neededTargets(shots,2500),[]);
+  assert.deepEqual(sampleVisual(shots,2500,{},box).camera,{x:0,y:0,scale:1});
+  assert.throws(()=>sampleVisual(shots,300,{},box),e=>e.diagnostic.code==='TARGET_MISSING');
 });
