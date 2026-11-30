@@ -77,7 +77,7 @@ If a click or touch should appear later, end the initial `point` cue at that ges
 
 `createGuidance` owns registered conditions, actions, fixture reset and a default-deny authorization callback. Conditions can observe level state or new revisions with explicit evidence. Actions validate arguments, recheck authorization and retain bounded effect evidence. Persistent actions require Guide mode plus idempotency or reconciliation. Unknown outcomes cannot silently retry.
 
-Try mode requires an isolated resettable fixture. `setMode` and `resetFixture` are cancellable host preparations. Gates expose hints, retry and more-time controls. Visual seek cannot execute or cross an unresolved effect dependency.
+Try mode requires an isolated resettable fixture. `setMode` and `resetFixture` are cancellable host preparations. Gates expose hints, retry and more-time controls. Native controls reveal authored hints one at a time in order, let the learner hide them, and clear the revealed text when the gate, visit or run changes. Hints are plain text, use a persistent polite announcement region for assistive technology, and never execute host actions. Visual seek cannot execute or cross an unresolved effect dependency.
 
 `createCheckpointStore(director,{versions,verify,authorize})` stores bounded, in-memory **same-run visual positions**. Capture/restore pause playback; restore verifies current script/host/fixture versions, path and effect evidence. It never restores business data, resets permissions or persists across reloads. Defaults do not grant checkpoint operations.
 

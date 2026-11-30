@@ -12,7 +12,7 @@ class GuidanceTests(BrowserFixture):
           window.saved=false;window.revision=0;window.observers=new Set();window.resets=0;window.granted=true;
           window.commitSave=()=>{saved=true;revision++;for(const notify of [...observers])notify();};
           window.guidance=sdk.createGuidance({authorize:()=>granted,
-            conditions:{saved:{evidence:'server',hints:['Check whether the server acknowledged the save.'],read:()=>({satisfied:saved,revision}),subscribe:fn=>{observers.add(fn);return()=>observers.delete(fn);}}},
+            conditions:{saved:{evidence:'server',hints:['Check whether the server acknowledged the save.','Look at the confirmation panel.'],read:()=>({satisfied:saved,revision}),subscribe:fn=>{observers.add(fn);return()=>observers.delete(fn);}}},
             fixture:{isolated:true,reset:()=>{saved=false;resets++;return {completed:true};}}});
           window.director=sdk.createDirector({surface:options(),targets:{'app.save':()=>document.querySelector('#target')},guidance});
           window.loaded=director.load(tour);window.controls=sdk.mountControls(director,document.body);
@@ -29,9 +29,27 @@ class GuidanceTests(BrowserFixture):
         self.page.evaluate('commitSave()');self.page.wait_for_function('director.inspect().waitingFor===null')
         self.assertEqual(self.page.evaluate('observers.size'),0)
     def test_authored_hint_is_plain_text_and_not_an_action(self):
-        self.gate();self.page.locator('[data-command="hint"]').click()
-        self.assertIn('server acknowledged',self.page.locator('[data-director-hint]').inner_text())
+        self.gate()
+        hint=self.page.locator('[data-director-hint]');button=self.page.locator('[data-command="hint"]')
+        region=hint.locator('..')
+        self.assertEqual(region.get_attribute('aria-live'),'polite')
+        self.assertEqual(region.get_attribute('aria-atomic'),'true')
+        self.assertFalse(hint.is_visible())
+        button.focus();button.press('Enter')
+        self.assertIn('server acknowledged',hint.inner_text())
+        self.assertEqual(button.inner_text(),'Show next hint')
+        self.assertTrue(button.evaluate('(el)=>el===document.activeElement'))
+        button.press('Enter');self.assertEqual(hint.inner_text(),'Look at the confirmation panel.')
+        self.assertTrue(button.evaluate('(el)=>el===document.activeElement'))
+        self.assertEqual(button.inner_text(),'Hide hints')
+        button.click();self.assertFalse(hint.is_visible())
+        button.click();self.assertIn('server acknowledged',hint.inner_text())
         self.assertEqual(self.page.evaluate('clicks'),0)
+        self.page.evaluate('commitSave()');self.page.wait_for_function('director.inspect().waitingFor===null')
+        self.assertFalse(hint.is_visible());self.assertFalse(button.is_visible())
+        self.assertEqual(hint.text_content(),'')
+        self.assertEqual(self.page.evaluate('clicks'),0)
+        self.assertEqual(self.page.evaluate('observers.size'),0)
     def test_user_pause_survives_late_condition_success(self):
         self.gate();self.page.evaluate('director.pause();commitSave()')
         self.page.wait_for_function('director.inspect().waitingFor===null')

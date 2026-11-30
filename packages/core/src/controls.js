@@ -16,9 +16,14 @@ export function mountControls(director,container){
   const position=doc.createElement('output');position.setAttribute('aria-live','off');
   const choices=doc.createElement('div');choices.setAttribute('role','group');choices.setAttribute('aria-label','Choose the next scene');
   const details=doc.createElement('details'),summary=doc.createElement('summary'),transcript=doc.createElement('div');summary.textContent='Read transcript';details.append(summary,transcript);
-  const hintText=doc.createElement('p');hintText.dataset.directorHint='';hintText.hidden=true;
-  root.append(toolbar,status,hintText,caption,progressLabel,position,choices,details);container.append(root);
-  const buttons={};let destroyed=false,description=null,choiceSignature='',lastStatus='',lastText='';
+  // Keep the announcement region mounted and exposed to assistive technology
+  // even before the first hint. A hidden live region cannot reliably announce its reveal.
+  const hintRegion=doc.createElement('div');hintRegion.setAttribute('aria-live','polite');hintRegion.setAttribute('aria-atomic','true');
+  const emptyHintStyle='position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap';
+  hintRegion.style.cssText=emptyHintStyle;
+  const hintText=doc.createElement('p');hintText.dataset.directorHint='';hintText.hidden=true;hintRegion.append(hintText);
+  root.append(toolbar,status,hintRegion,caption,progressLabel,position,choices,details);container.append(root);
+  const buttons={};let destroyed=false,description=null,choiceSignature='',lastStatus='',lastText='',hintScope=null,hintIndex=-1;
   function on(el,name,callback){el.addEventListener(name,callback);cleanups.push(()=>el.removeEventListener(name,callback));}
   function report(result){if(result&&typeof result.then==='function'){result.then(report,()=>{if(!destroyed)status.textContent='The host operation failed.';});return;}if(destroyed)return;if(result?.ok===false){status.textContent=result.diagnostics[0]?.message||'This command is unavailable.';lastStatus='';}else update();}
   function button(id,label,callback){const button=doc.createElement('button');button.type='button';button.textContent=label;button.dataset.command=id;toolbar.append(button);on(button,'click',()=>report(callback()));buttons[id]=button;return button;}
@@ -34,7 +39,28 @@ export function mountControls(director,container){
   button('extend','More time',()=>director.extendWait());
   button('retry','Retry step',()=>director.retryBarrier());
   button('reset','Reset practice',()=>director.resetFixture());
-  button('hint','Show hint',()=>{const hint=director.inspect().waitingFor?.hints?.[0];if(hint){hintText.textContent=hint;hintText.hidden=false;}return null;});
+  function syncHintScope(state){
+    const hints=state.waitingFor?.hints||[];
+    const scope=hints.length?JSON.stringify([state.runId,state.visitId,state.waitingFor.cueId,hints]):null;
+    if(scope!==hintScope){hintScope=scope;hintIndex=-1;}
+    return hints;
+  }
+  function renderHints(state){
+    const hints=syncHintScope(state),visible=hintIndex>=0;
+    buttons.hint.hidden=hints.length===0;
+    if(hintText.hidden===visible){
+      hintText.hidden=!visible;
+      hintRegion.style.cssText=visible?'':emptyHintStyle;
+    }
+    setText(hintText,visible?hints[hintIndex]:'');
+    setText(buttons.hint,!visible?'Show hint':hintIndex<hints.length-1?'Show next hint':'Hide hints');
+  }
+  button('hint','Show hint',()=>{
+    const state=director.inspect(),hints=syncHintScope(state);
+    if(hints.length)hintIndex=hintIndex<hints.length-1?hintIndex+1:-1;
+    renderHints(state);
+    return null;
+  });
   button('sound','Enable narration',()=>director.setNarrationEnabled(!director.inspect().narration?.enabled));
   button('captions','Captions on',()=>director.setCaptions(!director.inspect().captionsEnabled));
   button('motion','Reduce motion',()=>director.setReducedMotion(!director.inspect().reducedMotion));
@@ -68,7 +94,7 @@ export function mountControls(director,container){
     buttons.extend.hidden=state.waitingFor?.kind!=='gate';buttons.extend.disabled=!!state.pendingOperation;
     buttons.retry.hidden=!state.waitingFor?.error;buttons.retry.disabled=!!state.pendingOperation;
     buttons.reset.hidden=state.mode!=='try';buttons.reset.disabled=!available||!!state.pendingOperation;
-    buttons.hint.hidden=!state.waitingFor?.hints?.length;if(!state.waitingFor)hintText.hidden=true;
+    renderHints(state);
     setText(buttons.play,['playing','buffering','waiting'].includes(state.status)?'Pause':'Play');
     buttons.play.setAttribute('aria-label',['playing','buffering','waiting'].includes(state.status)?'Pause walkthrough':'Play walkthrough');
     buttons.sound.hidden=!state.narration;buttons.sound.disabled=!available||!state.narration?.available;setText(buttons.sound,state.narration?.enabled?'Continue without sound':'Enable narration');buttons.sound.setAttribute('aria-pressed',String(!!state.narration?.enabled));
