@@ -106,3 +106,53 @@ test('invalid options and missing versions fail explicitly',async()=>{
 test('retained text has a separate budget, even below the count limit',async()=>{
   const f=fixture({maxBytes:1});assert.equal(code(await f.store.capture()),'CHECKPOINT_FULL');assert.deepEqual(f.store.list(),[]);f.store.destroy();
 });
+
+test('capture and restore verify before committing, with the same proof and permission request',async()=>{
+  const calls=[];let deny=false,authorizationCount=0;
+  const f=fixture({
+    authorize:(req,signal)=>{calls.push({kind:'authorize',req,signal});return !deny||++authorizationCount===1;},
+    verify:(proof,signal)=>{calls.push({kind:'verify',proof,signal});return true;},
+  });
+  f.state.timeMs=200;
+  const saved=await f.store.capture();assert.equal(saved.ok,true);
+  assert.deepEqual(calls.map(c=>c.kind),['authorize','verify','authorize']);
+  assert.equal(calls[0].req,calls[2].req);
+  assert.equal(calls[0].signal,calls[1].signal);
+  assert.equal(calls[1].signal,calls[2].signal);
+  assert.equal(calls[1].proof.timeMs,200);
+  assert.equal(calls[0].req.capability,'checkpoint:capture');
+  assert.equal(calls[0].req.checkpointId,null);
+
+  calls.length=0;deny=true;f.state.timeMs=900;
+  let seeks=0;const seek=f.director.seek;
+  f.director.seek=function(position){seeks++;return seek.call(this,position);};
+  assert.equal(code(await f.store.restore(saved.value.id)),'CAPABILITY_DENIED');
+  assert.deepEqual(calls.map(c=>c.kind),['authorize','verify','authorize']);
+  assert.equal(calls[0].req,calls[2].req);
+  assert.equal(calls[0].req.capability,'checkpoint:restore');
+  assert.equal(calls[0].req.checkpointId,saved.value.id);
+  assert.equal(calls[1].proof,saved.value);
+  assert.equal(seeks,0);assert.equal(f.state.timeMs,900);
+  assert.equal(f.listeners.size,0);assert.deepEqual(f.store.list(),[saved.value]);
+  f.store.destroy();
+});
+test('cancelled restore cannot seek after a late verification or clear a newer operation',async()=>{
+  let finish,delay=false;
+  const f=fixture({verify:()=>delay?new Promise(resolve=>finish=resolve):true});
+  f.state.timeMs=200;const saved=await f.store.capture();assert.equal(saved.ok,true);
+  f.state.timeMs=900;delay=true;
+  const abort=new AbortController(),pending=f.store.restore(saved.value.id,{signal:abort.signal});
+  await new Promise(resolve=>setImmediate(resolve));
+  const late=finish;
+  assert.equal(code(await f.store.capture()),'CHECKPOINT_BUSY');
+  abort.abort();assert.equal(code(await pending),'CANCELLED');
+  assert.equal(f.state.timeMs,900);assert.equal(f.listeners.size,0);
+  const next=f.store.restore(saved.value.id);
+  await new Promise(resolve=>setImmediate(resolve));
+  late(true);await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(f.state.timeMs,900);
+  assert.equal(code(await f.store.capture()),'CHECKPOINT_BUSY');
+  finish(true);const restored=await next;
+  assert.equal(restored.ok,true);assert.equal(restored.value.timeMs,200);
+  assert.equal(f.listeners.size,0);f.store.destroy();
+});
