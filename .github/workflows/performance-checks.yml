@@ -18,6 +18,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
         with:
           python-version: '3.13'
@@ -28,11 +29,18 @@ jobs:
         run: bash tools/install_test_browser.sh
       - name: Measure matched workloads and 100 lifecycle cycles
         run: python3 -u performance/run.py
+      - name: Compare surface preflight with PR base
+        if: github.event_name == 'pull_request'
+        env:
+          PREFLIGHT_BASE: ${{ github.event.pull_request.base.sha }}
+        run: python3 -u performance/preflight.py
       - name: Retain raw measurement evidence only
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: performance-results
-          path: performance-results/results.json
+          path: |
+            performance-results/results.json
+            performance-results/preflight.json
           if-no-files-found: warn
           retention-days: 7
