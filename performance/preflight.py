@@ -208,7 +208,7 @@ try:
           return {method:{warmups:5,pairs:20,snapshotsPerVariant:5,backgroundElements:9000,
             targetAncestorDepth:11,scope:'synchronous full surface.snapshot; stable layout; transformed scene'},
             workloads};
-        }"""))
+        }""")
         result["complete"] = True
         browser.close()
 finally:
