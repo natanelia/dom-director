@@ -74,7 +74,7 @@ export function mountControls(director,container){
     }
   });
   function appendTimedCaptions(section,scene){
-    if(!scene.captions.length)return;
+    if(!scene.captions?.length)return;
     const toggle=doc.createElement('button'),list=doc.createElement('ul');
     toggle.type='button';toggle.textContent='Show timed captions';toggle.setAttribute('aria-expanded','false');
     list.hidden=true;list.dataset.directorTimedCaptions='';
