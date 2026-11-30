@@ -57,7 +57,7 @@ Secret targets cannot resolve. Private targets require an explicit `privateTarge
 
 The geometry cache measures before writes, distinguishes invalidation from changed coordinates, and suppresses subpixel DOMRect round-trip noise. The noise comparison retains accepted numeric geometry, so repeated small true movements accumulate rather than disappearing indefinitely.
 
-The director pauses active playback and defers rendering while its connected viewport has zero width or height. Once layout returns, a resize or other geometry invalidation redraws the paused presentation; an explicit `play()` resumes it. Disconnected surfaces and invalid targets in a nonempty viewport still fail their normal checks.
+The director pauses active playback and defers rendering when its connected viewport is observed to have zero width or height. Explicit commands and scene boundaries check synchronously; ordinary scheduled frames may reuse the last nonempty layout until browser resize delivery. Once layout returns, a resize or other geometry invalidation redraws the paused presentation; an explicit `play()` resumes it. Disconnected surfaces and invalid targets in a nonempty viewport still fail their normal checks.
 
 ## Narration, captions and controls
 
@@ -77,7 +77,7 @@ If a click or touch should appear later, end the initial `point` cue at that ges
 
 `createGuidance` owns registered conditions, actions, fixture reset and a default-deny authorization callback. Conditions can observe level state or new revisions with explicit evidence. Actions validate arguments, recheck authorization and retain bounded effect evidence. Persistent actions require Guide mode plus idempotency or reconciliation. Unknown outcomes cannot silently retry.
 
-Try mode requires an isolated resettable fixture. `setMode` and `resetFixture` are cancellable host preparations. Gates expose hints, retry and more-time controls. Visual seek cannot execute or cross an unresolved effect dependency.
+Try mode requires an isolated resettable fixture. `setMode` and `resetFixture` are cancellable host preparations. Gates expose hints, retry and more-time controls. Native controls reveal authored hints one at a time in order, let the learner hide them, and clear the revealed text when the gate, visit or run changes. Hints are plain text, use a persistent polite announcement region for assistive technology, and never execute host actions. Visual seek cannot execute or cross an unresolved effect dependency.
 
 `createCheckpointStore(director,{versions,verify,authorize})` stores bounded, in-memory **same-run visual positions**. Capture/restore pause playback; restore verifies current script/host/fixture versions, path and effect evidence. It never restores business data, resets permissions or persists across reloads. Defaults do not grant checkpoint operations.
 

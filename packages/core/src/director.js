@@ -14,7 +14,8 @@ class PlanError extends DirectorError {constructor(diagnostics){super('COMPILE_F
 export function createDirector({surface:surfaceOptions,targets={},registry:createRegistry,mode='watch',scheduler,barriers,clock,narration,guidance}={}){
   requireValue(!guidance||(!barriers&&typeof guidance.enter==='function'&&typeof guidance.preflight==='function'),'GUIDANCE_OPTIONS','Use guidance or a custom barrier adapter, not both.');
   requireValue(!narration||(!clock&&typeof narration.resolveAsset==='function'),'MEDIA_OPTIONS','Provide a narration resolver or a custom clock, not both.');
-  const surface=createSurface(surfaceOptions),doc=surface.scene.ownerDocument,win=doc.defaultView;
+  let observedViewportArea=false,checkedViewportRevision=-1;
+  const surface=createSurface(surfaceOptions,onViewportResize),doc=surface.scene.ownerDocument,win=doc.defaultView;
   let renderer,registry;
   try{registry=createRegistry||createTargetRegistry(targets);renderer=createRenderer(surface,registry);}catch(error){surface.destroy();throw error;}
   const timing=scheduler||{now:()=>win.performance.now(),request:fn=>win.requestAnimationFrame(fn),cancel:id=>win.cancelAnimationFrame(id)};
@@ -22,18 +23,52 @@ export function createDirector({surface:surfaceOptions,targets={},registry:creat
   let session=null,plan=null,info=null,destroyed=false,reduced=preferences.matches,revision=0,lastVisual=null,focusRecord=null,captions=true,mediaClock=null,operation=null;
   const sessionId='director.'+(++serial);
   function safeNotify(set,event){for(const listener of [...set]){try{listener(event);}catch{/* Application subscribers are isolated. */}}}
-  const loop=createFrameLoop(timing,()=>!destroyed&&session?.running,()=>session.tick(),error=>session.fail(error));
+  const loop=createFrameLoop(timing,()=>!destroyed&&session?.running,()=>session.tick(true),error=>session.fail(error));
   function schedule(){loop.sync();}
-  function deferEmptyViewport(){
+  function requireConnectedSurface(){
     const {viewport,scene,overlay}=surface;
-    if(!viewport.isConnected||!scene.isConnected||!overlay.isConnected||
-      (viewport.clientWidth!==0&&viewport.clientHeight!==0))return false;
-    // Responsive layout can briefly collapse a connected viewport. Keep the
-    // presentation paused until it has an area again; target errors stay strict.
+    requireValue(viewport.isConnected&&scene.isConnected&&overlay.isConnected,
+      'SURFACE_REMOVED','Surface nodes must remain connected.');
+  }
+  function deferEmptyViewport(){
+    requireConnectedSurface();
+    const {viewport}=surface;
+    if(viewport.clientWidth!==0&&viewport.clientHeight!==0){
+      checkedViewportRevision=surface.revision;return false;
+    }
+    checkedViewportRevision=-1;
+    // Responsive collapse pauses playback; restoring layout never auto-resumes.
     if(session?.running)session.pause();
     return true;
   }
-  function render(state){if(!plan||destroyed)return;try{if(deferEmptyViewport())return;lastVisual=renderer.render(plan,state,{reduced,animate:session?.running});mediaClock?.observePresentation(state.timeMs);safeNotify(frames,{...state,caption:captions?lastVisual.caption:''});}catch(error){session?.fail(error);schedule();}}
+  function onViewportResize(contentRect){
+    // A positive content box implies a positive client box. Padding-only and
+    // fractional viewports deliberately keep the synchronous fallback.
+    observedViewportArea=contentRect.width>=1&&contentRect.height>=1;
+    if(!observedViewportArea&&session?.running){
+      try{deferEmptyViewport();}catch(error){session.fail(error);schedule();}
+    }
+  }
+  function render(state,scheduled=false){
+    if(!plan||destroyed)return;
+    // Ordinary scheduled frames can reuse observed area until invalidation.
+    // Explicit commands and scene/barrier boundaries check synchronously.
+    const reuse=scheduled&&session?.running&&observedViewportArea&&checkedViewportRevision===surface.revision;
+    try{
+      if(reuse)requireConnectedSurface();
+      else if(deferEmptyViewport())return;
+      lastVisual=renderer.render(plan,state,{reduced,animate:session?.running});
+      mediaClock?.observePresentation(state.timeMs);
+      safeNotify(frames,{...state,caption:captions?lastVisual.caption:''});
+    }catch(error){
+      // A dirty/dynamic target may measure before ResizeObserver delivers a
+      // collapse. Defer only for an actually empty, still-connected viewport.
+      if(reuse){
+        try{if(deferEmptyViewport())return;}catch(checkError){error=checkError;}
+      }
+      session?.fail(error);schedule();
+    }
+  }
   function event(value){revision++;safeNotify(listeners,{...value,sessionId,revision});schedule();}
   function live(){requireValue(!destroyed,'DESTROYED','The director has been destroyed.');}
   function loaded(){live();requireValue(session,'NOT_LOADED','Load a script before controlling playback.');}

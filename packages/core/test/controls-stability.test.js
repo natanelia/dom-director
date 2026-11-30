@@ -30,7 +30,7 @@ function fixture(){
     play:()=>change({status:'playing'}),pause:()=>change({status:'paused'}),stop:()=>change({status:'ready',timeMs:0}),
     setCaptions:value=>change({captionsEnabled:value}),setReducedMotion:value=>change({reducedMotion:value})};
   const controls=mountControls(director,container);
-  return {state,controls,events,frames,container,button:id=>nodes.find(node=>node.dataset.command===id),
+  return {state,controls,events,frames,container,hint:()=>nodes.find(node=>Object.hasOwn(node.dataset,'directorHint')),button:id=>nodes.find(node=>node.dataset.command===id),
     frame(){state.timeMs+=16;for(const fn of frames)fn({});}};
 }
 
@@ -54,4 +54,40 @@ test('actual semantic label changes update once and keep the control usable',()=
   f.button('motion').click();assert.equal(f.button('motion').textContent,'Motion reduced');
   const paused=play.firstChild;f.controls.refresh();assert.equal(play.firstChild,paused);
   f.controls.destroy();f.controls.destroy();assert.equal(f.container.children.length,0);
+});
+
+
+test('native hints progress in order, remain stable during frames and reset with the gate',()=>{
+  const f=fixture(),button=f.button('hint'),hint=f.hint();
+  const gate={cueId:'save',kind:'gate',hints:['Check the status','Look for the confirmation','Ask for help']};
+  Object.assign(f.state,{runId:'run.1',visitId:'visit.1',waitingFor:gate});f.controls.refresh();
+  assert.equal(button.textContent,'Show hint');assert.equal(hint.hidden,true);
+  const region=hint.parent;
+  assert.equal(region.attributes.get('aria-live'),'polite');
+  assert.equal(region.attributes.get('aria-atomic'),'true');
+  assert.equal(region.hidden,undefined);
+  assert.match(region.style.cssText,/clip-path:inset/);
+  button.click();assert.equal(hint.textContent,gate.hints[0]);assert.equal(button.textContent,'Show next hint');
+  assert.equal(hint.parent,region);assert.equal(region.style.cssText,'');
+  const label=hint.firstChild;f.frame();f.frame();assert.equal(hint.firstChild,label);
+  button.click();assert.equal(hint.textContent,gate.hints[1]);
+  button.click();assert.equal(hint.textContent,gate.hints[2]);assert.equal(button.textContent,'Hide hints');
+  button.click();assert.equal(hint.hidden,true);assert.equal(hint.textContent,'');
+  button.click();assert.equal(hint.textContent,gate.hints[0]);
+  f.state.waitingFor={...gate,cueId:'next',hints:['Next step']};f.controls.refresh();
+  assert.equal(hint.hidden,true);assert.equal(hint.textContent,'');assert.equal(button.textContent,'Show hint');
+  button.click();assert.equal(hint.textContent,'Next step');
+  f.state.runId='run.2';f.controls.refresh();assert.equal(hint.hidden,true);
+  button.click();assert.equal(button.textContent,'Hide hints');
+  f.state.visitId='visit.2';f.controls.refresh();assert.equal(hint.hidden,true);
+  button.click();f.state.waitingFor={...f.state.waitingFor,hints:['<b>Replacement hint</b>']};f.controls.refresh();
+  assert.equal(hint.hidden,true);assert.equal(hint.textContent,'');
+  button.click();assert.equal(hint.textContent,'<b>Replacement hint</b>');
+  f.state.waitingFor={...f.state.waitingFor,hints:[]};f.controls.refresh();
+  assert.equal(button.hidden,true);assert.equal(hint.hidden,true);
+  f.state.waitingFor=gate;f.controls.refresh();button.click();
+  f.state.waitingFor=null;f.controls.refresh();
+  assert.equal(button.hidden,true);assert.equal(hint.hidden,true);assert.equal(hint.textContent,'');
+  assert.equal(hint.parent,region);assert.match(region.style.cssText,/clip-path:inset/);
+  f.controls.destroy();assert.equal(f.events.size,0);assert.equal(f.frames.size,0);
 });

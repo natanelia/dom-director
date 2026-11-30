@@ -15,13 +15,13 @@ function fixture(count){
 }
 function scheduler(){let now=0,serial=0;const queue=new Map();return {now:()=>now,request:fn=>{const id=++serial;queue.set(id,fn);return id;},cancel:id=>queue.delete(id),step(value){now=value;const tasks=[...queue.values()];queue.clear();for(const fn of tasks)fn(value);},pending:()=>queue.size};}
 const quantile=(values,p)=>{const sorted=[...values].sort((a,b)=>a-b);return sorted[Math.max(0,Math.ceil(sorted.length*p)-1)];};
-async function measureWorkload({count,updating,kind,runs=20,warmup=5,frames=30},viewportProbe=null){
+async function measureWorkload({count,updating,kind,runs=20,warmup=5,frames=30},create=createDirector){
   fixture(count);await nextFrame();await nextFrame();const data=[];
   for(let run=-warmup;run<runs;run++){
     surface.scene.style.transform='';surface.scene.style.transformOrigin='';
     const timing=scheduler();let director=null,setupPhasesMs=null;const before=performance.now();
     if(kind==='sdk'){
-      director=createDirector({surface,scheduler:timing,targets:{'app.target':()=>$('target')}});
+      director=create({surface,scheduler:timing,targets:{'app.target':()=>$('target')}});
       const constructed=performance.now();
       const loaded=director.load(script);
       const prepared=performance.now();
@@ -32,10 +32,9 @@ async function measureWorkload({count,updating,kind,runs=20,warmup=5,frames=30},
     const setupMs=performance.now()-before;
     await nextFrame();await nextFrame();
     const startReads=director?.inspect().geometryReads||0;
-    const cpu=[],intervals=[],viewportReads=[];let previous=performance.now();director?.play();
+    const cpu=[],intervals=[];let previous=performance.now();director?.play();
     for(let frame=0;frame<frames;frame++){
       await nextFrame();const begin=performance.now();intervals.push(begin-previous);previous=begin;
-      viewportProbe?.start();
       if(updating&&frame%4===0)surface.scene.lastElementChild.textContent='Host update '+frame;
       if(kind==='sdk')timing.step((frame+1)*16);
       else if(kind==='direct'){
@@ -43,7 +42,6 @@ async function measureWorkload({count,updating,kind,runs=20,warmup=5,frames=30},
         surface.scene.style.transform=`translate3d(${pose.x}px,${pose.y}px,0) scale(${pose.scale})`;
       }
       cpu.push(performance.now()-begin);
-      if(viewportProbe)viewportReads.push(viewportProbe.stop());
     }
     const reads=director?(director.inspect().geometryReads-startReads):0;
     if(director){
@@ -54,7 +52,7 @@ async function measureWorkload({count,updating,kind,runs=20,warmup=5,frames=30},
     }
     director?.destroy();if(timing.pending())throw Error('Scheduled work survived destroy');
     surface.scene.style.transform='';surface.scene.style.transformOrigin='';
-    if(run>=0)data.push({setupMs,...(setupPhasesMs&&{setupPhasesMs}),cpu,intervals,geometryReads:reads,...(viewportProbe&&{viewportReads})});
+    if(run>=0)data.push({setupMs,...(setupPhasesMs&&{setupPhasesMs}),cpu,intervals,geometryReads:reads});
   }
   const cpu=data.flatMap(r=>r.cpu),intervals=data.flatMap(r=>r.intervals);
   const summary={cpuP50Ms:quantile(cpu,.5),cpuP95Ms:quantile(cpu,.95),cpuMaxMs:Math.max(...cpu),frameIntervalP95Ms:quantile(intervals,.95),setupP95Ms:quantile(data.map(r=>r.setupMs),.95),maxGeometryReads:Math.max(...data.map(r=>r.geometryReads))};
@@ -75,41 +73,29 @@ async function measureWorkload({count,updating,kind,runs=20,warmup=5,frames=30},
   return {count,updating,kind,runs,warmup,frames,summary,runsData:data};
 }
 window.measureWorkload=options=>measureWorkload(options);
-
-// Run only as a separate diagnostic. Timing the native getters introduces
-// observer overhead, so these samples must not replace the uninstrumented gate.
-window.profileViewportReads=async(options)=>{
-  const viewport=surface.viewport,restore=[];
-  let current=null;
-  const probe={start(){current={calls:0,totalMs:0};},stop(){const sample=current;current=null;return sample;}};
-  try{
-    for(const property of ['clientWidth','clientHeight']){
-      const inherited=Object.getOwnPropertyDescriptor(Element.prototype,property);
-      if(typeof inherited?.get!=='function'||Object.hasOwn(viewport,property))throw Error('Cannot instrument viewport '+property);
-      Object.defineProperty(viewport,property,{configurable:true,get(){
-        if(!current)return inherited.get.call(this);
-        const start=performance.now(),value=inherited.get.call(this);
-        current.calls++;current.totalMs+=performance.now()-start;
-        return value;
-      }});
-      restore.push(()=>{delete viewport[property];});
+window.comparePlayback=async({count,updating})=>{
+  const baseline=(await import('/playback-baseline/index.js')).createDirector;
+  const pairs=[];
+  for(let i=-5;i<20;i++){
+    const pair={};
+    for(const name of i%2===0?['baseline','candidate']:['candidate','baseline']){
+      const measured=await measureWorkload({count,updating,kind:'sdk',runs:1,warmup:0},
+        name==='baseline'?baseline:createDirector);
+      pair[name]=measured.runsData[0];
     }
-    const measured=await measureWorkload(options,probe);
-    const phases={write:[],afterWrite:[],other:[]};
-    for(const run of measured.runsData){
-      run.viewportReads.forEach((read,index)=>{
-        const phase=index%4===0?'write':index%4===1?'afterWrite':'other';
-        phases[phase].push({...read,frameCpuMs:run.cpu[index]});
-      });
-    }
-    measured.summary.viewportReadsByPhase=Object.fromEntries(Object.entries(phases).map(([phase,samples])=>{
-      const times=samples.map(sample=>sample.totalMs);
-      return [phase,{samples:samples.length,calls:samples.reduce((sum,sample)=>sum+sample.calls,0),
-        p50Ms:quantile(times,.5),p95Ms:quantile(times,.95),
-        frameCpuP95Ms:quantile(samples.map(sample=>sample.frameCpuMs),.95)}];
-    }));
-    return measured;
-  }finally{restore.reverse().forEach(fn=>fn());}
+    if(i>=0)pairs.push(pair);
+  }
+  const summarize=name=>{
+    const samples=pairs.map(pair=>pair[name]),cpu=samples.flatMap(run=>run.cpu);
+    const intervals=samples.flatMap(run=>run.intervals);
+    const phase=offset=>samples.flatMap(run=>run.cpu.filter((_,i)=>i%4===offset));
+    return {cpuP50Ms:quantile(cpu,.5),cpuP95Ms:quantile(cpu,.95),cpuMaxMs:Math.max(...cpu),
+      frameIntervalP95Ms:quantile(intervals,.95),setupP95Ms:quantile(samples.map(run=>run.setupMs),.95),
+      maxGeometryReads:Math.max(...samples.map(run=>run.geometryReads)),
+      ...(updating&&{writeFrameP95Ms:quantile(phase(0),.95),afterWriteP95Ms:quantile(phase(1),.95)})};
+  };
+  return {count,updating,pairs,baseline:summarize('baseline'),candidate:summarize('candidate'),
+    pairedCpuP95DeltaMs:pairs.map(pair=>quantile(pair.candidate.cpu,.95)-quantile(pair.baseline.cpu,.95))};
 };
 window.checkCleanup=async(cycles=100)=>{
   fixture(100);await nextFrame();const scene=surface.scene,original=[scene.style.cssText,surface.viewport.style.cssText,surface.overlay.style.cssText],target=$('target');

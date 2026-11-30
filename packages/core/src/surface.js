@@ -15,7 +15,7 @@ function checkChain(element, stop, win, target = false) {
   }
 }
 /** Explicit host wrapper only. No DOM reparenting, framework remounts or network access. */
-export function createSurface({viewport, scene, overlay, kind='managed-dom', allowPositioned=false, insets={}}) {
+export function createSurface({viewport, scene, overlay, kind='managed-dom', allowPositioned=false, insets={}}, onViewportResize=null) {
   requireValue(viewport?.nodeType===1 && scene?.nodeType===1 && overlay?.nodeType===1,
     'INVALID_SURFACE', 'Viewport, scene and independent overlay elements are required.');
   const doc=scene.ownerDocument, win=doc.defaultView;
@@ -46,7 +46,12 @@ export function createSurface({viewport, scene, overlay, kind='managed-dom', all
   const live=()=>requireValue(!destroyed,'DESTROYED','The surface has been destroyed.');
   const invalidate=()=>{ if (!destroyed) {revision++;for(const listener of [...listeners]){try{listener(revision);}catch{/* Host observers are isolated. */}}} };
   function on(target,name,fn,options) {target.addEventListener(name,fn,options);cleanup.push(()=>target.removeEventListener(name,fn,options));}
-  const resize=new win.ResizeObserver(invalidate);resize.observe(viewport);resize.observe(scene);cleanup.push(()=>resize.disconnect());
+  const resize=new win.ResizeObserver(entries=>{
+    invalidate();
+    if(destroyed||!onViewportResize)return;
+    const entry=entries.find(item=>item.target===viewport);
+    if(entry)onViewportResize(entry.contentRect);
+  });resize.observe(viewport);resize.observe(scene);cleanup.push(()=>resize.disconnect());
   let signature=scene.style.cssText;
   const mutation=new win.MutationObserver(records=>{
     if (records.some(record=>record.target!==scene || record.attributeName!=='style' || scene.style.cssText!==signature)) invalidate();

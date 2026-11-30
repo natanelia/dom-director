@@ -21,7 +21,7 @@ export class Session {
     path:this.path.slice(0,this.cursor+1).map(v=>({...v})),waitingFor:this.pending?{cueId:this.pending.cue.id,kind:this.pending.cue.kind,instruction:this.pending.cue.instruction||'Waiting for the host operation.',hints:this.barriers?.hints?.(this.pending.cue.conditionRef)||[],error:this.pending.error||null}:null,
     incomplete:this.skipped.size>0,choices:this.reasons.has('choice')?(this.scene.choices||[]).map(c=>({...c})):[],reasons:[...this.reasons],nominalDurationMs:this.path.slice(0,this.cursor+1).reduce((n,v)=>n+this.plan.scenes[v.sceneId].durationMs,0)});}
   emit(type,detail={}){this.revision++;try{this.onEvent(Object.freeze({type,sequence:++this.sequence,...this.inspect(),detail}));}catch{/* Host observers cannot break cleanup or playback. */}}
-  frame(){if(!this.destroyed)this.onFrame(this.inspect());}
+  frame(scheduled=false){if(!this.destroyed)this.onFrame(this.inspect(),scheduled);}
   key(cue,visit=this.path[this.cursor]){return visit.visitId+'/'+cue.id;}
   firstBarrier(scene,time,visit){return scene.cues.find(c=>(c.kind==='action'||c.kind==='gate')&&c.atMs<=time&&!this.resolved.has(this.key(c,visit)));}
   cancelPending(){this.epoch++;if(this.pending){this.pending.controller.abort();this.pending=null;}this.reasons.delete('barrier');}
@@ -37,12 +37,12 @@ export class Session {
     this.live();this.controlEpoch++;if(this.running){const sampled=Math.min(this.clock.read(),this.scene.durationMs),barrier=this.firstBarrier(this.scene,sampled,this.path[this.cursor]);this.time=barrier?Math.min(sampled,barrier.atMs):sampled;}
     this.clock.pause();this.clock.setTime(this.time);this.reasons.add(reason);this.ready=false;this.emit('paused');this.frame();return this.inspect();
   }
-  tick(){
+  tick(scheduled=false){
     this.live();if(!this.running)return;
     const controlEpoch=this.controlEpoch;
     const next=Math.min(this.clock.read(),this.scene.durationMs),cue=this.firstBarrier(this.scene,next,this.path[this.cursor]);
     if(cue){this.time=cue.atMs;this.clock.pause();this.clock.setTime(this.time);this.enterBarrier(cue);this.frame();return;}
-    this.time=next;this.frame();
+    this.time=next;this.frame(scheduled&&next<this.scene.durationMs);
     if(this.time>=this.scene.durationMs&&this.running&&controlEpoch===this.controlEpoch){
       this.clock.pause();this.emit('scene-completed');
       if(this.destroyed||!this.running||controlEpoch!==this.controlEpoch)return;
