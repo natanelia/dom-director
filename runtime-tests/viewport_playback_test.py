@@ -36,6 +36,66 @@ class ViewportPlaybackTests(BrowserFixture):
         self.assertEqual(result['paused'],'paused',result)
         self.assertGreater(result['commandReads'],0,result)
 
+    def test_manual_frame_pauses_immediately_on_viewport_or_ancestor_collapse(self):
+        for collapse_ancestor in (False, True):
+            with self.subTest(collapse_ancestor=collapse_ancestor):
+                result=self.page.evaluate("(async collapseAncestor=>{"+SETUP+SCRIPT+MANUAL+"""
+                  const d=sdk.createDirector({surface:opts,targets:{'app.target':()=>target},scheduler});
+                  const hidden=collapseAncestor?opts.viewport.parentElement:opts.viewport;
+                  const display=hidden.style.display;
+                  let frames=0;
+                  try{"""+PREPARE+"""
+                    d.onFrame(()=>frames++);step(16);
+                    const pose=d.surface.pose,beforeFrames=frames;
+                    hidden.style.display='none';
+                    step(32);
+                    const collapsed={status:d.inspect().status,frames:frames-beforeFrames,
+                      samePose:JSON.stringify(d.surface.pose)===JSON.stringify(pose),scheduled:!!pending};
+                    // A cancelled scheduler must not progress presentation while hidden.
+                    if(pending)step(48);
+                    const collapsedTime=d.inspect().timeMs;
+                    hidden.style.display=display;
+                    await frame();await frame();await frame();
+                    const restored=d.inspect();
+                    const resumed=d.play();
+                    return {collapsed,restored:restored.status,
+                      sameTime:restored.timeMs===collapsedTime,resumed:resumed.ok,
+                      playing:d.inspect().status};
+                  }finally{hidden.style.display=display;d.destroy();}
+                })""",collapse_ancestor)
+                self.assertEqual(result,{'collapsed':{'status':'paused','frames':0,
+                    'samePose':True,'scheduled':False},'restored':'paused',
+                    'sameTime':True,'resumed':True,'playing':'playing'},result)
+
+    def test_native_frame_pauses_before_resize_observer_delivery(self):
+        result=self.page.evaluate("async()=>{"+SETUP+SCRIPT+"""
+          const d=sdk.createDirector({surface:opts,targets:{'app.target':()=>target}});
+          const hidden=opts.viewport.parentElement,display=hidden.style.display;
+          let frames=0;
+          try{
+            if(!d.load(script).ok)throw Error('load');
+            await frame();await frame();
+            // The host schedules its DOM write before the director's next RAF.
+            // The following RAF samples the same rendering opportunity, before
+            // ResizeObserver's layout notification.
+            requestAnimationFrame(()=>{hidden.style.display='none';});
+            if(!d.play().ok)throw Error('play');
+            d.onFrame(()=>frames++);
+            const pose=d.surface.pose;
+            const collapsed=await new Promise(resolve=>requestAnimationFrame(()=>{
+              resolve({status:d.inspect().status,frames,
+                samePose:JSON.stringify(d.surface.pose)===JSON.stringify(pose)});
+            }));
+            hidden.style.display=display;
+            await frame();await frame();await frame();
+            const restored=d.inspect().status;
+            const resumed=d.play();
+            return {collapsed,restored,resumed:resumed.ok,playing:d.inspect().status};
+          }finally{hidden.style.display=display;d.destroy();}
+        }""")
+        self.assertEqual(result,{'collapsed':{'status':'paused','frames':0,'samePose':True},
+            'restored':'paused','resumed':True,'playing':'playing'},result)
+
     def test_resize_observer_pauses_and_restore_requires_explicit_play(self):
         result=self.page.evaluate("async()=>{"+SETUP+SCRIPT+"""
           const d=sdk.createDirector({surface:opts,targets:{'app.target':()=>target}});

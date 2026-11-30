@@ -119,3 +119,29 @@ test('large action bindings cannot exceed the retained-text budget',async()=>{
   await assert.rejects(h.enter({...actionCue,args:{value:'x'.repeat(2000)}},context()),code('ACTION_LEDGER_FULL'));
   assert.equal(h.inspect().length,0);h.destroy();
 });
+
+
+test('condition success must pass a fresh grant before advancing',async()=>{
+  const c=condition(),requests=[];
+  let allowed=true;
+  const {h,timers}=harness({authorize:req=>{requests.push(req.capability);return allowed;},conditions:{ready:c.adapter}});
+  const pending=h.enter(gateCue,context());
+  await flush();assert.equal(c.listeners.size,1);
+  allowed=false;c.set(true);
+  await assert.rejects(pending,code('CAPABILITY_DENIED'));
+  assert.deepEqual(requests,['condition:ready','condition:ready']);
+  assert.equal(c.cleanups(),1);assert.equal(timers.size,0);assert.deepEqual(h.inspect(),[]);
+  h.destroy();
+});
+test('an observed timeout cannot skip a scene after its authorization is withdrawn',async()=>{
+  const c=condition(),requests=[];
+  let allowed=true;
+  const {h,advance,timers}=harness({authorize:req=>{requests.push(req.capability);return allowed;},conditions:{ready:c.adapter}});
+  const pending=h.enter({...gateCue,onTimeout:'skip-scene'},context());
+  await flush();assert.equal(c.listeners.size,1);
+  allowed=false;advance(1001);
+  await assert.rejects(pending,code('CAPABILITY_DENIED'));
+  assert.deepEqual(requests,['condition:ready','condition:ready']);
+  assert.equal(c.cleanups(),1);assert.equal(timers.size,0);assert.deepEqual(h.inspect(),[]);
+  h.destroy();
+});
