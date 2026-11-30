@@ -28,6 +28,53 @@ class GeometryInvalidationTests(BrowserFixture):
         self.assertEqual(result['timeMs'],480,result)
         self.assertLess(result['maxError'],0.01,result)
 
+    def test_camera_target_membership_changes_preserve_playback_and_real_motion_correction(self):
+        result=self.page.evaluate("""async()=>{
+          const first=document.querySelector('#target'),second=document.createElement('button');second.textContent='Second';
+          second.style.cssText='position:absolute;left:760px;top:400px;width:100px;height:80px';
+          document.querySelector('#scene').append(second);let now=0;
+          const script={schemaVersion:'0.1.0-draft.1',id:'shot-boundaries',title:'Shots',locale:'en',entryScene:'one',modes:['watch'],capabilities:[],
+            targets:{first:{ref:'app.first'},second:{ref:'app.second'}},
+            scenes:[{id:'one',title:'One',summary:'Camera dependencies.',durationMs:3000,cues:[
+              {id:'first-shot',kind:'camera',at:0,durationMs:500,target:'first',easing:'direct'},
+              {id:'second-shot',kind:'camera',at:500,durationMs:500,target:'second',easing:'direct'},
+              {id:'overview',kind:'camera',at:1500,durationMs:500,reset:true,easing:'direct'}
+            ]}]};
+          const d=sdk.createDirector({surface:options(),targets:{'app.first':()=>first,'app.second':()=>second},scheduler:{now:()=>now,request:()=>1,cancel:()=>{}}});
+          try{
+            if(!d.load(script).ok)throw Error('load failed');
+            await new Promise(requestAnimationFrame);await new Promise(requestAnimationFrame);
+            const measurement=d.surface.snapshot([first,second]),plan=sdk.compile(script).plan;
+            const bounds={first:measurement.bounds[0],second:measurement.bounds[1]};
+            const distance=(a,b)=>Math.max(...['x','y','scale'].map(k=>Math.abs(a[k]-b[k])));
+            const tick=time=>{now=time;d.setRate(1);return d.surface.pose;};
+            const expected=time=>sdk.sampleVisual(plan.scenes.one,time,bounds,measurement.box).camera;
+            if(!d.play().ok)throw Error('play failed');
+            const samples=[];
+            for(const time of [250,499,500,750,999,1000]){
+              const actual=tick(time),wanted=expected(time);samples.push({time,error:distance(actual,wanted),actual,wanted});
+            }
+            // The first target is no longer required, even during real playback.
+            first.remove();d.registry.invalidate();
+            const held=tick(1050);
+            samples.push({time:1050,error:distance(held,expected(1050))});
+            // Real movement of the remaining target must still start a correction.
+            second.style.left='660px';d.registry.invalidate();
+            bounds.second=d.surface.snapshot([second]).bounds[0];
+            const moved=tick(1100),settled=tick(1300);
+            const movement={size:distance(held,expected(1300)),startError:distance(moved,held),endError:distance(settled,expected(1300))};
+            for(const time of [1500,1750,1999,2000,2100]){
+              const actual=tick(time),wanted=expected(time);samples.push({time,error:distance(actual,wanted),actual,wanted});
+            }
+            return {status:d.inspect().status,samples,movement};
+          }finally{d.destroy();}
+        }""")
+        self.assertEqual(result['status'],'playing',result)
+        self.assertLess(max(s['error'] for s in result['samples']),.2,result)
+        self.assertGreater(result['movement']['size'],100,result)
+        self.assertLess(result['movement']['startError'],.2,result)
+        self.assertLess(result['movement']['endError'],.2,result)
+
     def test_real_position_changes_still_invalidate_geometry(self):
         result=self.page.evaluate("""async()=>{
           const target=document.querySelector('#target');
