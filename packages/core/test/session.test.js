@@ -207,3 +207,41 @@ test('current successor frame failure becomes a playback diagnostic',async()=>{
   assert.equal(s.status,'error');assert.equal(s.clock.running,false);assert.equal(s.inspect().waitingFor,null);
   assert.equal(f.events.filter(e=>e.detail.diagnostic?.code==='HOST_FAILURE').length,1);s.destroy();
 });
+
+for(const mode of ['watch','try','guide']){
+  test('scene completion rate observer emits once and preserves '+mode+' progression',()=>{
+    const f=setup(script(),{mode}),s=f.session;
+    const completed=[];
+    s.onEvent=event=>{f.events.push(event);if(event.type==='scene-completed'){completed.push(event.sceneId);s.setRate(2);}};
+    s.play();f.advance(1000);
+    assert.equal(completed.length,1);assert.equal(completed[0],'a');assert.equal(s.clock.rate,2);
+    if(mode==='guide'){assert.equal(s.status,'waiting');assert.equal(s.clock.running,false);s.next();}
+    assert.equal(s.scene.id,'b');assert.equal(s.status,'playing');
+    f.advance(100);assert.equal(s.time,200);
+    f.advance(400);assert.equal(s.status,'completed');assert.equal(completed.length,2);assert.equal(completed[1],'b');
+    assert.equal(s.clock.running,false);s.destroy();
+  });
+}
+test('scene completion rate observer preserves the branch choice',()=>{
+  const data=script();delete data.scenes[0].next;data.scenes[0].choices=[{id:'open-b',label:'Open B',next:'b'}];
+  const f=setup(data),s=f.session;let completions=0;
+  s.onEvent=event=>{if(event.type==='scene-completed'){completions++;s.setRate(2);}};
+  s.play();f.advance(1000);assert.equal(completions,1);assert.equal(s.status,'waiting');
+  assert.equal(s.inspect().choices.length,1);assert.equal(s.clock.running,false);
+  s.choose('open-b');f.advance(100);assert.equal(s.scene.id,'b');assert.equal(s.time,200);s.destroy();
+});
+for(const operation of ['pause','stop','seek','destroy']){
+  test('scene completion rate observer respects subsequent '+operation,()=>{
+    const f=setup(),s=f.session;let completions=0;
+    s.onEvent=event=>{
+      if(event.type==='scene-completed'){completions++;s.setRate(2);}
+      if(event.type==='rate-changed'){if(operation==='seek')s.seek({timeMs:50});else s[operation]();}
+    };
+    s.play();f.advance(1000);
+    assert.equal(completions,1);assert.equal(s.scene.id,'a');
+    const expected={pause:['paused',1000],stop:['ready',0],seek:['paused',50],destroy:['destroyed',1000]}[operation];
+    assert.equal(s.status,expected[0]);assert.equal(s.time,expected[1]);assert.equal(s.clock.running,false);
+    if(operation!=='destroy')f.advance(100);
+    assert.equal(s.time,expected[1]);s.destroy();
+  });
+}

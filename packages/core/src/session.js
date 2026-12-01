@@ -8,7 +8,7 @@ export class Session {
     this.plan=plan;this.clock=clock||new TimelineClock(now);this.mode=mode;this.barriers=barriers;
     this.onEvent=onEvent;this.onFrame=onFrame;this.runId='run.'+(++serial);this.revision=0;this.sequence=0;
     this.path=[{sceneId:plan.entryScene,visitId:'visit.1'}];this.cursor=0;this.time=0;
-    this.reasons=new Set(['user']);this.resolved=new Set();this.skipped=new Set();this.pending=null;this.barrierResumePending=false;this.epoch=0;this.controlEpoch=0;this.destroyed=false;this.ready=true;
+    this.reasons=new Set(['user']);this.resolved=new Set();this.skipped=new Set();this.pending=null;this.barrierResumePending=false;this.sceneCompletionControl=null;this.epoch=0;this.controlEpoch=0;this.destroyed=false;this.ready=true;
     this.clock.setScene(this.scene);this.emit('prepared');
   }
   get scene(){return this.plan.scenes[this.path[this.cursor].sceneId];}
@@ -44,7 +44,10 @@ export class Session {
     if(cue){this.time=cue.atMs;this.clock.pause();this.clock.setTime(this.time);this.enterBarrier(cue);this.frame();return;}
     this.time=next;this.frame();
     if(this.time>=this.scene.durationMs&&this.running&&controlEpoch===this.controlEpoch){
-      this.clock.pause();this.emit('scene-completed');
+      this.clock.pause();
+      const previousCompletion=this.sceneCompletionControl;
+      this.sceneCompletionControl=controlEpoch;
+      try{this.emit('scene-completed');}finally{this.sceneCompletionControl=previousCompletion;}
       if(this.destroyed||!this.running||controlEpoch!==this.controlEpoch)return;
       if(this.scene.choices){this.reasons.add('choice');this.emit('choice-required');}
       else if(this.scene.next){if(this.mode==='guide'){this.reasons.add('step');this.emit('step-required');}else{this.enter(this.scene.next);if(this.running)this.clock.start();}}
@@ -120,7 +123,10 @@ export class Session {
     this.reasons.delete('choice');this.enter(choice.next);if(this.running)this.clock.start();this.emit('choice-selected');return this.inspect();
   }
   next(){this.live();this.controlEpoch++;requireValue(this.reasons.has('step'),'STEP_UNAVAILABLE','No scene boundary is waiting.');this.reasons.delete('step');this.enter(this.scene.next);if(this.running)this.clock.start();return this.inspect();}
-  setRate(rate){this.live();requireValue(Number.isFinite(rate)&&rate>=.25&&rate<=4,'INVALID_RATE','Playback rate must be between 0.25 and 4.');this.controlEpoch++;if(this.running)this.tick();this.clock.setRate(rate);this.clock.setTime(this.time);this.emit('rate-changed');}
+  setRate(rate){this.live();requireValue(Number.isFinite(rate)&&rate>=.25&&rate<=4,'INVALID_RATE','Playback rate must be between 0.25 and 4.');// The boundary has already been sampled and its clock paused. Resampling
+    // from its completion observer would emit the same completion recursively.
+    if(this.sceneCompletionControl!==this.controlEpoch){this.controlEpoch++;if(this.running)this.tick();}
+    this.clock.setRate(rate);this.clock.setTime(this.time);this.emit('rate-changed');}
   extendWait(){this.live();this.controlEpoch++;requireValue(this.pending?.cue.kind==='gate','GATE_UNAVAILABLE','Only a condition wait can be extended.');const cue=this.pending.cue;this.cancelPending();this.reasons.delete('user');this.enterBarrier(cue);}
   retryBarrier(){
     this.live();this.controlEpoch++;requireValue(this.pending?.error,'BARRIER_UNAVAILABLE','Only a failed host operation can be retried.');
