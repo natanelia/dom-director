@@ -70,13 +70,23 @@ export class Session {
       if(skipping)requireValue(cue.kind==='gate'&&cue.onTimeout==='skip-scene','INVALID_SKIP','This cue cannot skip a scene.');
       if(skipping)this.skipped.add(this.key(cue));
       this.resolved.add(this.key(cue));this.pending=null;this.reasons.delete('barrier');
+      // A completion observer may synchronously change the playback rate. The
+      // resolved barrier no longer owns the clock, so resume before notifying.
+      // A skipped scene instead resumes only after entering its successor.
       const control=this.controlEpoch;
+      if(!skipping&&this.running){this.clock.setTime(this.time);this.clock.start();}
+      if(this.destroyed||epoch!==this.epoch)return;
       this.emit(skipping?'condition-skipped':cue.kind==='gate'?'condition-satisfied':'action-completed',{cueId:cue.id});
       if(this.destroyed||control!==this.controlEpoch)return;
-      if(skipping){if(this.scene.next)this.enter(this.scene.next);else{this.reasons.add('complete');this.emit('completed');}}
-      if(this.running){this.clock.setTime(this.time);this.clock.start();}this.frame();
+      if(skipping){
+        if(this.scene.next)this.enter(this.scene.next);else{this.reasons.add('complete');this.emit('completed');}
+        if(this.running){this.clock.setTime(this.time);this.clock.start();}
+      }
+      this.frame();
     }).catch(error=>{
       if(this.destroyed||epoch!==this.epoch||controller.signal.aborted)return;
+      // A clock or frame failure after resolution is not a retryable host barrier.
+      if(!this.pending){this.fail(error);return;}
       this.pending.error=diagnostic(error).code;this.reasons.add('user');this.emit('diagnostic',{diagnostic:diagnostic(error)});this.frame();
     });
   }

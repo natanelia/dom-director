@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {compile} from '../src/compiler.js';
 import {Session} from '../src/session.js';
 import {TimelineClock} from '../src/clock.js';
+import {NarrationClock} from '../src/narration.js';
 export function script(){return {schemaVersion:'0.1.0-draft.1',id:'test-tour',title:'Test tour',locale:'en',entryScene:'a',modes:['watch','try','guide'],capabilities:[],targets:{},scenes:[{id:'a',title:'A',summary:'First scene',durationMs:1000,cues:[],next:'b'},{id:'b',title:'B',summary:'Second scene',durationMs:1000,cues:[]}]};}
 function setup(data=script(),options={}){const result=compile(data);assert.equal(result.ok,true,JSON.stringify(result.diagnostics));let now=0;const events=[],frames=[];const session=new Session(result.plan,{now:()=>now,onEvent:e=>events.push(e),onFrame:f=>frames.push(f),...options});return {session,events,frames,advance:ms=>{now+=ms;session.tick();}};}
 const flush=()=>new Promise(resolve=>setImmediate(resolve));
@@ -48,4 +49,45 @@ test('bad rate never causes an application effect or changes playback rate',asyn
 test('missing host adapter waits with a diagnostic instead of passing a gate',()=>{
   const data=script();data.capabilities=['condition:ready'];data.scenes[0].cues=[{id:'wait',kind:'gate',at:0,conditionRef:'ready',timeoutMs:1000,instruction:'Ready?'}];
   const {session:s,events}=setup(data);s.play();assert.equal(s.status,'waiting');assert.ok(events.some(e=>e.detail.diagnostic?.code==='CAPABILITY_UNAVAILABLE'));s.destroy();
+});
+
+function completionFixture(kind,clockKind,observe){
+  const data=script(),action=kind==='action';
+  data.capabilities=[action?'action:save':'condition:ready'];
+  data.scenes[0].cues=[action?
+    {id:'save',kind:'action',at:200,actionRef:'save',args:{},timeoutMs:1000}:
+    {id:'wait',kind:'gate',at:200,conditionRef:'ready',timeoutMs:1000,instruction:'Ready?'}];
+  let now=0,resolve,calls=0,s;
+  const clock=clockKind==='narration'?new NarrationClock({now:()=>now,resolveAsset:()=>{throw new Error('Unexpected audio');},createAudio:()=>{throw new Error('Unexpected audio');}}):new TimelineClock(()=>now);
+  const compiled=compile(data);assert.equal(compiled.ok,true,JSON.stringify(compiled.diagnostics));
+  s=new Session(compiled.plan,{clock,barriers:{enter(){calls++;return new Promise(r=>{resolve=r;});}},onEvent:event=>{
+    if(event.type===(action?'action-completed':'condition-satisfied'))observe(s);
+  }});
+  return {s,clock,calls:()=>calls,advance:ms=>{now+=ms;s.tick();},resolve:()=>resolve({completed:true})};
+}
+for(const kind of ['gate','action'])for(const clockKind of ['text','narration']){
+  test(kind+' completion observer can change the '+clockKind+' rate without freezing playback',async()=>{
+    const f=completionFixture(kind,clockKind,s=>s.setRate(2));
+    f.s.play();f.advance(250);await flush();assert.equal(f.s.status,'waiting');assert.equal(f.s.time,200);
+    f.advance(250);assert.equal(f.s.time,200);f.resolve();await flush();
+    assert.equal(f.s.status,'playing');assert.equal(f.s.clock.rate,2);assert.equal(f.calls(),1);
+    f.advance(100);assert.equal(f.s.time,400);f.s.pause();f.advance(100);assert.equal(f.s.time,400);f.s.destroy();
+  });
+}
+for(const operation of ['pause','stop','seek','destroy']){
+  test('completion observer '+operation+' is not overwritten by clock resumption',async()=>{
+    const f=completionFixture('gate','text',s=>operation==='seek'?s.seek({timeMs:50}):s[operation]());
+    f.s.play();f.advance(250);await flush();f.resolve();await flush();
+    const expected={pause:['paused',200],stop:['ready',0],seek:['paused',50],destroy:['destroyed',200]}[operation];
+    if(operation!=='destroy')f.advance(100);
+    assert.equal(f.s.status,expected[0]);assert.equal(f.s.time,expected[1]);assert.equal(f.clock.running,false);assert.equal(f.calls(),1);
+    f.s.destroy();
+  });
+}
+test('clock failure after a resolved barrier is reported as playback error',async()=>{
+  const f=completionFixture('gate','text',()=>{});
+  f.s.play();f.advance(250);await flush();
+  f.clock.start=()=>{throw new Error('private clock failure');};f.resolve();await flush();
+  assert.equal(f.s.status,'error');assert.equal(f.s.inspect().waitingFor,null);assert.equal(f.calls(),1);
+  f.s.destroy();
 });

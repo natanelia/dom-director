@@ -136,6 +136,48 @@ class PlayerTests(BrowserFixture):
         for k in a:self.assertAlmostEqual(a[k],b[k],delta=.02)
         self.assertEqual(self.page.evaluate('clicks'),0)
         self.page.locator('#target').click();self.assertEqual(self.page.evaluate('clicks'),1)
+    def test_rate_change_from_barrier_completion_keeps_camera_clock_running(self):
+        self.page.emulate_media(reduced_motion='no-preference')
+        result=self.page.evaluate('''async()=>{
+          const script=structuredClone(tour);
+          script.capabilities=['condition:ready'];
+          script.scenes[0].cues=[
+            {id:'camera',kind:'camera',at:0,durationMs:1000,target:'save',maxScale:2},
+            {id:'gate',kind:'gate',at:200,conditionRef:'ready',timeoutMs:1000,instruction:'Ready?'}];
+          let now=0,serial=0,calls=0,resolve,change;
+          const queue=new Map(),scheduler={now:()=>now,request:fn=>{queue.set(++serial,fn);return serial;},cancel:id=>queue.delete(id)};
+          function advance(ms){
+            now+=ms;const pending=[...queue.values()];queue.clear();pending.forEach(fn=>fn());
+          }
+          window.director=sdk.createDirector({surface:options(),targets:{'app.save':()=>document.querySelector('#target')},
+            scheduler,barriers:{enter(){calls++;return new Promise(r=>{resolve=r;});}}});
+          const diagnostics=[];
+          director.on(event=>{
+            if(event.type==='condition-satisfied')change=director.setRate(2);
+            if(event.detail?.diagnostic)diagnostics.push(event.detail.diagnostic.code);
+          });
+          const loaded=director.load(script),played=director.play();
+          advance(250);await Promise.resolve();
+          const waiting=director.inspect();advance(250);resolve({completed:true});
+          await new Promise(r=>setTimeout(r,0));
+          const before={state:director.inspect(),pose:{...director.surface.pose}};
+          advance(100);
+          const after={state:director.inspect(),pose:{...director.surface.pose}};
+          director.pause();advance(100);const paused=director.inspect();
+          director.destroy();return {loaded,played,waiting,change,before,after,paused,calls,diagnostics,pending:queue.size};
+        }''')
+        self.assertTrue(result['loaded']['ok'],result)
+        self.assertTrue(result['played']['ok'],result)
+        self.assertEqual(result['waiting']['status'],'waiting',result)
+        self.assertTrue(result['change']['ok'],result)
+        self.assertEqual(result['before']['state']['timeMs'],200,result)
+        self.assertEqual(result['after']['state']['status'],'playing',result)
+        self.assertEqual(result['after']['state']['timeMs'],400,result)
+        self.assertGreater(result['after']['pose']['scale'],result['before']['pose']['scale'],result)
+        self.assertEqual(result['paused']['timeMs'],400,result)
+        self.assertEqual(result['calls'],1,result)
+        self.assertEqual(result['diagnostics'],[],result)
+        self.assertEqual(result['pending'],0,result)
     def test_annotations_never_interpret_markup(self):
         self.prepare();self.page.evaluate('director.seek({timeMs:800})')
         note=self.page.locator('[data-director-overlay] [data-kind="annotation"]')
