@@ -31,6 +31,7 @@ export function createRenderer(surface,registry){
   }
   return {get geometryReads(){return cache.reads;},invalidate(){cache.invalidate();},
     render(plan,snapshot,{reduced=false,animate=false}={}){
+      const sceneDuration=plan.scenes[snapshot.sceneId].durationMs;
       const refs=[],cursorEnabled=!reduced&&surface.kind!=='overlay-only';
       const visits=new Set(snapshot.path.map(visit=>visit.visitId));
       for(const id of cursorHistory.keys())if(!visits.has(id))cursorHistory.delete(id);
@@ -68,10 +69,16 @@ export function createRenderer(surface,registry){
         if(!current&&cursorEnabled)cursorEndings.set(visit.visitId,initialCursor);
       }
       const revision=String(measurement.geometryRevision);
+      // Settle by the scene boundary: a completed visit caches its outgoing
+      // pose, so a partial correction would otherwise become the next scene's framing.
       if(animate&&!reduced&&!correction&&lastRevision&&revision!==lastRevision&&snapshot.visitId===lastVisit)
-        correction={from:lastPose,start:snapshot.timeMs};
+        correction={from:lastPose,start:snapshot.timeMs,duration:Math.min(200,sceneDuration-snapshot.timeMs)};
       if(!animate||reduced||snapshot.visitId!==lastVisit)correction=null;
-      if(correction){const progress=Math.min(1,(snapshot.timeMs-correction.start)/200);result.camera=interpolate(correction.from,result.camera,Math.max(0,progress));if(progress>=1)correction=null;}
+      if(correction){
+        const progress=correction.duration===0?1:Math.min(1,(snapshot.timeMs-correction.start)/correction.duration);
+        if(progress>=1)correction=null;
+        else result.camera=interpolate(correction.from,result.camera,Math.max(0,progress));
+      }
       lastRevision=revision;lastVisit=snapshot.visitId;lastTime=snapshot.timeMs;lastPose=result.camera;
       // All geometry reads finished before any transform/overlay writes.
       surface.apply(result.camera);
