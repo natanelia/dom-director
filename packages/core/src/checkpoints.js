@@ -45,6 +45,45 @@ export function createCheckpointStore(director, {
       sessionId: director.sessionId, runId: director.inspect().runId,
       scriptId: director.describe()?.id, versions: currentVersions});
   }
+  function requireCompatibleRecord(record, token, current, currentVersions) {
+    requireValue(record.description === token.description && record.summary.runId === current.runId &&
+      record.summary.mode === current.mode && sameVersions(record.summary.versions, currentVersions),
+      'CHECKPOINT_INCOMPATIBLE', 'Script, run, mode or host versions no longer match.');
+    requireValue(record.path.every((visit, index) => current.path[index]?.visitId === visit.visitId && current.path[index]?.sceneId === visit.sceneId),
+      'CHECKPOINT_PATH', 'The selected branch no longer contains this checkpoint.');
+    requireValue(record.effects === JSON.stringify(current.effects || []), 'CHECKPOINT_EFFECTS_CHANGED',
+      'Effect evidence changed; a checkpoint cannot undo or replay effects.');
+  }
+  async function verifyHost(token, req, record, current, currentVersions) {
+    check(token);
+    requireValue(await authorize(req, token.controller.signal) === true, 'CAPABILITY_DENIED', 'The host denied this checkpoint operation.');
+    check(token);
+    // Host callbacks receive metadata only; they must be read-only and honor cancellation.
+    const proof = record?.summary || Object.freeze({sceneId: current.sceneId, timeMs: current.timeMs, mode: current.mode, versions: currentVersions});
+    requireValue(await verify(proof, token.controller.signal) === true, 'CHECKPOINT_INCOMPATIBLE', 'The host could not verify compatible state.');
+    check(token);
+    requireValue(await authorize(req, token.controller.signal) === true, 'CAPABILITY_DENIED', 'Checkpoint permission is no longer valid.');
+    check(token);
+  }
+  function captureRecord(token, current, currentVersions) {
+    const checkpointId = 'checkpoint.' + (++serial);
+    const summary = Object.freeze({id: checkpointId, scriptId: token.description.id, locale: token.description.locale,
+      sessionId: director.sessionId, runId: current.runId, sceneId: current.sceneId, visitId: current.visitId,
+      timeMs: current.timeMs, mode: current.mode, versions: currentVersions});
+    const path = current.path.map(visit => ({...visit})), effects = JSON.stringify(current.effects || []);
+    const bytes = 2 * (JSON.stringify(summary).length + JSON.stringify(path).length + effects.length);
+    requireValue(retainedBytes + bytes <= maxBytes, 'CHECKPOINT_FULL', 'The checkpoint text budget is full.');
+    entries.set(checkpointId, {id: checkpointId, summary, description: token.description, path, effects, bytes});
+    retainedBytes += bytes;
+    return {ok: true, value: summary};
+  }
+  function restoreRecord(token, record) {
+    token.expected = ['paused', 'seeked'];
+    const result = director.seek({sceneId: record.summary.sceneId, timeMs: record.summary.timeMs});
+    check(token);if (!result.ok) return result;
+    requireValue(token.expected.length === 0, 'CHECKPOINT_STATE', 'Visual restore was not confirmed.');
+    return {ok: true, value: director.inspect()}; // Remains paused; current accessibility preferences win.
+  }
   async function execute(kind, id, signal) {
     let token, timer, off, abort;
     try {
@@ -64,15 +103,7 @@ export function createCheckpointStore(director, {
       const paused = director.pause();requireValue(paused.ok, 'CHECKPOINT_STATE', 'The tour could not be paused.');
       check(token);requireValue(token.expected.length === 0, 'CHECKPOINT_STATE', 'Pause was not confirmed.');
       const current = safeState(), currentVersions = version(), req = request(kind, record, currentVersions);
-      if (record) {
-        requireValue(record.description === token.description && record.summary.runId === current.runId &&
-          record.summary.mode === current.mode && sameVersions(record.summary.versions, currentVersions),
-          'CHECKPOINT_INCOMPATIBLE', 'Script, run, mode or host versions no longer match.');
-        requireValue(record.path.every((visit, index) => current.path[index]?.visitId === visit.visitId && current.path[index]?.sceneId === visit.sceneId),
-          'CHECKPOINT_PATH', 'The selected branch no longer contains this checkpoint.');
-        requireValue(record.effects === JSON.stringify(current.effects || []), 'CHECKPOINT_EFFECTS_CHANGED',
-          'Effect evidence changed; a checkpoint cannot undo or replay effects.');
-      }
+      if (record) requireCompatibleRecord(record, token, current, currentVersions);
       const cancelled = new Promise((_, reject) => {
         const rejectAbort = () => reject(fail('CANCELLED', 'Checkpoint operation was cancelled.'));
         token.controller.signal.addEventListener('abort', rejectAbort, {once: true});
@@ -80,40 +111,14 @@ export function createCheckpointStore(director, {
         if (token.controller.signal.aborted) rejectAbort();
         timer = setTimeout(() => token.controller.abort(), timeoutMs);
       });
-      await Promise.race([cancelled, (async () => {
-        check(token);
-        requireValue(await authorize(req, token.controller.signal) === true, 'CAPABILITY_DENIED', 'The host denied this checkpoint operation.');
-        check(token);
-        // Host callbacks receive metadata only; they must be read-only and honor cancellation.
-        const proof = record?.summary || Object.freeze({sceneId: current.sceneId, timeMs: current.timeMs, mode: current.mode, versions: currentVersions});
-        requireValue(await verify(proof, token.controller.signal) === true, 'CHECKPOINT_INCOMPATIBLE', 'The host could not verify compatible state.');
-        check(token);
-        requireValue(await authorize(req, token.controller.signal) === true, 'CAPABILITY_DENIED', 'Checkpoint permission is no longer valid.');
-        check(token);
-      })()]);
+      await Promise.race([cancelled, verifyHost(token, req, record, current, currentVersions)]);
       check(token);
       requireValue(sameVersions(currentVersions, version()), 'CHECKPOINT_INCOMPATIBLE', 'Host versions changed during verification.');
       const latest = safeState();
       requireValue(latest.revision === current.revision && latest.mode === current.mode &&
         JSON.stringify(latest.effects || []) === JSON.stringify(current.effects || []),
         'CHECKPOINT_STATE_CHANGED', 'The session changed during verification.');
-      if (kind === 'capture') {
-        const checkpointId = 'checkpoint.' + (++serial);
-        const summary = Object.freeze({id: checkpointId, scriptId: token.description.id, locale: token.description.locale,
-          sessionId: director.sessionId, runId: current.runId, sceneId: current.sceneId, visitId: current.visitId,
-          timeMs: current.timeMs, mode: current.mode, versions: currentVersions});
-        const path = current.path.map(visit => ({...visit})), effects = JSON.stringify(current.effects || []);
-        const bytes = 2 * (JSON.stringify(summary).length + JSON.stringify(path).length + effects.length);
-        requireValue(retainedBytes + bytes <= maxBytes, 'CHECKPOINT_FULL', 'The checkpoint text budget is full.');
-        entries.set(checkpointId, {id: checkpointId, summary, description: token.description, path, effects, bytes});
-        retainedBytes += bytes;
-        return {ok: true, value: summary};
-      }
-      token.expected = ['paused', 'seeked'];
-      const result = director.seek({sceneId: record.summary.sceneId, timeMs: record.summary.timeMs});
-      check(token);if (!result.ok) return result;
-      requireValue(token.expected.length === 0, 'CHECKPOINT_STATE', 'Visual restore was not confirmed.');
-      return {ok: true, value: director.inspect()}; // Remains paused; current accessibility preferences win.
+      return record ? restoreRecord(token, record) : captureRecord(token, current, currentVersions);
     } catch (error) {
       return {ok: false, diagnostics: [diagnostic(error, 'checkpoint')]};
     } finally {
