@@ -45,6 +45,8 @@ const controls = mountControls(director, controlsContainer);
 // Cleanup: controls.destroy(); director.destroy();
 ```
 
+`setReducedMotion(true)` requests reduced motion for the lifetime of this director, until `setReducedMotion(false)` is called. The system preference always takes precedence: changing it cannot cancel an explicit request, and disabling the request cannot override system reduced motion.
+
 Commands return `{ok,value,revision}` or `{ok:false,diagnostics,revision}`; malformed construction options throw. Load prepares but never autoplays. `inspect()` reports scene-local time, visited path, waiting reasons and revision. `describe()` exposes authored scene/transcript metadata, not action arguments. `on()` observes semantic transitions; `onFrame()` is the opt-in imperative frame channel. `waitForCompletion(runId,{signal})` is bound to a specific run.
 
 Use [declarations](src/index.d.ts), the [canonical schema](../../schemas/tour.schema.json), the [minimal browser consumer](../../examples/browser/index.html) and [Orbit host](../../site/app.mjs) as the implemented contract. Older design proposals are not additional callable APIs.
