@@ -80,7 +80,7 @@ export function mountControls(director,container){
     list.hidden=true;list.dataset.directorTimedCaptions='';
     // Create the caption buttons only when requested, not for every scene at mount.
     toggle.addEventListener('click',()=>{
-      if(destroyed||!root.contains(toggle))return;
+      if(destroyed||!root.isConnected||!root.contains(toggle))return;
       if(list.hidden&&!list.childElementCount){
         for(const cue of scene.captions){
           const item=doc.createElement('li'),jump=doc.createElement('button');
@@ -89,7 +89,7 @@ export function mountControls(director,container){
           jump.textContent=time(cue.startMs)+(fraction?'.'+String(fraction).padStart(3,'0'):'')+' — '+cue.text;
           jump.style.cssText='max-width:100%;overflow-wrap:anywhere;white-space:pre-wrap;text-align:start';
           jump.addEventListener('click',()=>{
-            if(!destroyed&&root.contains(jump))report(director.seek({sceneId:scene.id,timeMs:cue.startMs}));
+            if(!destroyed&&root.isConnected&&root.contains(jump))report(director.seek({sceneId:scene.id,timeMs:cue.startMs}));
           });
           item.append(jump);list.append(item);
         }

@@ -61,6 +61,25 @@ class TranscriptTests(BrowserFixture):
         self.assertIn('Seeking cannot execute or bypass a host-state dependency.',self.page.locator('[data-director-controls] [role="status"]').inner_text())
         self.assertEqual(self.page.evaluate('[clicks,reads,observers.size]'),[0,0,0])
 
+    def test_detached_controls_ignore_caption_clicks_until_reattached(self):
+        self.open_transcript()
+        self.page.evaluate("""window.captionToggle=document.querySelector('[data-director-timed-captions]').previousElementSibling;
+          controls.element.remove();captionToggle.click();""")
+        self.assertEqual(self.page.evaluate("captionToggle.getAttribute('aria-expanded')"),'false')
+        self.assertEqual(self.page.evaluate("controls.element.querySelectorAll('[data-director-caption-jump]').length"),0)
+        self.page.evaluate('document.body.append(controls.element)')
+        self.toggle.click()
+        self.assertEqual(self.jumps.count(),2)
+        self.page.evaluate("""window.retainedJump=controls.element.querySelectorAll('[data-director-caption-jump]')[1];
+          controls.element.remove();retainedJump.click();""")
+        state=self.page.evaluate('director.inspect()')
+        self.assertEqual((state['sceneId'],state['timeMs'],state['status']),('intro',0,'ready'))
+        self.page.evaluate('document.body.append(controls.element)')
+        self.jumps.nth(1).click()
+        state=self.page.evaluate('director.inspect()')
+        self.assertEqual((state['sceneId'],state['timeMs'],state['status']),('intro',1500,'paused'))
+        self.assertEqual(self.page.evaluate('[clicks,reads,observers.size]'),[0,0,0])
+
     def test_reload_replaces_caption_buttons_and_no_caption_scene_keeps_transcript(self):
         self.open_transcript()
         self.toggle.click()
