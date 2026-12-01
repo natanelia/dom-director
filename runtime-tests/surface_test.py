@@ -120,6 +120,47 @@ class SurfaceTests(BrowserFixture):
         self.assertEqual(self.page.evaluate("(()=>{try{camera.focus(document.querySelector('#clipped'),{durationMs:0})}catch(e){return e.diagnostic.code}})()"),'TARGET_CLIPPED')
         self.page.evaluate("document.querySelector('#scroller').scrollTop=9999")
         self.assertEqual(self.page.evaluate("camera.focus(document.querySelector('#clipped'),{durationMs:0})")['status'],'completed')
+    def test_nonclipping_ancestor_skips_box_reads_but_rechecks_live_overflow(self):
+        result=self.page.evaluate('''()=>{
+          const opts=options(), wrapper=document.createElement('div'), target=document.createElement('button');
+          wrapper.style.cssText='position:relative;width:100px;height:100px;border:2px solid black;overflow:visible';
+          target.style.cssText='position:absolute;left:110px;top:10px;width:20px;height:20px;padding:0';
+          target.textContent='Target';wrapper.append(target);opts.scene.append(wrapper);
+          const surface=sdk.createSurface(opts), original=wrapper.getBoundingClientRect;
+          let reads=0;
+          wrapper.getBoundingClientRect=function(){reads++;return original.call(this);};
+          function snapshot(){
+            reads=0;
+            try{
+              const bound=surface.snapshot([target]).bounds[0];
+              return {code:null,reads,space:bound.space};
+            }catch(e){return {code:e.diagnostic?.code??String(e),reads};}
+          }
+          try{
+            surface.apply({x:10,y:20,scale:1.5});
+            const visible=snapshot();
+            wrapper.style.overflowX='clip';
+            const horizontal=snapshot();
+            wrapper.style.overflowX='visible';wrapper.style.overflowY='clip';
+            const verticalOnly=snapshot();
+            target.style.top='110px';
+            const vertical=snapshot();
+            wrapper.style.overflow='visible';
+            const restored=snapshot();
+            wrapper.style.overflow='hidden';target.style.left='10px';target.style.top='10px';
+            const inside=snapshot();
+            return {visible,horizontal,verticalOnly,vertical,restored,inside};
+          }finally{wrapper.getBoundingClientRect=original;surface.destroy();wrapper.remove();}
+        }''')
+        for name in ('visible','restored'):
+            self.assertEqual(result[name],{'code':None,'reads':0,'space':'scene'},result)
+        for name in ('horizontal','vertical'):
+            self.assertEqual(result[name]['code'],'TARGET_CLIPPED',result)
+            self.assertGreater(result[name]['reads'],0,result)
+        for name in ('verticalOnly','inside'):
+            self.assertIsNone(result[name]['code'],result)
+            self.assertEqual(result[name]['space'],'scene',result)
+            self.assertGreater(result[name]['reads'],0,result)
     def test_bad_insets_and_observer_errors_do_not_leak_ownership(self):
         self.assertEqual(self.page.evaluate("(()=>{try{sdk.createCamera({...options(),insets:{left:-1}})}catch(e){return e.diagnostic.code}})()"),'INVALID_SAFE_AREA')
         self.page.evaluate("()=>{const c=sdk.createCamera(options());c.surface.subscribe(()=>{throw new Error('host error')});c.surface.invalidate();c.destroy();}")
