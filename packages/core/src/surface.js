@@ -4,14 +4,15 @@ import {StyleJournal} from './journal.js';
 const owners = new WeakMap();
 const parentOf = node => node.parentElement || node.getRootNode()?.host || null;
 const topLayer = el => { try { return !!el.closest(':modal, :popover-open'); } catch { return !!el.closest('dialog[open]'); } };
-function checkChain(element, stop, win, target = false) {
-  for (let node=element; node && node!==stop; node=parentOf(node)) {
+function checkChain(element, stop, win, target = false, checked) {
+  for (let node=element; node && node!==stop && !checked?.has(node); node=parentOf(node)) {
     const css=win.getComputedStyle(node), matrix=new win.DOMMatrix(css.transform==='none'?undefined:css.transform);
     requireValue(matrix.is2D && Math.abs(matrix.b)<1e-8 && Math.abs(matrix.c)<1e-8 && matrix.a>0 && matrix.d>0 &&
       Math.abs(matrix.a-matrix.d)<1e-8 && (target || Math.abs(matrix.a-1)<1e-8) &&
       css.perspective==='none' && (!css.rotate || css.rotate==='none') && (!css.scale || css.scale==='none') &&
       (!css.translate || css.translate==='none') && (!css.zoom || Number(css.zoom)===1),
       'UNSUPPORTED_TRANSFORM', 'Use overlay-only mode for unsupported transform or CSS zoom chains.');
+    checked?.add(node);
   }
 }
 /** Explicit host wrapper only. No DOM reparenting, framework remounts or network access. */
@@ -68,13 +69,16 @@ export function createSurface({viewport, scene, overlay, kind='managed-dom', all
       width:viewport.clientWidth-(insets.left||0)-(insets.right||0),
       height:viewport.clientHeight-(insets.top||0)-(insets.bottom||0)};
     rect(box);
+    // A snapshot is read-only; shared transform chains need validation only once.
+    // Never reuse these checks across snapshots: host transforms can change.
+    const checked=targets.length>1?new Set():undefined;
     const bounds=targets.map(target=>{
       requireValue(target?.nodeType===1&&target.ownerDocument===doc&&target.isConnected,'TARGET_MISSING','A target is unavailable.');
       const css=win.getComputedStyle(target);
       requireValue(css.visibility!=='hidden'&&css.visibility!=='collapse'&&target.getClientRects().length>0,'TARGET_HIDDEN','Target is not visible.');
       const client=rect(target.getBoundingClientRect()), member=scene.contains(target)&&!topLayer(target)&&strategy==='managed-dom';
       if(member){
-        checkChain(target,scene,win,true);
+        checkChain(target,scene,win,true,checked);
         for(let ancestor=target===scene?null:parentOf(target);ancestor&&ancestor!==scene;ancestor=parentOf(ancestor)){
           const style=win.getComputedStyle(ancestor);
           const clipsX=/(hidden|clip|auto|scroll)/u.test(style.overflowX),clipsY=/(hidden|clip|auto|scroll)/u.test(style.overflowY);

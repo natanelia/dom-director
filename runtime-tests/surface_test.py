@@ -161,6 +161,39 @@ class SurfaceTests(BrowserFixture):
             self.assertIsNone(result[name]['code'],result)
             self.assertEqual(result[name]['space'],'scene',result)
             self.assertGreater(result[name]['reads'],0,result)
+    def test_shared_transform_chains_are_checked_once_per_snapshot(self):
+        result=self.page.evaluate('''()=>{
+          const opts=options(), wrapper=document.createElement('div'), first=document.createElement('button'),
+            second=document.createElement('button'), separate=document.createElement('div');
+          wrapper.style.cssText='position:relative;width:120px;height:100px;overflow:visible';
+          first.style.cssText='position:absolute;left:10px;top:10px;width:20px;height:20px;padding:0';
+          second.style.cssText='position:absolute;left:150px;top:10px;width:20px;height:20px;padding:0';
+          separate.style.cssText='position:absolute;left:240px;top:10px;width:20px;height:20px';
+          wrapper.append(first,second);opts.scene.append(wrapper,separate);
+          const surface=sdk.createSurface(opts), original=window.getComputedStyle;
+          let reads=0;
+          window.getComputedStyle=function(el,...args){if(el===wrapper)reads++;return original.call(this,el,...args);};
+          function sample(targets){
+            reads=0;
+            try{return {code:null,spaces:surface.snapshot(targets).bounds.map(b=>b.space),reads};}
+            catch(e){return {code:e.diagnostic?.code??String(e),reads};}
+          }
+          try{
+            const shared=sample([first,second]), reversed=sample([second,first]), nested=sample([wrapper,first]);
+            wrapper.style.transform='rotate(5deg)';const changed=sample([first,second]);wrapper.style.transform='';
+            separate.style.transform='skewX(5deg)';const distinct=sample([first,second,separate]);separate.style.transform='';
+            wrapper.style.overflow='hidden';const clipped=sample([first,second]);
+            second.style.left='60px';const restored=sample([first,second]);
+            opts.viewport.style.transform='scale(2)';const outer=sample([first,second]);opts.viewport.style.transform='';
+            return {shared,reversed,nested,changed,distinct,clipped,restored,outer};
+          }finally{window.getComputedStyle=original;surface.destroy();wrapper.remove();separate.remove();}
+        }''')
+        # One transform validation plus two target-specific clipping checks.
+        for name in ('shared','reversed','nested','restored'):
+            self.assertEqual(result[name],{'code':None,'spaces':['scene','scene'],'reads':3},result)
+        for name in ('changed','distinct','outer'):
+            self.assertEqual(result[name]['code'],'UNSUPPORTED_TRANSFORM',result)
+        self.assertEqual(result['clipped']['code'],'TARGET_CLIPPED',result)
     def test_bad_insets_and_observer_errors_do_not_leak_ownership(self):
         self.assertEqual(self.page.evaluate("(()=>{try{sdk.createCamera({...options(),insets:{left:-1}})}catch(e){return e.diagnostic.code}})()"),'INVALID_SAFE_AREA')
         self.page.evaluate("()=>{const c=sdk.createCamera(options());c.surface.subscribe(()=>{throw new Error('host error')});c.surface.invalidate();c.destroy();}")
