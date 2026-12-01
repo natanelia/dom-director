@@ -63,6 +63,7 @@ export class Session {
     this.pending={cue,controller};this.emit('gate-entered',{cueId:cue.id,kind:cue.kind});
     if(!this.barriers){this.emit('diagnostic',{diagnostic:new DirectorError('CAPABILITY_UNAVAILABLE','A host barrier adapter is required.').diagnostic});return;}
     const context={runId:this.runId,sceneId:this.scene.id,visitId:this.path[this.cursor].visitId,mode:this.mode,script:this.plan.script,revision:this.revision};
+    let continuationEpoch=epoch;
     Promise.resolve().then(()=>{requireValue(!controller.signal.aborted&&epoch===this.epoch,'CANCELLED','Operation was cancelled.');return this.barriers.enter(cue,context,controller.signal);}).then(result=>{
       if(this.destroyed||epoch!==this.epoch||controller.signal.aborted)return;
       const skipping=result?.skipScene===true;
@@ -78,11 +79,17 @@ export class Session {
       this.emit(skipping?'condition-skipped':cue.kind==='gate'?'condition-satisfied':'action-completed',{cueId:cue.id});
       const resume=this.barrierResumePending;this.barrierResumePending=false;
       if(this.destroyed||epoch!==this.epoch||(!resume&&control!==this.controlEpoch))return;
-      if(skipping){if(this.scene.next)this.enter(this.scene.next);else{this.reasons.add('complete');this.emit('completed');}}
+      if(skipping){
+        // Entering the successor cancels the old epoch even on a clock failure.
+        // Only that successor, not a later observer-driven run, owns the error.
+        if(this.scene.next){continuationEpoch++;this.enter(this.scene.next);}
+        else{this.reasons.add('complete');this.emit('completed');}
+        if(this.destroyed||continuationEpoch!==this.epoch)return;
+      }
       if(this.running){this.clock.setTime(this.time);this.clock.start();}
       if(control===this.controlEpoch)this.frame();
     }).catch(error=>{
-      if(this.destroyed||epoch!==this.epoch||controller.signal.aborted)return;
+      if(this.destroyed||continuationEpoch!==this.epoch||controller.signal.aborted)return;
       // A clock or frame failure after resolution is not a retryable host barrier.
       if(!this.pending){this.fail(error);return;}
       this.pending.error=diagnostic(error).code;this.reasons.add('user');this.emit('diagnostic',{diagnostic:diagnostic(error)});this.frame();

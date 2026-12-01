@@ -153,3 +153,57 @@ test('a synchronous audio resume failure follows the barrier completion event',a
   assert.equal(f.clock.error,'MEDIA_UNAVAILABLE');assert.equal(f.s.status,'playing');
   f.advance(100);assert.equal(f.s.time,300);assert.equal(f.calls(),1);f.destroy();
 });
+
+function skipFixture({terminal=false,onFrame}={}){
+  const data=script();data.capabilities=['condition:ready'];
+  data.scenes[0].cues=[{id:'wait',kind:'gate',at:200,conditionRef:'ready',timeoutMs:1000,instruction:'Ready?',onTimeout:'skip-scene'}];
+  if(terminal){delete data.scenes[0].next;data.scenes.pop();}
+  let resolve,calls=0;
+  const f=setup(data,{barriers:{enter(){calls++;return new Promise(r=>{resolve=r;});}}});
+  if(onFrame)f.session.onFrame=frame=>{f.frames.push(frame);onFrame(frame,f.session);};
+  return {...f,calls:()=>calls,skip:()=>resolve({skipScene:true})};
+}
+for(const method of ['setScene','setTime','start']){
+  test('skipped barrier successor '+method+' failure becomes a playback diagnostic',async()=>{
+    const f=skipFixture(),s=f.session,clock=s.clock;
+    s.play();f.advance(250);await flush();assert.equal(s.status,'waiting');
+    const original=clock[method];
+    let armed=true;
+    clock[method]=function(...args){
+      // For setTime, fault the explicit restart, not the earlier setScene reset.
+      if(armed&&(method!=='setTime'||f.events.some(e=>e.type==='scene-entered'&&e.sceneId==='b'))){
+        armed=false;throw new Error('private clock failure');
+      }
+      return original.apply(this,args);
+    };
+    f.skip();await flush();
+    assert.equal(armed,false);assert.equal(s.status,'error');assert.equal(s.scene.id,'b');assert.equal(s.inspect().waitingFor,null);
+    assert.equal(f.calls(),1);assert.equal(clock.running,false);
+    assert.equal(f.events.filter(e=>e.detail.diagnostic?.code==='HOST_FAILURE').length,1);
+    s.destroy();
+  });
+}
+test('skipped barrier advances the successor clock normally',async()=>{
+  const f=skipFixture(),s=f.session;s.play();f.advance(250);await flush();f.skip();await flush();
+  assert.equal(s.scene.id,'b');assert.equal(s.status,'playing');assert.equal(s.inspect().incomplete,true);
+  f.advance(100);assert.equal(s.time,100);assert.equal(f.calls(),1);s.destroy();
+});
+test('skipped terminal barrier completes without restarting the clock',async()=>{
+  const f=skipFixture({terminal:true}),s=f.session;s.play();f.advance(250);await flush();f.skip();await flush();
+  assert.equal(s.status,'completed');assert.equal(s.inspect().incomplete,true);assert.equal(s.clock.running,false);assert.equal(f.calls(),1);s.destroy();
+});
+test('stale successor frame failure cannot poison an observer-stopped session',async()=>{
+  let armed=true;
+  const f=skipFixture({onFrame(frame,s){
+    if(armed&&frame.sceneId==='b'){armed=false;s.stop();throw new Error('stale successor frame');}
+  }}),s=f.session;
+  s.play();f.advance(250);await flush();f.skip();await flush();
+  assert.equal(s.status,'ready');assert.equal(s.scene.id,'a');assert.equal(s.clock.running,false);
+  assert.equal(f.events.filter(e=>e.type==='diagnostic').length,0);s.destroy();
+});
+test('current successor frame failure becomes a playback diagnostic',async()=>{
+  const f=skipFixture({onFrame(frame){if(frame.sceneId==='b')throw new Error('private frame failure');}}),s=f.session;
+  s.play();f.advance(250);await flush();f.skip();await flush();
+  assert.equal(s.status,'error');assert.equal(s.clock.running,false);assert.equal(s.inspect().waitingFor,null);
+  assert.equal(f.events.filter(e=>e.detail.diagnostic?.code==='HOST_FAILURE').length,1);s.destroy();
+});
