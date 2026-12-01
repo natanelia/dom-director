@@ -91,3 +91,65 @@ test('clock failure after a resolved barrier is reported as playback error',asyn
   assert.equal(f.s.status,'error');assert.equal(f.s.inspect().waitingFor,null);assert.equal(f.calls(),1);
   f.s.destroy();
 });
+
+async function audioCompletionFixture(kind,observe){
+  const data=script(),action=kind==='action';
+  data.capabilities=[action?'action:save':'condition:ready'];
+  data.scenes[0].cues=[action?
+    {id:'save',kind:'action',at:200,actionRef:'save',args:{},timeoutMs:1000}:
+    {id:'wait',kind:'gate',at:200,conditionRef:'ready',timeoutMs:1000,instruction:'Ready?'}];
+  data.assets={voice:{kind:'audio',uri:'./voice.wav'}};
+  data.scenes[0].narration={transcript:'Voice',cues:[{id:'voice-cue',startMs:0,endMs:800,text:'Voice'}],audioAsset:'voice'};
+  let now=0,resolve,calls=0,s,timer=0;
+  const events=[],timers=new Map();
+  const audio={
+    currentTime:0,readyState:4,seeking:false,paused:true,playbackRate:1,playCalls:0,failNext:false,listeners:new Map(),
+    play(){this.playCalls++;if(this.failNext)throw new Error('Resume denied');this.paused=false;return Promise.resolve();},
+    pause(){this.paused=true;},load(){},removeAttribute(){},
+    addEventListener(type,listener){this.listeners.set(type,listener);},removeEventListener(type){this.listeners.delete(type);}
+  };
+  const clock=new NarrationClock({now:()=>now,enabled:true,onFailure:'text',
+    resolveAsset:()=> './voice.wav',createAudio:()=>audio,onChange:type=>events.push(type),
+    setTimer:fn=>{timers.set(++timer,fn);return timer;},clearTimer:id=>timers.delete(id)});
+  const compiled=compile(data);assert.equal(compiled.ok,true,JSON.stringify(compiled.diagnostics));
+  s=new Session(compiled.plan,{clock,barriers:{enter(){calls++;return new Promise(r=>{resolve=r;});}},onEvent:event=>{
+    events.push(event.type);
+    if(event.type===(action?'action-completed':'condition-satisfied'))observe(s);
+  }});
+  function advance(ms){now+=ms;if(!audio.paused)audio.currentTime+=ms/1000*audio.playbackRate;s.tick();}
+  s.play();await flush();advance(250);await flush();
+  assert.equal(s.status,'waiting');assert.equal(s.time,200);assert.equal(audio.playCalls,1);
+  return {s,clock,audio,events,advance,calls:()=>calls,complete:async()=>{resolve({completed:true});await flush();},
+    destroy:()=>{s.destroy();assert.equal(timers.size,0);assert.equal(audio.listeners.size,0);}};
+}
+for(const kind of ['gate','action']){
+  test(kind+' completion rate change restarts narration clock once',async()=>{
+    const f=await audioCompletionFixture(kind,s=>s.setRate(2));
+    f.advance(250);await f.complete();
+    assert.equal(f.s.status,'playing');assert.equal(f.audio.playCalls,2);assert.equal(f.calls(),1);
+    f.advance(100);assert.equal(f.s.time,400);f.destroy();
+  });
+}
+for(const operation of ['pause','stop','seek','destroy']){
+  test('audio completion observer '+operation+' does not attempt to restart media',async()=>{
+    const f=await audioCompletionFixture('gate',s=>operation==='seek'?s.seek({timeMs:50}):s[operation]());
+    f.audio.failNext=true;await f.complete();
+    const expected={pause:['paused',200],stop:['ready',0],seek:['paused',50],destroy:['destroyed',200]}[operation];
+    if(operation!=='destroy')f.advance(100);
+    assert.equal(f.s.status,expected[0]);assert.equal(f.s.time,expected[1]);assert.equal(f.clock.running,false);
+    assert.equal(f.audio.playCalls,1);assert.equal(f.events.includes('narration-error'),false);assert.equal(f.calls(),1);f.destroy();
+  });
+}
+test('explicit play in completion observer takes ownership of audio resumption',async()=>{
+  const f=await audioCompletionFixture('gate',s=>{s.pause();s.play();});
+  await f.complete();assert.equal(f.s.status,'playing');assert.equal(f.audio.playCalls,2);assert.equal(f.calls(),1);
+  f.advance(50);assert.equal(f.s.time,250);f.destroy();
+});
+test('a synchronous audio resume failure follows the barrier completion event',async()=>{
+  const f=await audioCompletionFixture('gate',()=>{});
+  f.audio.failNext=true;await f.complete();
+  assert.ok(f.events.indexOf('condition-satisfied')>=0);
+  assert.ok(f.events.indexOf('narration-error')>f.events.indexOf('condition-satisfied'));
+  assert.equal(f.clock.error,'MEDIA_UNAVAILABLE');assert.equal(f.s.status,'playing');
+  f.advance(100);assert.equal(f.s.time,300);assert.equal(f.calls(),1);f.destroy();
+});

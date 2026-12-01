@@ -8,7 +8,7 @@ export class Session {
     this.plan=plan;this.clock=clock||new TimelineClock(now);this.mode=mode;this.barriers=barriers;
     this.onEvent=onEvent;this.onFrame=onFrame;this.runId='run.'+(++serial);this.revision=0;this.sequence=0;
     this.path=[{sceneId:plan.entryScene,visitId:'visit.1'}];this.cursor=0;this.time=0;
-    this.reasons=new Set(['user']);this.resolved=new Set();this.skipped=new Set();this.pending=null;this.epoch=0;this.controlEpoch=0;this.destroyed=false;this.ready=true;
+    this.reasons=new Set(['user']);this.resolved=new Set();this.skipped=new Set();this.pending=null;this.barrierResumePending=false;this.epoch=0;this.controlEpoch=0;this.destroyed=false;this.ready=true;
     this.clock.setScene(this.scene);this.emit('prepared');
   }
   get scene(){return this.plan.scenes[this.path[this.cursor].sceneId];}
@@ -24,13 +24,13 @@ export class Session {
   frame(){if(!this.destroyed)this.onFrame(this.inspect());}
   key(cue,visit=this.path[this.cursor]){return visit.visitId+'/'+cue.id;}
   firstBarrier(scene,time,visit){return scene.cues.find(c=>(c.kind==='action'||c.kind==='gate')&&c.atMs<=time&&!this.resolved.has(this.key(c,visit)));}
-  cancelPending(){this.epoch++;if(this.pending){this.pending.controller.abort();this.pending=null;}this.reasons.delete('barrier');}
+  cancelPending(){this.epoch++;this.barrierResumePending=false;if(this.pending){this.pending.controller.abort();this.pending=null;}this.reasons.delete('barrier');}
   play(){
     this.live();this.controlEpoch++;this.ready=false;
     if(this.reasons.has('complete')){this.seek({sceneId:this.plan.entryScene,timeMs:0});this.reasons.delete('complete');}
     this.reasons.delete('user');this.reasons.delete('hidden');
     if(this.reasons.has('step')){this.reasons.delete('step');this.enter(this.scene.next);}
-    if(this.running){this.clock.setTime(this.time);this.clock.start();this.emit('playback-started');this.tick();}
+    if(this.running){this.barrierResumePending=false;this.clock.setTime(this.time);this.clock.start();this.emit('playback-started');this.tick();}
     else this.emit('playback-blocked');return this.inspect();
   }
   pause(reason='user'){
@@ -70,19 +70,17 @@ export class Session {
       if(skipping)requireValue(cue.kind==='gate'&&cue.onTimeout==='skip-scene','INVALID_SKIP','This cue cannot skip a scene.');
       if(skipping)this.skipped.add(this.key(cue));
       this.resolved.add(this.key(cue));this.pending=null;this.reasons.delete('barrier');
-      // A completion observer may synchronously change the playback rate. The
-      // resolved barrier no longer owns the clock, so resume before notifying.
-      // A skipped scene instead resumes only after entering its successor.
+      // Completion observers own the first opportunity to pause or navigate.
+      // A rate change alone must not strand the clock; an explicit play or
+      // cancellation takes ownership of resumption instead.
       const control=this.controlEpoch;
-      if(!skipping&&this.running){this.clock.setTime(this.time);this.clock.start();}
-      if(this.destroyed||epoch!==this.epoch)return;
+      this.barrierResumePending=!skipping;
       this.emit(skipping?'condition-skipped':cue.kind==='gate'?'condition-satisfied':'action-completed',{cueId:cue.id});
-      if(this.destroyed||control!==this.controlEpoch)return;
-      if(skipping){
-        if(this.scene.next)this.enter(this.scene.next);else{this.reasons.add('complete');this.emit('completed');}
-        if(this.running){this.clock.setTime(this.time);this.clock.start();}
-      }
-      this.frame();
+      const resume=this.barrierResumePending;this.barrierResumePending=false;
+      if(this.destroyed||epoch!==this.epoch||(!resume&&control!==this.controlEpoch))return;
+      if(skipping){if(this.scene.next)this.enter(this.scene.next);else{this.reasons.add('complete');this.emit('completed');}}
+      if(this.running){this.clock.setTime(this.time);this.clock.start();}
+      if(control===this.controlEpoch)this.frame();
     }).catch(error=>{
       if(this.destroyed||epoch!==this.epoch||controller.signal.aborted)return;
       // A clock or frame failure after resolution is not a retryable host barrier.
