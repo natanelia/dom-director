@@ -19,7 +19,7 @@ export function createDirector({surface:surfaceOptions,targets={},registry:creat
   try{registry=createRegistry||createTargetRegistry(targets);renderer=createRenderer(surface,registry);}catch(error){surface.destroy();throw error;}
   const timing=scheduler||{now:()=>win.performance.now(),request:fn=>win.requestAnimationFrame(fn),cancel:id=>win.cancelAnimationFrame(id)};
   const preferences=win.matchMedia('(prefers-reduced-motion: reduce)'),listeners=new Set(),frames=new Set(),cleanups=[];
-  let session=null,plan=null,info=null,destroyed=false,reduced=preferences.matches,revision=0,lastVisual=null,focusRecord=null,captions=true,mediaClock=null,operation=null;
+  let session=null,plan=null,info=null,destroyed=false,reduced=preferences.matches,requestedReduced=false,revision=0,lastVisual=null,focusRecord=null,captions=true,mediaClock=null,operation=null;
   const sessionId='director.'+(++serial);
   function safeNotify(set,event){for(const listener of [...set]){try{listener(event);}catch{/* Application subscribers are isolated. */}}}
   const loop=createFrameLoop(timing,()=>!destroyed&&session?.running,()=>session.tick(),error=>session.fail(error));
@@ -59,7 +59,7 @@ export function createDirector({surface:surfaceOptions,targets={},registry:creat
   on(surface.scene,'pointerdown',takeover);on(surface.scene,'focusin',takeover);on(surface.viewport,'wheel',takeover,{passive:true});
   on(doc,'visibilitychange',()=>{if(doc.hidden&&session){cancelOperation();session.pause('hidden');schedule();}});
   on(doc,'keydown',event=>{if(event.key==='Escape'&&session){cancelOperation();if(session.running||session.pending){session.pause();schedule();}}});
-  const motion=event=>{reduced=event.matches;if(session)render(session.inspect());};preferences.addEventListener('change',motion);cleanups.push(()=>preferences.removeEventListener('change',motion));
+  const motion=event=>{reduced=event.matches||requestedReduced;if(session)render(session.inspect());};preferences.addEventListener('change',motion);cleanups.push(()=>preferences.removeEventListener('change',motion));
   const off=surface.subscribe(()=>{if(session&&!session.running)render(session.inspect());});cleanups.push(off,registry.subscribe(()=>{if(session&&!session.running)render(session.inspect());}));
   const api={sessionId,registry,surface,
     load(input){return command(()=>{
@@ -115,7 +115,7 @@ export function createDirector({surface:surfaceOptions,targets={},registry:creat
         listeners.add(listener);signal?.addEventListener('abort',abort,{once:true});
       });
     },
-    setReducedMotion(value){return command(()=>{requireValue(typeof value==='boolean','INVALID_OPTION','Motion preference must be boolean.');reduced=preferences.matches||value;if(session){session.emit('motion-preference-changed');render(session.inspect());}else event({type:'motion-preference-changed',status:'idle'});return api.inspect();});},
+    setReducedMotion(value){return command(()=>{requireValue(typeof value==='boolean','INVALID_OPTION','Motion preference must be boolean.');requestedReduced=value;reduced=preferences.matches||requestedReduced;if(session){session.emit('motion-preference-changed');render(session.inspect());}else event({type:'motion-preference-changed',status:'idle'});return api.inspect();});},
     focusTarget(id){return command(()=>{loaded();session.pause();const target=registry.resolve(id).element;requireValue(target&&typeof target.focus==='function','FOCUS_UNAVAILABLE','Target cannot receive focus.');focusRecord={previous:doc.activeElement,target};target.focus({preventScroll:true});return api.inspect();});},
     destroy(){if(destroyed)return;cancelOperation();session?.destroy();destroyed=true;loop.destroy();cleanups.forEach(fn=>fn());renderer.destroy();surface.destroy();listeners.clear();frames.clear();if(focusRecord&&doc.activeElement===focusRecord.target&&focusRecord.previous?.isConnected)focusRecord.previous.focus({preventScroll:true});}
   };

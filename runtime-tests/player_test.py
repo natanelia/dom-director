@@ -167,6 +167,55 @@ class PlayerTests(BrowserFixture):
         self.assertEqual(self.page.locator('[data-kind="cursor"]').count(),0)
         self.assertEqual(self.page.evaluate('director.inspect().caption'),'Find Save.')
         self.assertEqual(self.page.locator('[data-kind="annotation"]').count(),1)
+    def test_explicit_reduced_motion_survives_system_preference_changes(self):
+        self.page.emulate_media(reduced_motion='no-preference')
+        self.prepare()
+        self.assertTrue(self.page.evaluate('director.seek({timeMs:1000}).ok'))
+        original=self.page.evaluate('director.surface.pose')
+        self.assertGreater(original['scale'],1)
+        self.page.evaluate("""()=>{
+          window.motionQuery=matchMedia('(prefers-reduced-motion: reduce)');
+          window.motionChanges=[];
+          motionQuery.addEventListener('change',event=>motionChanges.push(event.matches));
+        }""")
+
+        def assert_motion(reduced):
+            state=self.page.evaluate('director.inspect()')
+            self.assertEqual(state['reducedMotion'],reduced,state)
+            self.assertEqual(state['status'],'paused',state)
+            self.assertEqual(state['timeMs'],1000,state)
+            self.assertEqual(state['caption'],'Find Save.')
+            self.assertEqual(self.page.locator('[data-kind="annotation"]').count(),1)
+            self.assertEqual(self.page.locator('[data-kind="cursor"]').count(),0 if reduced else 1)
+            pose=self.page.evaluate('director.surface.pose')
+            if reduced:
+                self.assertEqual(pose,{'x':0,'y':0,'scale':1})
+            else:
+                for axis in ['x','y','scale']:
+                    self.assertAlmostEqual(pose[axis],original[axis],delta=.02)
+
+        def system_motion(value,events):
+            self.page.emulate_media(reduced_motion=value)
+            self.page.wait_for_function('expected=>motionChanges.length===expected.length && motionChanges.every((value,i)=>value===expected[i])',arg=events)
+
+        self.assertTrue(self.page.evaluate('director.setReducedMotion(true).ok'))
+        assert_motion(True)
+        system_motion('reduce',[True])
+        assert_motion(True)
+        system_motion('no-preference',[True,False])
+        assert_motion(True)  # An explicit request is not cancelled by the OS.
+        self.assertTrue(self.page.evaluate('director.setReducedMotion(false).ok'))
+        assert_motion(False)
+
+        system_motion('reduce',[True,False,True])
+        assert_motion(True)
+        self.assertTrue(self.page.evaluate('director.setReducedMotion(false).ok'))
+        assert_motion(True)  # An explicit opt-out cannot override OS reduction.
+        system_motion('no-preference',[True,False,True,False])
+        assert_motion(False)
+        self.assertEqual(self.page.evaluate('clicks'),0)
+        self.page.evaluate('director.destroy()')
+
     def test_hidden_page_does_not_auto_resume_or_fast_forward(self):
         self.prepare();self.page.evaluate('director.play()');self.page.wait_for_timeout(80)
         self.page.evaluate("Object.defineProperty(document,'hidden',{configurable:true,get:()=>true});document.dispatchEvent(new Event('visibilitychange'))")
