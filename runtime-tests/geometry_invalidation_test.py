@@ -75,6 +75,55 @@ class GeometryInvalidationTests(BrowserFixture):
         self.assertLess(result['movement']['startError'],.2,result)
         self.assertLess(result['movement']['endError'],.2,result)
 
+    def test_late_layout_correction_settles_before_the_next_scene_inherits_the_pose(self):
+        result=self.page.evaluate("""async()=>{
+          const target=document.querySelector('#target'),samples=[];
+          for(const moveAt of [900,1000]){
+            target.style.left='350px';let now=0;
+            const script={schemaVersion:'0.1.0-draft.1',id:'late-correction',title:'Late correction',locale:'en',entryScene:'one',modes:['watch'],capabilities:[],
+              targets:{target:{ref:'app.target'}},scenes:[
+                {id:'one',title:'One',summary:'Frame the moving target.',durationMs:1000,next:'two',cues:[
+                  {id:'shot',kind:'camera',at:0,durationMs:400,target:'target',maxScale:2}]},
+                {id:'two',title:'Two',summary:'Inherit the completed shot.',durationMs:1000,cues:[]}
+              ]};
+            const d=sdk.createDirector({surface:options(),targets:{'app.target':()=>target},scheduler:{now:()=>now,request:()=>1,cancel:()=>{}}});
+            try{
+              if(!d.load(script).ok)throw Error('load failed');
+              await new Promise(requestAnimationFrame);await new Promise(requestAnimationFrame);
+              if(!d.play().ok)throw Error('play failed');
+              const tick=time=>{now=time;if(!d.setRate(1).ok)throw Error('tick failed');return d.surface.pose;};
+              const distance=(a,b)=>Math.max(...['x','y','scale'].map(k=>Math.abs(a[k]-b[k])));
+              const held=tick(800);
+              target.style.left='600px';d.registry.invalidate();
+              const measurement=d.surface.snapshot([target]),plan=sdk.compile(script).plan;
+              const expected=sdk.sampleVisual(plan.scenes.one,1000,{target:measurement.bounds[0]},measurement.box).camera;
+              const moved=tick(moveAt);
+              const middleError=moveAt===900?distance(tick(950),sdk.interpolate(held,expected,.5)):null;
+              const inherited=moveAt===900?tick(1000):moved;
+              const scene=d.inspect().sceneId,time=d.inspect().timeMs;
+              // A completed visit no longer needs its target after entering the next scene.
+              if(moveAt===1000){target.remove();d.registry.invalidate();}
+              const later=tick(1100);
+              samples.push({moveAt,scene,time,status:d.inspect().status,moveSize:distance(held,expected),
+                startError:distance(moved,moveAt===900?held:expected),middleError,
+                inheritedError:distance(inherited,expected),laterError:distance(later,expected)});
+            }finally{d.destroy();}
+          }
+          return samples;
+        }""")
+        self.assertEqual(len(result),2,result)
+        for sample in result:
+            with self.subTest(move_at=sample['moveAt']):
+                self.assertEqual(sample['scene'],'two',sample)
+                self.assertEqual(sample['time'],0,sample)
+                self.assertEqual(sample['status'],'playing',sample)
+                self.assertGreater(sample['moveSize'],100,sample)
+                self.assertLess(sample['startError'],.2,sample)
+                if sample['middleError'] is not None:
+                    self.assertLess(sample['middleError'],.2,sample)
+                self.assertLess(sample['inheritedError'],.2,sample)
+                self.assertLess(sample['laterError'],.2,sample)
+
     def test_real_position_changes_still_invalidate_geometry(self):
         result=self.page.evaluate("""async()=>{
           const target=document.querySelector('#target');
