@@ -82,6 +82,47 @@ test('cached responses require current authorization too',async()=>{
   assert.equal((await f.bridge.handle(req)).ok,true);allowed=false;
   assert.equal(code(await f.bridge.handle(req)),'CAPABILITY_DENIED');assert.equal(f.calls.length,1);f.bridge.destroy();
 });
+test('cancelling cached authorization preserves the original reply and ledger', {timeout:10000}, async t=>{
+  let entered,release,hold=true;
+  const started=new Promise(resolve=>entered=resolve),approval=new Promise(resolve=>release=resolve);
+  const f=fixture({authorize:req=>{
+    if(req.phase==='cached-result'&&hold){entered();return approval;}
+    return true;
+  }});
+  t.after(()=>{release(true);f.bridge.destroy();});
+  const req=JSON.stringify(f.envelope('play')),original=await f.bridge.handle(req);
+  assert.equal(original.ok,true);
+  const retained=f.bridge.inspect(),controller=new AbortController();
+  const duplicate=f.bridge.handle(req,{signal:controller.signal});
+  await started;controller.abort();
+  assert.equal(code(await duplicate),'CANCELLED');
+  hold=false;release(true);await tick();
+  assert.deepEqual(await f.bridge.handle(req),{...original,cached:true});
+  assert.deepEqual(f.bridge.inspect(),retained);
+  assert.deepEqual(f.calls,[['play']]);
+});
+test('destroy clears reservations and late approval cannot affect a replacement bridge', {timeout:10000}, async t=>{
+  let entered,release;
+  const started=new Promise(resolve=>entered=resolve),approval=new Promise(resolve=>release=resolve);
+  const f=fixture({authorize:()=>{entered();return approval;}});
+  t.after(()=>{release(true);f.bridge.destroy();});
+  const req=JSON.stringify(f.envelope('play')),pending=f.bridge.handle(req);
+  await started;
+  assert.equal(f.bridge.inspect().retainedRequests,1);
+  assert.ok(f.bridge.inspect().retainedBytes>0);
+  f.bridge.destroy();
+  const replacement=createAgentBridge(f.director,{clientId:'client.1',authorize:()=>true});
+  t.after(()=>replacement.destroy());
+  assert.equal(code(await pending),'AGENT_REVOKED');
+  assert.equal((await replacement.handle(req)).ok,true);
+  release(true);await tick();
+  assert.deepEqual(f.calls,[['play']]);
+  assert.equal(f.bridge.inspect().retainedRequests,0);
+  assert.equal(f.bridge.inspect().retainedBytes,0);
+  assert.equal(f.bridge.inspect().pending,0);
+  assert.equal(replacement.inspect().retainedRequests,1);
+  assert.ok(replacement.inspect().retainedBytes>0);
+});
 test('a user command during async authorization prevents stale play',async()=>{
   let release;const f=fixture({authorize:()=>new Promise(r=>release=r)});const pending=f.send('play');
   while(!release)await tick();f.director.pause();release(true);
