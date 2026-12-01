@@ -154,9 +154,9 @@ test('a synchronous audio resume failure follows the barrier completion event',a
   f.advance(100);assert.equal(f.s.time,300);assert.equal(f.calls(),1);f.destroy();
 });
 
-function skipFixture({terminal=false,onFrame}={}){
+function skipFixture({terminal=false,onFrame,at=200}={}){
   const data=script();data.capabilities=['condition:ready'];
-  data.scenes[0].cues=[{id:'wait',kind:'gate',at:200,conditionRef:'ready',timeoutMs:1000,instruction:'Ready?',onTimeout:'skip-scene'}];
+  data.scenes[0].cues=[{id:'wait',kind:'gate',at,conditionRef:'ready',timeoutMs:1000,instruction:'Ready?',onTimeout:'skip-scene'}];
   if(terminal){delete data.scenes[0].next;data.scenes.pop();}
   let resolve,calls=0;
   const f=setup(data,{barriers:{enter(){calls++;return new Promise(r=>{resolve=r;});}}});
@@ -241,6 +241,47 @@ for(const operation of ['pause','stop','seek','destroy']){
     assert.equal(completions,1);assert.equal(s.scene.id,'a');
     const expected={pause:['paused',1000],stop:['ready',0],seek:['paused',50],destroy:['destroyed',1000]}[operation];
     assert.equal(s.status,expected[0]);assert.equal(s.time,expected[1]);assert.equal(s.clock.running,false);
+    if(operation!=='destroy')f.advance(100);
+    assert.equal(s.time,expected[1]);s.destroy();
+  });
+}
+
+for(const at of [200,1000])for(const terminal of [false,true]){
+  test('rate-only skip observer preserves '+(terminal?'terminal completion':'successor advancement')+' at '+at+' ms',async()=>{
+    const f=skipFixture({terminal,at}),s=f.session;
+    s.onEvent=event=>{
+      f.events.push(event);
+      if(event.type==='condition-skipped'){s.setRate(2);s.setRate(3);}
+    };
+    s.play();f.advance(at);await flush();assert.equal(s.status,'waiting');
+    f.skip();await flush();
+    assert.equal(s.clock.rate,3);assert.equal(s.inspect().incomplete,true);assert.equal(f.calls(),1);
+    assert.equal(f.events.filter(e=>e.type==='condition-skipped').length,1);
+    assert.equal(f.events.filter(e=>e.type==='scene-completed').length,0);
+    if(terminal){
+      assert.equal(s.status,'completed');assert.equal(s.clock.running,false);
+      assert.equal(f.events.filter(e=>e.type==='completed').length,1);
+    }else{
+      assert.equal(s.scene.id,'b');assert.equal(s.status,'playing');assert.equal(s.time,0);
+      assert.equal(f.events.filter(e=>e.type==='scene-entered').length,1);
+      f.advance(100);assert.equal(s.time,300);
+    }
+    assert.equal(f.events.filter(e=>e.type==='diagnostic').length,0);s.destroy();
+  });
+}
+for(const operation of ['pause','stop','seek','destroy']){
+  test('rate-only skip observer respects subsequent '+operation,async()=>{
+    const f=skipFixture(),s=f.session;
+    s.onEvent=event=>{
+      f.events.push(event);
+      if(event.type==='condition-skipped')s.setRate(2);
+      if(event.type==='rate-changed'){if(operation==='seek')s.seek({timeMs:50});else s[operation]();}
+    };
+    s.play();f.advance(250);await flush();f.skip();await flush();
+    const expected={pause:['paused',200],stop:['ready',0],seek:['paused',50],destroy:['destroyed',200]}[operation];
+    assert.equal(s.scene.id,'a');assert.equal(s.status,expected[0]);assert.equal(s.time,expected[1]);
+    assert.equal(s.clock.running,false);assert.equal(f.calls(),1);
+    assert.equal(f.events.filter(e=>e.type==='scene-entered').length,0);
     if(operation!=='destroy')f.advance(100);
     assert.equal(s.time,expected[1]);s.destroy();
   });
