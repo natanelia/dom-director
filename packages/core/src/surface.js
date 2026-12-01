@@ -76,10 +76,12 @@ export function createSurface({viewport, scene, overlay, kind='managed-dom', all
       if(member){
         checkChain(target,scene,win,true);
         for(let ancestor=target===scene?null:parentOf(target);ancestor&&ancestor!==scene;ancestor=parentOf(ancestor)){
-          const style=win.getComputedStyle(ancestor),box=ancestor.getBoundingClientRect();
-          const factor=ancestor.offsetWidth?box.width/ancestor.offsetWidth:scale;
-          const left=box.left+ancestor.clientLeft*factor,top=box.top+ancestor.clientTop*factor;
+          const style=win.getComputedStyle(ancestor);
           const clipsX=/(hidden|clip|auto|scroll)/u.test(style.overflowX),clipsY=/(hidden|clip|auto|scroll)/u.test(style.overflowY);
+          if(!clipsX&&!clipsY)continue;
+          const box=ancestor.getBoundingClientRect(),width=ancestor.offsetWidth;
+          const factor=width?box.width/width:scale;
+          const left=box.left+ancestor.clientLeft*factor,top=box.top+ancestor.clientTop*factor;
           requireValue((!clipsX||(client.x>=left-.5&&client.x+client.width<=left+ancestor.clientWidth*factor+.5))&&
             (!clipsY||(client.y>=top-.5&&client.y+client.height<=top+ancestor.clientHeight*factor+.5)),
             'TARGET_CLIPPED','Reveal a clipped scroll target through an approved host operation before focusing it.');
