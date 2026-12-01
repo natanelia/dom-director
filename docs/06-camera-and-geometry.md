@@ -56,7 +56,7 @@ Within a scene, a completed replacement camera shot establishes its own absolute
 
 ## Layout changes and target following
 
-Camera time should be continuous; target geometry may change discretely. On a meaningful geometry revision, recompute an endpoint and retarget from the current pose. Use tolerance and hysteresis to avoid chasing one-pixel oscillations. A `follow` policy is opt-in, bounded in rate, and suspended while a user manipulates the target.
+Camera time should be continuous; target geometry may change discretely. On a meaningful geometry revision, recompute an endpoint and retarget from the current pose. Use tolerance and hysteresis to avoid chasing one-pixel oscillations. The player blends a layout correction over up to 200ms of presentation time, shortened if necessary to settle by the current scene's end. If movement is first observed at the final sample, apply the updated pose immediately: the next scene must inherit the completed framing, not a permanently partial correction. A `follow` policy is opt-in, bounded in rate, and suspended while a user manipulates the target.
 
 Read only dirty measurements; perform writes after all reads. ResizeObserver detects some size changes, not every position change; scroll, host notifications, relevant mutations, and animation-specific invalidations may also matter. Do not claim ResizeObserver alone solves all moving targets. Native browser hit testing already accounts for transforms; do not remap normal DOM pointer events a second time. Inverse mapping is for overlays, authored cursor paths, and adapters.
 
