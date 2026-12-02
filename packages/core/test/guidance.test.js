@@ -205,3 +205,41 @@ test('a timer scheduling failure releases gate activity and parent listeners',as
   assert.equal(c.listeners.size,0);
   h.destroy();
 });
+
+
+test('a failed parent abort subscription cannot retain an active controller',async()=>{
+  const descriptor=Object.getOwnPropertyDescriptor(globalThis,'AbortController');
+  const NativeAbortController=globalThis.AbortController;
+  let signal;
+  try {
+    Object.defineProperty(globalThis,'AbortController',{...descriptor,value:class extends NativeAbortController {
+      constructor(){super();signal=this.signal;}
+    }});
+    const parent={aborted:false,addEventListener(){throw new Error('private parent listener details');},
+      removeEventListener(){throw new Error('private parent cleanup details');}};
+    const {h}=harness();
+    await assert.rejects(h.prepareMode(context(),parent),/private parent listener details/);
+    h.revoke();
+    assert.ok(signal);
+    assert.equal(signal.aborted,false);
+    h.destroy();
+  } finally {
+    Object.defineProperty(globalThis,'AbortController',descriptor);
+  }
+});
+
+test('a late parent abort is inert when listener cleanup fails',async()=>{
+  let signal,listener;
+  const parent={aborted:false,
+    addEventListener(type,fn){assert.equal(type,'abort');listener=fn;},
+    removeEventListener(type,fn){assert.equal(type,'abort');assert.equal(fn,listener);throw new Error('private parent cleanup details');},
+    abort(){this.aborted=true;listener?.();}
+  };
+  const {h}=harness({authorize:(_request,requestSignal)=>{signal=requestSignal;return true;}});
+  assert.deepEqual(await h.prepareMode(context(),parent),{completed:true});
+  assert.ok(signal);
+  assert.equal(signal.aborted,false);
+  parent.abort();
+  assert.equal(signal.aborted,false);
+  h.destroy();
+});

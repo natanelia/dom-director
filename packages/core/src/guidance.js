@@ -58,8 +58,7 @@ export function createGuidance({actions = {}, conditions = {}, authorize = () =>
     let last = readDeadlineTime();
     const controller = new AbortController();active.add(controller);
     let timer = null, unsubscribe = () => {}, remaining = timeoutMs, charging = false, closed = false;
-    const abort = () => controller.abort(failure('CANCELLED', 'The operation was cancelled.'));
-    parent?.addEventListener('abort', abort, {once: true});if (parent?.aborted) abort();
+    const abort = () => { if (!closed) controller.abort(failure('CANCELLED', 'The operation was cancelled.')); };
     const deadline = () => {
       if (closed || controller.signal.aborted) return;
       const current = readDeadlineTime();
@@ -79,6 +78,8 @@ export function createGuidance({actions = {}, conditions = {}, authorize = () =>
       controller.signal.addEventListener('abort', cancel, {once: true});if (controller.signal.aborted) cancel();
     });
     try {
+      // A broken host signal must not bypass the active-controller cleanup below.
+      parent?.addEventListener('abort', abort, {once: true});if (parent?.aborted) abort();
       if (foreground) { unsubscribe = activity.subscribe(changed);requireValue(typeof unsubscribe === 'function', 'GUIDANCE_OPTIONS', 'Activity subscription needs cleanup.'); }
       deadline();
       return await Promise.race([Promise.resolve().then(() => { check(controller.signal);return work(controller.signal); }), cancelled]);
@@ -88,7 +89,8 @@ export function createGuidance({actions = {}, conditions = {}, authorize = () =>
         try { clearTimer(timer); } catch { /* A late callback is inert; cleanup must continue. */ }
       }
       try { if (typeof unsubscribe === 'function') unsubscribe(); } catch { /* Cleanup must not mask the original outcome. */ }
-      parent?.removeEventListener('abort', abort);controller.signal.removeEventListener('abort', cancel);active.delete(controller);
+      try { parent?.removeEventListener('abort', abort); } catch { /* Cleanup must not retain active work. */ }
+      controller.signal.removeEventListener('abort', cancel);active.delete(controller);
     }
   }
   function request(capability, context, cue, args = {}) {
