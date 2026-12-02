@@ -25,6 +25,7 @@ export function mountControls(director,container){
   root.append(toolbar,status,hintRegion,caption,progressLabel,position,choices,details);container.append(root);
   const buttons={};let destroyed=false,description=null,choiceSignature='',lastStatus='',lastText='',hintScope=null,hintIndex=-1;
   function on(el,name,callback){el.addEventListener(name,callback);cleanups.push(()=>el.removeEventListener(name,callback));}
+  function isCurrentControl(element){return !destroyed&&root.isConnected&&root.contains(element);}
   function report(result){if(result&&typeof result.then==='function'){result.then(report,()=>{if(!destroyed)status.textContent='The host operation failed.';});return;}if(destroyed)return;if(result?.ok===false){status.textContent=result.diagnostics[0]?.message||'This command is unavailable.';lastStatus='';}else update();}
   function button(id,label,callback){const button=doc.createElement('button');button.type='button';button.textContent=label;button.dataset.command=id;toolbar.append(button);on(button,'click',()=>report(callback()));buttons[id]=button;return button;}
   button('play','Play',()=>['playing','buffering','waiting'].includes(director.inspect().status)?director.pause():director.play());
@@ -80,7 +81,7 @@ export function mountControls(director,container){
     list.hidden=true;list.dataset.directorTimedCaptions='';
     // Create the caption buttons only when requested, not for every scene at mount.
     toggle.addEventListener('click',()=>{
-      if(destroyed||!root.isConnected||!root.contains(toggle))return;
+      if(!isCurrentControl(toggle))return;
       if(list.hidden&&!list.childElementCount){
         for(const cue of scene.captions){
           const item=doc.createElement('li'),jump=doc.createElement('button');
@@ -89,7 +90,7 @@ export function mountControls(director,container){
           jump.textContent=time(cue.startMs)+(fraction?'.'+String(fraction).padStart(3,'0'):'')+' — '+cue.text;
           jump.style.cssText='max-width:100%;overflow-wrap:anywhere;white-space:pre-wrap;text-align:start';
           jump.addEventListener('click',()=>{
-            if(!destroyed&&root.isConnected&&root.contains(jump))report(director.seek({sceneId:scene.id,timeMs:cue.startMs}));
+            if(isCurrentControl(jump))report(director.seek({sceneId:scene.id,timeMs:cue.startMs}));
           });
           item.append(jump);list.append(item);
         }
@@ -109,7 +110,7 @@ export function mountControls(director,container){
     for(const scene of info.scenes){
       const section=doc.createElement('section'),heading=doc.createElement('h3'),paragraph=doc.createElement('p'),jump=doc.createElement('button');
       heading.textContent=scene.title;paragraph.textContent=scene.transcript||scene.summary;jump.type='button';jump.textContent='Go to '+scene.title;
-      jump.addEventListener('click',()=>report(director.seek({sceneId:scene.id,timeMs:0})));
+      jump.addEventListener('click',()=>{if(isCurrentControl(jump))report(director.seek({sceneId:scene.id,timeMs:0}));});
       section.append(heading,paragraph,jump);appendTimedCaptions(section,scene);transcript.append(section);
     }
   }
@@ -136,7 +137,7 @@ export function mountControls(director,container){
     const text=state.caption||scene?.summary||'';if(text!==lastText){caption.textContent=text;lastText=text;}
     const signature=JSON.stringify(state.choices||[]);if(signature!==choiceSignature){
       choices.replaceChildren();choiceSignature=signature;
-      for(const choice of state.choices||[]){const option=doc.createElement('button');option.type='button';option.textContent=choice.label;option.addEventListener('click',()=>report(director.choose(choice.id)));choices.append(option);}
+      for(const choice of state.choices||[]){const option=doc.createElement('button');option.type='button';option.textContent=choice.label;option.addEventListener('click',()=>{if(isCurrentControl(option))report(director.choose(choice.id));});choices.append(option);}
     }
   }
   const subscriptions=[director.on(update),director.onFrame(update)];update();
