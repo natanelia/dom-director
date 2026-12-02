@@ -27,8 +27,9 @@ export function mountControls(director,container){
   function on(el,name,callback,scope=cleanups){el.addEventListener(name,callback);scope.push(()=>el.removeEventListener(name,callback));}
   function clear(scope){for(const cleanup of scope.splice(0))cleanup();}
   function isCurrentControl(element){return !destroyed&&root.isConnected&&root.contains(element);}
+  function onCurrent(el,name,callback,scope=cleanups){on(el,name,event=>{if(isCurrentControl(el))callback(event);},scope);}
   function report(result){if(result&&typeof result.then==='function'){result.then(report,()=>{if(!destroyed)status.textContent='The host operation failed.';});return;}if(destroyed)return;if(result?.ok===false){status.textContent=result.diagnostics[0]?.message||'This command is unavailable.';lastStatus='';}else update();}
-  function button(id,label,callback){const button=doc.createElement('button');button.type='button';button.textContent=label;button.dataset.command=id;toolbar.append(button);on(button,'click',()=>report(callback()));buttons[id]=button;return button;}
+  function button(id,label,callback){const button=doc.createElement('button');button.type='button';button.textContent=label;button.dataset.command=id;toolbar.append(button);onCurrent(button,'click',()=>report(callback()));buttons[id]=button;return button;}
   button('play','Play',()=>['playing','buffering','waiting'].includes(director.inspect().status)?director.pause():director.play());
   button('stop','Stop',()=>director.stop());
   button('next','Next scene',()=>director.next());
@@ -37,7 +38,7 @@ export function mountControls(director,container){
   for(const value of [.5,.75,1,1.25,1.5,2]){const option=doc.createElement('option');option.value=String(value);option.textContent=value+'×';rate.append(option);}rate.value='1';rateLabel.append(rate);toolbar.append(rateLabel);
   const modeLabel=doc.createElement('label');modeLabel.textContent='Mode ';
   const modeSelect=doc.createElement('select');modeSelect.setAttribute('aria-label','Walkthrough mode');modeLabel.append(modeSelect);toolbar.append(modeLabel);
-  on(modeSelect,'change',()=>report(director.setMode(modeSelect.value)));
+  onCurrent(modeSelect,'change',()=>report(director.setMode(modeSelect.value)));
   button('extend','More time',()=>director.extendWait());
   button('retry','Retry step',()=>director.retryBarrier());
   button('reset','Reset practice',()=>director.resetFixture());
@@ -66,9 +67,9 @@ export function mountControls(director,container){
   button('sound','Enable narration',()=>director.setNarrationEnabled(!director.inspect().narration?.enabled));
   button('captions','Captions on',()=>director.setCaptions(!director.inspect().captionsEnabled));
   button('motion','Reduce motion',()=>director.setReducedMotion(!director.inspect().reducedMotion));
-  on(rate,'change',()=>report(director.setRate(Number(rate.value))));
-  on(progress,'input',()=>report(director.seek({sceneId:director.inspect().sceneId,timeMs:Number(progress.value)})));
-  on(root,'keydown',event=>{
+  onCurrent(rate,'change',()=>report(director.setRate(Number(rate.value))));
+  onCurrent(progress,'input',()=>report(director.seek({sceneId:director.inspect().sceneId,timeMs:Number(progress.value)})));
+  onCurrent(root,'keydown',event=>{
     if(event.target!==root||event.isComposing||event.altKey||event.ctrlKey||event.metaKey)return;
     if(event.code==='Space'){event.preventDefault();buttons.play.click();}
     else if(event.key==='ArrowRight'||event.key==='ArrowLeft'){
@@ -81,8 +82,7 @@ export function mountControls(director,container){
     toggle.type='button';toggle.textContent='Show timed captions';toggle.setAttribute('aria-expanded','false');
     list.hidden=true;list.dataset.directorTimedCaptions='';
     // Create the caption buttons only when requested, not for every scene at mount.
-    on(toggle,'click',()=>{
-      if(!isCurrentControl(toggle))return;
+    onCurrent(toggle,'click',()=>{
       if(list.hidden&&!list.childElementCount){
         for(const cue of scene.captions){
           const item=doc.createElement('li'),jump=doc.createElement('button');
@@ -90,9 +90,7 @@ export function mountControls(director,container){
           jump.type='button';jump.dataset.directorCaptionJump='';
           jump.textContent=time(cue.startMs)+(fraction?'.'+String(fraction).padStart(3,'0'):'')+' — '+cue.text;
           jump.style.cssText='max-width:100%;overflow-wrap:anywhere;white-space:pre-wrap;text-align:start';
-          on(jump,'click',()=>{
-            if(isCurrentControl(jump))report(director.seek({sceneId:scene.id,timeMs:cue.startMs}));
-          },transcriptCleanups);
+          onCurrent(jump,'click',()=>report(director.seek({sceneId:scene.id,timeMs:cue.startMs})),transcriptCleanups);
           item.append(jump);list.append(item);
         }
       }
@@ -111,7 +109,7 @@ export function mountControls(director,container){
     for(const scene of info.scenes){
       const section=doc.createElement('section'),heading=doc.createElement('h3'),paragraph=doc.createElement('p'),jump=doc.createElement('button');
       heading.textContent=scene.title;paragraph.textContent=scene.transcript||scene.summary;jump.type='button';jump.textContent='Go to '+scene.title;
-      on(jump,'click',()=>{if(isCurrentControl(jump))report(director.seek({sceneId:scene.id,timeMs:0}));},transcriptCleanups);
+      onCurrent(jump,'click',()=>report(director.seek({sceneId:scene.id,timeMs:0})),transcriptCleanups);
       section.append(heading,paragraph,jump);appendTimedCaptions(section,scene);transcript.append(section);
     }
   }
@@ -138,7 +136,7 @@ export function mountControls(director,container){
     const text=state.caption||scene?.summary||'';if(text!==lastText){caption.textContent=text;lastText=text;}
     const signature=JSON.stringify(state.choices||[]);if(signature!==choiceSignature){
       clear(choiceCleanups);choices.replaceChildren();choiceSignature=signature;
-      for(const choice of state.choices||[]){const option=doc.createElement('button');option.type='button';option.textContent=choice.label;on(option,'click',()=>{if(isCurrentControl(option))report(director.choose(choice.id));},choiceCleanups);choices.append(option);}
+      for(const choice of state.choices||[]){const option=doc.createElement('button');option.type='button';option.textContent=choice.label;onCurrent(option,'click',()=>report(director.choose(choice.id)),choiceCleanups);choices.append(option);
     }
   }
   const subscriptions=[director.on(update),director.onFrame(update)];update();

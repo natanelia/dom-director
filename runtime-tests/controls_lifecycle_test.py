@@ -143,3 +143,27 @@ class ControlsLifecycleTests(BrowserFixture):
         self.page.get_by_role('button',name='Continue',exact=True).click()
         self.assertEqual(self.page.evaluate('state()'), ['next',0,'playing',[]])
         self.page.evaluate('controls.destroy();director.destroy()')
+
+    def test_detached_toolbar_controls_ignore_commands_until_reattached(self):
+        self.assertTrue(self.page.evaluate('reload().ok'))
+        self.page.evaluate('mount()')
+        self.page.evaluate("""()=>{
+          window.detachedRoot=controls.element;
+          window.detachedPlay=detachedRoot.querySelector('[data-command="play"]');
+          window.detachedRate=detachedRoot.querySelector('[aria-label="Playback speed"]');
+          window.detachedProgress=detachedRoot.querySelector('[aria-label="Scene position"]');
+          detachedRoot.remove();
+          detachedPlay.click();
+          detachedRate.value='2';
+          detachedRate.dispatchEvent(new Event('change',{bubbles:true}));
+          detachedProgress.value='100';
+          detachedProgress.dispatchEvent(new Event('input',{bubbles:true}));
+          detachedRoot.dispatchEvent(new KeyboardEvent('keydown',{code:'ArrowRight',bubbles:true}));
+        }""")
+        self.assertEqual(self.page.evaluate('state()'), ['intro',0,'ready',[]])
+        self.assertEqual(self.page.evaluate('director.inspect().rate'),1)
+        self.page.evaluate('host.append(detachedRoot)')
+        self.page.get_by_role('button',name='Play walkthrough').click()
+        self.assertEqual(self.page.evaluate('director.inspect().status'),'playing')
+        self.page.evaluate('controls.destroy();director.destroy()')
+
