@@ -10,6 +10,7 @@ class ControlsLifecycleTests(BrowserFixture):
           const script=structuredClone(tour);
           script.scenes=[
             {id:'intro',title:'Introduction',summary:'Choose a route.',durationMs:500,cues:[],
+              narration:{transcript:'Choose a route.',cues:[{id:'intro-caption',startMs:0,endMs:250,text:'Choose the next scene.'}]},
               choices:[{id:'continue',label:'Continue',next:'next'}]},
             {id:'next',title:'Next',summary:'Next step.',durationMs:500,cues:[]}
           ];
@@ -29,6 +30,25 @@ class ControlsLifecycleTests(BrowserFixture):
           window.mount=()=>{window.controls=sdk.mountControls(director,host);};
           window.state=()=>{const s=director.inspect();
             return [s.sceneId,s.timeMs,s.status,s.choices.map(c=>c.id)];};
+          const listenerLedger=new WeakMap();
+          const add=EventTarget.prototype.addEventListener;
+          const remove=EventTarget.prototype.removeEventListener;
+          EventTarget.prototype.addEventListener=function(type,listener,options){
+            if(this instanceof HTMLButtonElement&&typeof listener==='function'){
+              let events=listenerLedger.get(this);
+              if(!events)listenerLedger.set(this,events=new Map());
+              let callbacks=events.get(type);
+              if(!callbacks)events.set(type,callbacks=new Set());
+              callbacks.add(listener);
+            }
+            return add.call(this,type,listener,options);
+          };
+          EventTarget.prototype.removeEventListener=function(type,listener,options){
+            if(this instanceof HTMLButtonElement)listenerLedger.get(this)?.get(type)?.delete(listener);
+            return remove.call(this,type,listener,options);
+          };
+          window.listenerCount=element=>[...(listenerLedger.get(element)?.values()||[])]
+            .reduce((count,listeners)=>count+listeners.size,0);
         }""", TOUR)
 
     def start_branch(self):
@@ -78,6 +98,34 @@ class ControlsLifecycleTests(BrowserFixture):
         self.page.get_by_role('button',name='Continue',exact=True).click()
         self.assertEqual(self.page.evaluate('state()'), ['next',0,'playing',[]])
         self.page.evaluate('controls.destroy();director.destroy()')
+
+    def test_rebuild_and_destroy_release_retained_button_listeners(self):
+        self.mount_branch()
+        self.page.get_by_role('button',name='Show timed captions',exact=True).click()
+        self.page.evaluate("""()=>{
+          window.retainedSceneJump=controls.element.querySelector('details button:not([data-director-timed-captions])');
+          window.retainedCaptionToggle=controls.element.querySelector('[data-director-timed-captions]').previousElementSibling;
+          window.retainedCaptionJump=controls.element.querySelector('[data-director-caption-jump]');
+          window.retainedChoice=controls.element.querySelector('[aria-label="Choose the next scene"] button');
+        }""")
+        self.assertEqual(self.page.evaluate('[listenerCount(retainedSceneJump),listenerCount(retainedCaptionToggle),listenerCount(retainedCaptionJump),listenerCount(retainedChoice)]'),[1,1,1,1])
+
+        self.start_branch()
+        self.assertEqual(self.page.evaluate('[listenerCount(retainedSceneJump),listenerCount(retainedCaptionToggle),listenerCount(retainedCaptionJump),listenerCount(retainedChoice)]'),[0,0,0,0])
+        self.assertTrue(self.page.evaluate('!retainedSceneJump.isConnected&&!retainedCaptionToggle.isConnected&&!retainedCaptionJump.isConnected&&!retainedChoice.isConnected'))
+
+        self.page.get_by_role('button',name='Show timed captions',exact=True).click()
+        self.page.evaluate("""()=>{
+          window.currentSceneJump=controls.element.querySelector('details button:not([data-director-timed-captions])');
+          window.currentCaptionToggle=controls.element.querySelector('[data-director-timed-captions]').previousElementSibling;
+          window.currentCaptionJump=controls.element.querySelector('[data-director-caption-jump]');
+          window.currentChoice=controls.element.querySelector('[aria-label="Choose the next scene"] button');
+        }""")
+        self.assertEqual(self.page.evaluate('[listenerCount(currentSceneJump),listenerCount(currentCaptionToggle),listenerCount(currentCaptionJump),listenerCount(currentChoice)]'),[1,1,1,1])
+
+        self.page.evaluate('controls.destroy()')
+        self.assertEqual(self.page.evaluate('[listenerCount(currentSceneJump),listenerCount(currentCaptionToggle),listenerCount(currentCaptionJump),listenerCount(currentChoice)]'),[0,0,0,0])
+        self.page.evaluate('director.destroy()')
 
     def test_destroyed_controls_remain_inert_even_if_root_is_reattached(self):
         self.mount_branch()

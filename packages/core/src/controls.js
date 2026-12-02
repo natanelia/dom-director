@@ -5,7 +5,7 @@ const time=ms=>{const seconds=Math.floor((ms||0)/1000);return `${Math.floor(seco
 export function mountControls(director,container){
   requireValue(container?.nodeType===1&&container.ownerDocument===director.surface.scene.ownerDocument&&
     !director.surface.scene.contains(container),'CONTROLS_SURFACE','Controls must be outside the camera scene.');
-  const doc=container.ownerDocument,root=doc.createElement('section'),cleanups=[];
+  const doc=container.ownerDocument,root=doc.createElement('section'),cleanups=[],transcriptCleanups=[],choiceCleanups=[];
   root.dataset.directorControls='';root.setAttribute('aria-label','Walkthrough player');root.tabIndex=0;
   root.style.cssText='display:grid;gap:10px;padding:12px;background:Canvas;color:CanvasText;font:16px/1.5 system-ui;pointer-events:auto';
   const toolbar=doc.createElement('div');toolbar.style.cssText='display:flex;gap:8px;flex-wrap:wrap;align-items:center';
@@ -24,7 +24,8 @@ export function mountControls(director,container){
   const hintText=doc.createElement('p');hintText.dataset.directorHint='';hintText.hidden=true;hintRegion.append(hintText);
   root.append(toolbar,status,hintRegion,caption,progressLabel,position,choices,details);container.append(root);
   const buttons={};let destroyed=false,description=null,choiceSignature='',lastStatus='',lastText='',hintScope=null,hintIndex=-1;
-  function on(el,name,callback){el.addEventListener(name,callback);cleanups.push(()=>el.removeEventListener(name,callback));}
+  function on(el,name,callback,scope=cleanups){el.addEventListener(name,callback);scope.push(()=>el.removeEventListener(name,callback));}
+  function clear(scope){for(const cleanup of scope.splice(0))cleanup();}
   function isCurrentControl(element){return !destroyed&&root.isConnected&&root.contains(element);}
   function report(result){if(result&&typeof result.then==='function'){result.then(report,()=>{if(!destroyed)status.textContent='The host operation failed.';});return;}if(destroyed)return;if(result?.ok===false){status.textContent=result.diagnostics[0]?.message||'This command is unavailable.';lastStatus='';}else update();}
   function button(id,label,callback){const button=doc.createElement('button');button.type='button';button.textContent=label;button.dataset.command=id;toolbar.append(button);on(button,'click',()=>report(callback()));buttons[id]=button;return button;}
@@ -80,7 +81,7 @@ export function mountControls(director,container){
     toggle.type='button';toggle.textContent='Show timed captions';toggle.setAttribute('aria-expanded','false');
     list.hidden=true;list.dataset.directorTimedCaptions='';
     // Create the caption buttons only when requested, not for every scene at mount.
-    toggle.addEventListener('click',()=>{
+    on(toggle,'click',()=>{
       if(!isCurrentControl(toggle))return;
       if(list.hidden&&!list.childElementCount){
         for(const cue of scene.captions){
@@ -89,7 +90,7 @@ export function mountControls(director,container){
           jump.type='button';jump.dataset.directorCaptionJump='';
           jump.textContent=time(cue.startMs)+(fraction?'.'+String(fraction).padStart(3,'0'):'')+' — '+cue.text;
           jump.style.cssText='max-width:100%;overflow-wrap:anywhere;white-space:pre-wrap;text-align:start';
-          jump.addEventListener('click',()=>{
+          on(jump,'click',()=>{
             if(isCurrentControl(jump))report(director.seek({sceneId:scene.id,timeMs:cue.startMs}));
           });
           item.append(jump);list.append(item);
@@ -102,7 +103,7 @@ export function mountControls(director,container){
     section.append(toggle,list);
   }
   function rebuild(info){
-    description=info;transcript.replaceChildren();
+    clear(transcriptCleanups);description=info;transcript.replaceChildren();
     modeSelect.replaceChildren();
     if(!info)return;
     for(const mode of info.modes){const option=doc.createElement('option');option.value=mode;option.textContent=mode[0].toUpperCase()+mode.slice(1);modeSelect.append(option);}
@@ -110,7 +111,7 @@ export function mountControls(director,container){
     for(const scene of info.scenes){
       const section=doc.createElement('section'),heading=doc.createElement('h3'),paragraph=doc.createElement('p'),jump=doc.createElement('button');
       heading.textContent=scene.title;paragraph.textContent=scene.transcript||scene.summary;jump.type='button';jump.textContent='Go to '+scene.title;
-      jump.addEventListener('click',()=>{if(isCurrentControl(jump))report(director.seek({sceneId:scene.id,timeMs:0}));});
+      on(jump,'click',()=>{if(isCurrentControl(jump))report(director.seek({sceneId:scene.id,timeMs:0}));},transcriptCleanups);
       section.append(heading,paragraph,jump);appendTimedCaptions(section,scene);transcript.append(section);
     }
   }
@@ -136,10 +137,10 @@ export function mountControls(director,container){
     if(message!==lastStatus){status.textContent=message;lastStatus=message;}
     const text=state.caption||scene?.summary||'';if(text!==lastText){caption.textContent=text;lastText=text;}
     const signature=JSON.stringify(state.choices||[]);if(signature!==choiceSignature){
-      choices.replaceChildren();choiceSignature=signature;
-      for(const choice of state.choices||[]){const option=doc.createElement('button');option.type='button';option.textContent=choice.label;option.addEventListener('click',()=>{if(isCurrentControl(option))report(director.choose(choice.id));});choices.append(option);}
+      clear(choiceCleanups);choices.replaceChildren();choiceSignature=signature;
+      for(const choice of state.choices||[]){const option=doc.createElement('button');option.type='button';option.textContent=choice.label;on(option,'click',()=>{if(isCurrentControl(option))report(director.choose(choice.id));},choiceCleanups);choices.append(option);}
     }
   }
   const subscriptions=[director.on(update),director.onFrame(update)];update();
-  return {element:root,refresh:update,destroy(){if(destroyed)return;destroyed=true;subscriptions.forEach(off=>off());cleanups.forEach(off=>off());root.remove();}};
+  return {element:root,refresh:update,destroy(){if(destroyed)return;destroyed=true;subscriptions.forEach(off=>off());clear(transcriptCleanups);clear(choiceCleanups);clear(cleanups);root.remove();}};
 }
