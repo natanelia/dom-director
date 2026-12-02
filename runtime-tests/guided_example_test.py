@@ -51,13 +51,25 @@ class GuidedTaskExampleTests(BrowserFixture):
         self.page.wait_for_function('domDirectorExample.observerCount === 0')
         self.assertEqual(self.page.locator('[data-director-controls]').count(), 0)
 
-    def test_bfcache_pagehide_preserves_live_guide(self):
+    def test_bfcache_pagehide_preserves_live_guide_and_host_handlers(self):
+        self.page.locator('#start-guide').click()
+        self.page.wait_for_function("domDirectorExample.director.inspect().waitingFor?.kind === 'gate'")
+        self.assertEqual(self.page.evaluate('domDirectorExample.observerCount'), 1)
+
         self.page.evaluate("window.dispatchEvent(new PageTransitionEvent('pagehide', {persisted: true}))")
-        self.assertEqual(self.page.evaluate('domDirectorExample.director.inspect().status'), 'ready')
+        self.assertEqual(self.page.evaluate('domDirectorExample.director.inspect().waitingFor.kind'), 'gate')
+        self.assertEqual(self.page.evaluate('domDirectorExample.observerCount'), 1)
         self.assertEqual(self.page.locator('[data-director-controls]').count(), 1)
 
         self.page.evaluate("window.dispatchEvent(new PageTransitionEvent('pageshow', {persisted: true}))")
-        self.assertEqual(self.page.evaluate('domDirectorExample.director.inspect().status'), 'ready')
+        field = self.page.locator('#selection-id')
+        field.fill('route-42')
+        self.page.wait_for_function('domDirectorExample.director.inspect().waitingFor === null')
+        state = self.page.evaluate('domDirectorExample.director.inspect()')
+        self.assertEqual(state['status'], 'paused')
+        self.assertIn('user', state['reasons'])
+        self.assertEqual(self.page.locator('#summary-value').text_content(), 'route-42')
+        self.assertEqual(self.page.evaluate('domDirectorExample.observerCount'), 0)
 
         self.page.evaluate("window.dispatchEvent(new PageTransitionEvent('pagehide', {persisted: false}))")
         self.assertEqual(self.page.evaluate('domDirectorExample.director.inspect().status'), 'destroyed')
