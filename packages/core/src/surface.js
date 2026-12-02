@@ -12,7 +12,8 @@ function checkChain(element, stop, win, target = false, checked) {
       css.perspective==='none' && (!css.rotate || css.rotate==='none') && (!css.scale || css.scale==='none') &&
       (!css.translate || css.translate==='none') && (!css.zoom || Number(css.zoom)===1),
       'UNSUPPORTED_TRANSFORM', 'Use overlay-only mode for unsupported transform or CSS zoom chains.');
-    checked?.add(node);
+    // A target may use a uniform scale; only cache nodes validated with ancestor rules.
+    if (node!==element || !target) checked?.add(node);
   }
 }
 /** Explicit host wrapper only. No DOM reparenting, framework remounts or network access. */
