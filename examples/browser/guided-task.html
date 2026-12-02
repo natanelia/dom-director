@@ -108,6 +108,15 @@
       status.dataset.waiting = state.waitingFor?.kind || '';
     }
 
+    // A host interaction during a gate must remain paused after the condition resolves.
+    // The core takeover listener only pauses while its timeline is running.
+    function preserveUserControl() {
+      const state = director?.inspect();
+      if (state?.waitingFor?.kind === 'gate' && !state.reasons.includes('user')) {
+        director.pause();
+      }
+    }
+
     function startGuide() {
       const result = director.play();
       if (!result.ok) {
@@ -123,6 +132,8 @@
       destroyed = true;
       input.removeEventListener('input', publishSelection);
       form.removeEventListener('submit', submitSelection);
+      form.removeEventListener('focusin', preserveUserControl);
+      form.removeEventListener('pointerdown', preserveUserControl);
       start.removeEventListener('click', startGuide);
       unsubscribe();
       controls?.destroy();
@@ -132,6 +143,8 @@
 
     input.addEventListener('input', publishSelection);
     form.addEventListener('submit', submitSelection);
+    form.addEventListener('focusin', preserveUserControl);
+    form.addEventListener('pointerdown', preserveUserControl);
     addEventListener('pagehide', destroy, {once: true});
 
     try {
