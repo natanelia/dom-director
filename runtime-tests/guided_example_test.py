@@ -51,36 +51,43 @@ class GuidedTaskExampleTests(BrowserFixture):
         self.page.wait_for_function('domDirectorExample.observerCount === 0')
         self.assertEqual(self.page.locator('[data-director-controls]').count(), 0)
 
-    def test_bfcache_navigation_preserves_live_guide_and_host_handlers(self):
+    def test_bfcache_lifecycle_and_navigation_leave_a_working_guide(self):
         self.page.locator('#start-guide').click()
         self.page.wait_for_function("domDirectorExample.director.inspect().waitingFor?.kind === 'gate'")
         self.assertEqual(self.page.evaluate('domDirectorExample.observerCount'), 1)
 
+        # Exercise the persisted lifecycle branch directly. Browser automation may
+        # choose a normal reload for the subsequent history traversal.
         self.page.evaluate("""() => {
-            window.__guideLifecycleEvents = [];
+            window.dispatchEvent(new PageTransitionEvent('pagehide', {persisted: true}));
+            window.dispatchEvent(new PageTransitionEvent('pageshow', {persisted: true}));
             window.__guideBeforeNavigation = window.domDirectorExample;
-            addEventListener('pagehide', event => {
-                window.__guideLifecycleEvents.push({type: 'pagehide', persisted: event.persisted});
-            });
-            addEventListener('pageshow', event => {
-                window.__guideLifecycleEvents.push({type: 'pageshow', persisted: event.persisted});
-            });
         }""")
-        self.page.goto(f'http://127.0.0.1:{self.server.server_port}/')
-        self.page.evaluate('history.back()')
-        self.page.wait_for_function("""() => window.__guideLifecycleEvents?.some(
-            event => event.type === 'pageshow' && event.persisted
-        )""")
-
-        events = self.page.evaluate('window.__guideLifecycleEvents')
-        self.assertIn({'type': 'pagehide', 'persisted': True}, events)
-        self.assertIn({'type': 'pageshow', 'persisted': True}, events)
-        self.assertTrue(self.page.evaluate(
-            'window.domDirectorExample === window.__guideBeforeNavigation'
-        ))
         self.assertEqual(self.page.evaluate('domDirectorExample.director.inspect().waitingFor.kind'), 'gate')
         self.assertEqual(self.page.evaluate('domDirectorExample.observerCount'), 1)
         self.assertEqual(self.page.locator('[data-director-controls]').count(), 1)
+
+        self.page.goto(f'http://127.0.0.1:{self.server.server_port}/')
+        self.page.evaluate('history.back()')
+        self.page.wait_for_function(
+            "window.domDirectorExample && document.documentElement.dataset.exampleReady === 'true'"
+        )
+        same_instance = self.page.evaluate(
+            'window.domDirectorExample === window.__guideBeforeNavigation'
+        )
+        if same_instance:
+            # The browser restored the original document from its back/forward cache.
+            self.assertEqual(self.page.evaluate('domDirectorExample.director.inspect().waitingFor.kind'), 'gate')
+            self.assertEqual(self.page.evaluate('domDirectorExample.observerCount'), 1)
+        else:
+            # A normal navigation disposes the old page and initializes a fresh guide.
+            self.assertEqual(self.page.evaluate('domDirectorExample.director.inspect().status'), 'ready')
+            self.assertEqual(self.page.evaluate('domDirectorExample.observerCount'), 0)
+            self.page.locator('#start-guide').click()
+            self.page.wait_for_function("domDirectorExample.director.inspect().waitingFor?.kind === 'gate'")
+            self.assertEqual(self.page.evaluate('domDirectorExample.observerCount'), 1)
+        self.assertEqual(self.page.locator('[data-director-controls]').count(), 1)
+        self.assertEqual(self.page.locator('#example-error').text_content(), '')
 
         field = self.page.locator('#selection-id')
         field.fill('route-42')
