@@ -12,8 +12,9 @@ const modes = ['watch', 'try', 'guide'];
 export function createGuidance({actions = {}, conditions = {}, authorize = () => false, fixture = null,
   maxLedger = 1000, maxLedgerBytes = 4194304, now = () => performance.now(), activity,
   setTimer = (fn, ms) => setTimeout(fn, ms), clearTimer = id => clearTimeout(id)} = {}) {
-  requireValue(typeof authorize === 'function' && Number.isInteger(maxLedger) && maxLedger > 0 && Number.isInteger(maxLedgerBytes) && maxLedgerBytes > 0,
-    'GUIDANCE_OPTIONS', 'Invalid host guidance policy.');
+  requireValue(typeof authorize === 'function' && typeof now === 'function' && typeof setTimer === 'function' &&
+    typeof clearTimer === 'function' && Number.isInteger(maxLedger) && maxLedger > 0 && Number.isInteger(maxLedgerBytes) && maxLedgerBytes > 0,
+    'GUIDANCE_OPTIONS', 'Invalid host guidance policy or timing dependencies.');
   const page = globalThis.document;
   activity ||= {
     isActive: () => !page?.hidden,
@@ -44,21 +45,32 @@ export function createGuidance({actions = {}, conditions = {}, authorize = () =>
     conditionMap.set(id, Object.freeze({...condition, hints: Object.freeze([...hints]), trigger: condition.trigger || 'level'}));
   }
   function live() { requireValue(!revoked, 'CAPABILITY_REVOKED', 'Host guidance authority has been revoked.'); }
+  function readDeadlineTime() {
+    let value;
+    try { value = now(); } catch { throw failure('CLOCK_INVALID', 'Deadline clock is unavailable.'); }
+    requireValue(Number.isFinite(value), 'CLOCK_INVALID', 'Deadline time must be finite.');
+    return value;
+  }
   async function bounded(work, parent, timeoutMs, foreground = false) {
     live();requireValue(Number.isFinite(timeoutMs) && timeoutMs > 0 && timeoutMs <= 300000, 'GUIDANCE_TIMEOUT', 'A bounded deadline is required.');
+    // Read the clock before registering a controller so a broken injected clock
+    // cannot leave an operation in the active set without entering cleanup.
+    let last = readDeadlineTime();
     const controller = new AbortController();active.add(controller);
-    let timer = null, unsubscribe = () => {}, remaining = timeoutMs, last = now(), charging = false, closed = false;
+    let timer = null, unsubscribe = () => {}, remaining = timeoutMs, charging = false, closed = false;
     const abort = () => controller.abort(failure('CANCELLED', 'The operation was cancelled.'));
     parent?.addEventListener('abort', abort, {once: true});if (parent?.aborted) abort();
     const deadline = () => {
       if (closed || controller.signal.aborted) return;
-      const current = now();
-      requireValue(Number.isFinite(current) && current >= last, 'CLOCK_INVALID', 'Deadline time must be monotonic.');
+      const current = readDeadlineTime();
+      requireValue(current >= last, 'CLOCK_INVALID', 'Deadline time must be monotonic.');
       if (charging) remaining -= current - last;
       last = current;if (timer !== null) clearTimer(timer);timer = null;
       charging = !foreground || activity.isActive() === true;
       if (remaining <= 0) controller.abort(failure('TIMEOUT', 'The host operation exceeded its deadline.'));
-      else if (charging) timer = setTimer(() => controller.abort(failure('TIMEOUT', 'The host operation exceeded its deadline.')), remaining);
+      else if (charging) timer = setTimer(() => {
+        if (!closed) controller.abort(failure('TIMEOUT', 'The host operation exceeded its deadline.'));
+      }, remaining);
     };
     const changed = () => { try { deadline(); } catch (error) { controller.abort(error); } };
     let cancel;
@@ -71,7 +83,10 @@ export function createGuidance({actions = {}, conditions = {}, authorize = () =>
       deadline();
       return await Promise.race([Promise.resolve().then(() => { check(controller.signal);return work(controller.signal); }), cancelled]);
     } finally {
-      closed = true;if (timer !== null) clearTimer(timer);
+      closed = true;
+      if (timer !== null) {
+        try { clearTimer(timer); } catch { /* A late callback is inert; cleanup must continue. */ }
+      }
       try { if (typeof unsubscribe === 'function') unsubscribe(); } catch { /* Cleanup must not mask the original outcome. */ }
       parent?.removeEventListener('abort', abort);controller.signal.removeEventListener('abort', cancel);active.delete(controller);
     }

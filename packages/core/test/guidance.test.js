@@ -145,3 +145,26 @@ test('an observed timeout cannot skip a scene after its authorization is withdra
   assert.equal(c.cleanups(),1);assert.equal(timers.size,0);assert.deepEqual(h.inspect(),[]);
   h.destroy();
 });
+
+test('deadline dependencies are validated when guidance is created',()=>{
+  for(const options of [{now:null},{setTimer:null},{clearTimer:null}])
+    assert.throws(()=>createGuidance(options),code('GUIDANCE_OPTIONS'));
+});
+
+test('a failing deadline clock is redacted before an active operation is registered',async()=>{
+  for(const now of [()=>{throw new Error('private clock details');},()=>NaN]){
+    const {h}=harness({now});
+    await assert.rejects(h.enter(actionCue,context()),code('CLOCK_INVALID'));
+    assert.equal(h.inspect()[0].state,'not-started');
+    h.destroy();
+  }
+});
+
+test('timer cleanup failures cannot mask a completed host action',async()=>{
+  const {h,advance}=harness({authorize:()=>true,clearTimer:()=>{throw new Error('private timer details');}});
+  assert.deepEqual(await h.enter(actionCue,context()),{completed:true});
+  assert.equal(h.inspect()[0].state,'succeeded');
+  advance(1001);
+  assert.equal(h.inspect()[0].state,'succeeded');
+  h.destroy();
+});
