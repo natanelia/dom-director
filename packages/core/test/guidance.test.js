@@ -153,7 +153,7 @@ test('deadline dependencies are validated when guidance is created',()=>{
 
 test('a failing deadline clock is redacted before an active operation is registered',async()=>{
   for(const now of [()=>{throw new Error('private clock details');},()=>NaN]){
-    const {h}=harness({now});
+    const {h}=harness({now,actions:{save:action()}});
     await assert.rejects(h.enter(actionCue,context()),code('CLOCK_INVALID'));
     assert.equal(h.inspect()[0].state,'not-started');
     h.destroy();
@@ -161,7 +161,7 @@ test('a failing deadline clock is redacted before an active operation is registe
 });
 
 test('timer cleanup failures cannot mask a completed host action',async()=>{
-  const {h,advance}=harness({authorize:()=>true,clearTimer:()=>{throw new Error('private timer details');}});
+  const {h,advance}=harness({authorize:()=>true,actions:{save:action()},clearTimer:()=>{throw new Error('private timer details');}});
   assert.deepEqual(await h.enter(actionCue,context()),{completed:true});
   assert.equal(h.inspect()[0].state,'succeeded');
   advance(1001);
