@@ -219,6 +219,10 @@ class EarthDemoTests(EarthAssertions, StudioTests):
         self.page.emulate_media(reduced_motion='reduce')
         self.page.goto(self.url + '?verify=' + os.environ.get('DEPLOYED_SHA', 'local'))
         self.page.wait_for_function("document.querySelector('#stage')?.dataset.runtime==='sdk' && !!document.querySelector('canvas.earth-globe')")
+        expected = os.environ.get('DEPLOYED_SHA')
+        if expected:
+            actual = self.page.locator('meta[name="dom-director-revision"]').get_attribute('content')
+            self.assertEqual(actual, expected, 'The public Earth bytes must match the requested deployment.')
 
     def mode(self, mode):
         self.page.locator('button[data-mode="'+mode+'"]').click()
