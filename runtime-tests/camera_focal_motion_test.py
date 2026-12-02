@@ -50,11 +50,11 @@ class CameraFocalMotionTests(BrowserFixture):
             with self.subTest(time_ms=sample['timeMs']):
                 self.assertEqual(sample['actualTime'],sample['timeMs'],result)
                 self.assertAlmostEqual(sample['point']['x'],
-                    result['start']['x']+(result['end']['x']-result['start']['x'])*progress,delta=.05,result)
+                    result['start']['x']+(result['end']['x']-result['start']['x'])*progress,delta=.05,msg=str(result))
                 self.assertAlmostEqual(sample['point']['y'],
-                    result['start']['y']+(result['end']['y']-result['start']['y'])*progress,delta=.05,result)
-        self.assertAlmostEqual(result['seekPoint']['x'],result['midPoint']['x'],delta=.05,result)
-        self.assertAlmostEqual(result['seekPoint']['y'],result['midPoint']['y'],delta=.05,result)
+                    result['start']['y']+(result['end']['y']-result['start']['y'])*progress,delta=.05,msg=str(result))
+        self.assertAlmostEqual(result['seekPoint']['x'],result['midPoint']['x'],delta=.05,msg=str(result))
+        self.assertAlmostEqual(result['seekPoint']['y'],result['midPoint']['y'],delta=.05,msg=str(result))
 
     def test_pan_and_zoom_moves_target_center_on_a_straight_screen_path(self):
         self.assert_focal_path(self.sample(480,240))
@@ -62,8 +62,8 @@ class CameraFocalMotionTests(BrowserFixture):
     def test_zoom_keeps_an_already_centered_target_stationary(self):
         result=self.sample(295,165)
         for sample in result['samples']:
-            self.assertAlmostEqual(sample['point']['x'],result['start']['x'],delta=.05,result)
-            self.assertAlmostEqual(sample['point']['y'],result['start']['y'],delta=.05,result)
+            self.assertAlmostEqual(sample['point']['x'],result['start']['x'],delta=.05,msg=str(result))
+            self.assertAlmostEqual(sample['point']['y'],result['start']['y'],delta=.05,msg=str(result))
 
 
 if __name__=='__main__':

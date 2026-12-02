@@ -19,7 +19,7 @@ test('exact-time samples have half-open overlays and held camera endpoints',()=>
 });
 test('target camera shots keep the focal point on its eased screen-space path',()=>{
   const focus={x:400,y:185};
-  const start={x:focus.x,y:focus.y};
+  const start={x:0,y:0,scale:1};
   const end=sampleVisual(scene,500,bounds,box).camera;
   const middle=sampleVisual(scene,250,bounds,box).camera;
   const screen=pose=>({x:pose.x+focus.x*pose.scale,y:pose.y+focus.y*pose.scale});
