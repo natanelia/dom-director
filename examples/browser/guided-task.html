@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DOM Director — user-driven guide</title>
+  <style>
+    :root{font:16px/1.5 system-ui;color:#17251a;background:#f5f7f4}
+    body{margin:24px}
+    main{max-width:960px;margin:auto}
+    button,input{font:inherit}
+    button{padding:8px 14px}
+    #viewport{position:relative;height:420px;overflow:hidden;border:1px solid #607560;border-radius:12px;background:white}
+    #scene{box-sizing:border-box;width:1100px;height:540px;padding:28px;display:grid;grid-template-columns:1fr 1fr;gap:24px;background:#fff}
+    #inspector,#summary{align-self:start;padding:24px;border:1px solid #bacab6;border-radius:10px;background:#f9fbf8}
+    #inspector{min-height:230px}
+    label{display:block;font-weight:600;margin-bottom:6px}
+    input{box-sizing:border-box;width:100%;max-width:360px;padding:9px;border:1px solid #788b78;border-radius:6px}
+    output{display:block;margin-top:10px}
+    #overlay{position:fixed;inset:0;pointer-events:none}
+    #controls{margin-top:12px}
+    #tour-status{margin-top:10px}
+    #example-error{color:#a21d24;white-space:pre-wrap}
+    .note{max-width:760px;color:#465647}
+    @media(max-width:620px){body{margin:12px}#viewport{height:360px}}
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Guide a real form</h1>
+    <p class="note">The guide waits for this form's validity state, then hands progression back to you. The form and its validation are real DOM. This example checks the value in your browser only; it does not submit or save anything.</p>
+
+    <div id="viewport">
+      <div id="scene">
+        <section id="inspector" aria-labelledby="inspector-title">
+          <h2 id="inspector-title">Selection details</h2>
+          <label for="selection-id">Item identifier</label>
+          <input id="selection-id" name="selection-id" type="text" required minlength="4" maxlength="20" pattern="[A-Za-z][A-Za-z0-9-]{3,19}" autocomplete="off">
+          <output id="validation" aria-live="polite">Enter at least four characters, starting with a letter.</output>
+        </section>
+        <section id="summary" aria-labelledby="summary-title">
+          <h2 id="summary-title">Review</h2>
+          <p>Current selection</p>
+          <output id="summary-value">No selection yet</output>
+          <p>The guide never submits this form for you.</p>
+        </section>
+      </div>
+    </div>
+    <div id="overlay" aria-hidden="true"></div>
+
+    <section class="player" aria-label="Walkthrough controls">
+      <button id="start-guide" type="button" disabled>Start guide</button>
+      <div id="controls"></div>
+      <p id="tour-status" role="status" aria-live="polite">Preparing the guide…</p>
+      <p id="example-error" role="alert"></p>
+    </section>
+
+    <p class="note">Run <strong>python3 tools/build_runtime.py</strong>, then serve the repository root. Open <strong>/examples/browser/guided-task.html</strong>.</p>
+  </main>
+
+  <script type="module">
+    import {createDirector, createGuidance, mountControls} from '../../packages/core/src/index.js';
+
+    const $ = id => document.getElementById(id);
+    const input = $('selection-id');
+    const start = $('start-guide');
+    const error = $('example-error');
+    const observers = new Set();
+    let revision = 0;
+    let destroyed = false;
+    let director = null;
+    let guidance = null;
+    let controls = null;
+    let unsubscribe = () => {};
+
+    function renderSelection() {
+      const valid = input.checkValidity();
+      $('validation').textContent = valid
+        ? 'Valid format. The guide can continue.'
+        : 'Use 4–20 characters, starting with a letter; letters, numbers and hyphens only.';
+      $('summary-value').textContent = input.value || 'No selection yet';
+    }
+
+    function publishSelection() {
+      if (destroyed) return;
+      revision++;
+      renderSelection();
+      for (const notify of [...observers]) notify();
+    }
+
+    function renderTour() {
+      if (!director || destroyed) return;
+      const state = director.inspect();
+      const status = $('tour-status');
+      status.textContent = state.waitingFor?.instruction || (state.sceneId + ': ' + state.status);
+      status.dataset.status = state.status;
+      status.dataset.scene = state.sceneId || '';
+      status.dataset.waiting = state.waitingFor?.kind || '';
+    }
+
+    function startGuide() {
+      const result = director.play();
+      if (!result.ok) {
+        error.textContent = result.diagnostics.map(item => item.message).join('\n');
+        return;
+      }
+      start.disabled = true;
+      renderTour();
+    }
+
+    function destroy() {
+      if (destroyed) return;
+      destroyed = true;
+      input.removeEventListener('input', publishSelection);
+      start.removeEventListener('click', startGuide);
+      unsubscribe();
+      controls?.destroy();
+      director?.destroy();
+      guidance?.destroy();
+    }
+
+    input.addEventListener('input', publishSelection);
+    addEventListener('pagehide', destroy, {once: true});
+
+    try {
+      const response = await fetch('../guided-task.tour.json');
+      if (!response.ok) throw new Error('Could not load the guide (' + response.status + ').');
+      const script = await response.json();
+      if (destroyed) throw new Error('The page was closed before the guide finished loading.');
+
+      guidance = createGuidance({
+        authorize: request => request.capability === 'condition:selection.valid' && request.mode === 'guide',
+        conditions: {
+          'selection.valid': {
+            label: 'Valid item identifier',
+            evidence: 'ui',
+            hints: [
+              'Enter at least four characters, starting with a letter.',
+              'Use only letters, numbers, or hyphens.'
+            ],
+            read: () => ({satisfied: input.checkValidity(), revision}),
+            subscribe(listener) {
+              observers.add(listener);
+              return () => observers.delete(listener);
+            }
+          }
+        }
+      });
+
+      director = createDirector({
+        surface: {
+          viewport: $('viewport'),
+          scene: $('scene'),
+          overlay: $('overlay')
+        },
+        targets: {
+          'editor.inspector': () => $('inspector'),
+          'editor.summary': () => $('summary')
+        },
+        mode: 'guide',
+        guidance
+      });
+
+      const loaded = director.load(script);
+      if (!loaded.ok) throw new Error(loaded.diagnostics.map(item => item.message).join('\n'));
+
+      controls = mountControls(director, $('controls'));
+      unsubscribe = director.on(renderTour);
+      start.addEventListener('click', startGuide);
+      start.disabled = false;
+      renderSelection();
+      renderTour();
+
+      window.domDirectorExample = {
+        director,
+        guidance,
+        controls,
+        destroy,
+        get observerCount() { return observers.size; }
+      };
+    } catch (cause) {
+      error.textContent = cause instanceof Error ? cause.message : 'The guide could not be prepared.';
+      destroy();
+    } finally {
+      document.documentElement.dataset.exampleReady = 'true';
+    }
+  </script>
+</body>
+</html>
