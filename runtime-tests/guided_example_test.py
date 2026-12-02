@@ -51,17 +51,37 @@ class GuidedTaskExampleTests(BrowserFixture):
         self.page.wait_for_function('domDirectorExample.observerCount === 0')
         self.assertEqual(self.page.locator('[data-director-controls]').count(), 0)
 
-    def test_bfcache_pagehide_preserves_live_guide_and_host_handlers(self):
+    def test_bfcache_navigation_preserves_live_guide_and_host_handlers(self):
         self.page.locator('#start-guide').click()
         self.page.wait_for_function("domDirectorExample.director.inspect().waitingFor?.kind === 'gate'")
         self.assertEqual(self.page.evaluate('domDirectorExample.observerCount'), 1)
 
-        self.page.evaluate("window.dispatchEvent(new PageTransitionEvent('pagehide', {persisted: true}))")
+        self.page.evaluate("""() => {
+            window.__guideLifecycleEvents = [];
+            window.__guideBeforeNavigation = window.domDirectorExample;
+            addEventListener('pagehide', event => {
+                window.__guideLifecycleEvents.push({type: 'pagehide', persisted: event.persisted});
+            });
+            addEventListener('pageshow', event => {
+                window.__guideLifecycleEvents.push({type: 'pageshow', persisted: event.persisted});
+            });
+        }""")
+        self.page.goto(f'http://127.0.0.1:{self.server.server_port}/')
+        self.page.evaluate('history.back()')
+        self.page.wait_for_function("""() => window.__guideLifecycleEvents?.some(
+            event => event.type === 'pageshow' && event.persisted
+        )""")
+
+        events = self.page.evaluate('window.__guideLifecycleEvents')
+        self.assertIn({'type': 'pagehide', 'persisted': True}, events)
+        self.assertIn({'type': 'pageshow', 'persisted': True}, events)
+        self.assertTrue(self.page.evaluate(
+            'window.domDirectorExample === window.__guideBeforeNavigation'
+        ))
         self.assertEqual(self.page.evaluate('domDirectorExample.director.inspect().waitingFor.kind'), 'gate')
         self.assertEqual(self.page.evaluate('domDirectorExample.observerCount'), 1)
         self.assertEqual(self.page.locator('[data-director-controls]').count(), 1)
 
-        self.page.evaluate("window.dispatchEvent(new PageTransitionEvent('pageshow', {persisted: true}))")
         field = self.page.locator('#selection-id')
         field.fill('route-42')
         self.page.wait_for_function('domDirectorExample.director.inspect().waitingFor === null')
