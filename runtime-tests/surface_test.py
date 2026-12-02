@@ -194,6 +194,49 @@ class SurfaceTests(BrowserFixture):
         for name in ('changed','distinct','outer'):
             self.assertEqual(result[name]['code'],'UNSUPPORTED_TRANSFORM',result)
         self.assertEqual(result['clipped']['code'],'TARGET_CLIPPED',result)
+    def test_shared_transform_chains_and_outer_validation_cross_shadow_root(self):
+        result=self.page.evaluate('''()=>{
+          const host=document.createElement('div');
+          host.style.cssText='display:block;position:relative;width:800px;height:500px;overflow:visible';
+          const root=host.attachShadow({mode:'open'}), viewport=document.createElement('div'),
+            scene=document.createElement('div'), wrapper=document.createElement('div'),
+            first=document.createElement('button'), second=document.createElement('button');
+          viewport.style.cssText='position:relative;width:720px;height:400px;overflow:hidden;border:5px solid black';
+          scene.style.cssText='position:relative;width:1000px;height:700px;background:#eee';
+          wrapper.style.cssText='position:relative;width:300px;height:100px;overflow:visible';
+          first.style.cssText='position:absolute;left:10px;top:10px;width:20px;height:20px;padding:0';
+          second.style.cssText='position:absolute;left:80px;top:10px;width:20px;height:20px;padding:0';
+          wrapper.append(first,second);scene.append(wrapper);viewport.append(scene);root.append(viewport);document.body.append(host);
+          const surface=sdk.createSurface({viewport,scene,overlay:document.querySelector('#overlay')});
+          const original=window.getComputedStyle;let reads={wrapper:0,host:0};
+          window.getComputedStyle=function(el,...args){
+            if(el===wrapper)reads.wrapper++;
+            if(el===host)reads.host++;
+            return original.call(this,el,...args);
+          };
+          function sample(targets=[first,second]){
+            reads={wrapper:0,host:0};
+            try{return {code:null,spaces:surface.snapshot(targets).bounds.map(b=>b.space),reads:{...reads}};}
+            catch(e){return {code:e.diagnostic?.code??String(e),reads:{...reads}};}
+          }
+          try{
+            const shared=sample(),reversed=sample([second,first]);
+            host.style.transform='rotate(5deg)';const changedHost=sample();host.style.transform='';
+            wrapper.style.transform='rotate(5deg)';const changedShared=sample();wrapper.style.transform='';
+            const restored=sample(),originalSceneStyle=scene.style.cssText;
+            surface.apply({x:10,y:20,scale:1.5});surface.destroy();
+            return {kind:surface.kind,shared,reversed,changedHost,changedShared,restored,
+              hostConnected:host.isConnected,targetsConnected:first.isConnected&&second.isConnected,
+              sceneRestored:scene.style.cssText===originalSceneStyle};
+          }finally{window.getComputedStyle=original;surface.destroy();host.remove();}
+        }''')
+        self.assertEqual(result['kind'],'managed-dom',result)
+        for name in ('shared','reversed','restored'):
+            self.assertEqual(result[name],{'code':None,'spaces':['scene','scene'],'reads':{'wrapper':3,'host':1}},result)
+        self.assertEqual(result['changedHost'],{'code':'UNSUPPORTED_TRANSFORM','reads':{'wrapper':0,'host':1}},result)
+        self.assertEqual(result['changedShared'],{'code':'UNSUPPORTED_TRANSFORM','reads':{'wrapper':1,'host':1}},result)
+        self.assertTrue(result['hostConnected'] and result['targetsConnected'] and result['sceneRestored'],result)
+
     def test_bad_insets_and_observer_errors_do_not_leak_ownership(self):
         self.assertEqual(self.page.evaluate("(()=>{try{sdk.createCamera({...options(),insets:{left:-1}})}catch(e){return e.diagnostic.code}})()"),'INVALID_SAFE_AREA')
         self.page.evaluate("()=>{const c=sdk.createCamera(options());c.surface.subscribe(()=>{throw new Error('host error')});c.surface.invalidate();c.destroy();}")
