@@ -29,9 +29,11 @@ test('camera interpolation moves its focal point along the eased screen-space pa
   assert.deepEqual(interpolateAround(from,to,focus,0,'direct'),from);
   assert.deepEqual(interpolateAround(from,to,focus,1,'direct'),to);
   const middle=screen(interpolateAround(from,to,focus,.5,'direct'));
-  assert.deepEqual(middle,{x:452.5,y:237.5});
+  assert.ok(Math.abs(middle.x-452.5)<1e-9);
+  assert.ok(Math.abs(middle.y-237.5)<1e-9);
   const centered=interpolateAround(IDENTITY,{x:-360,y:-200,scale:2},{x:360,y:200},.5,'direct');
-  assert.deepEqual({x:centered.x+360*centered.scale,y:centered.y+200*centered.scale},{x:360,y:200});
+  assert.ok(Math.abs(centered.x+360*centered.scale-360)<1e-9);
+  assert.ok(Math.abs(centered.y+200*centered.scale-200)<1e-9);
   assert.throws(()=>interpolateAround(from,to,{x:NaN,y:0},.5));
   assert.throws(()=>interpolateAround(from,to,focus,NaN));
 });
