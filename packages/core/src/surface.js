@@ -8,7 +8,7 @@ function checkChain(element, stop, win, target = false, checked) {
   for (let node=element; node && node!==stop && !checked?.has(node); node=parentOf(node)) {
     const css=win.getComputedStyle(node), matrix=new win.DOMMatrix(css.transform==='none'?undefined:css.transform);
     requireValue(matrix.is2D && Math.abs(matrix.b)<1e-8 && Math.abs(matrix.c)<1e-8 && matrix.a>0 && matrix.d>0 &&
-      Math.abs(matrix.a-matrix.d)<1e-8 && (target || Math.abs(matrix.a-1)<1e-8) &&
+      Math.abs(matrix.a-matrix.d)<1e-8 && ((target && node===element) || Math.abs(matrix.a-1)<1e-8) &&
       css.perspective==='none' && (!css.rotate || css.rotate==='none') && (!css.scale || css.scale==='none') &&
       (!css.translate || css.translate==='none') && (!css.zoom || Number(css.zoom)===1),
       'UNSUPPORTED_TRANSFORM', 'Use overlay-only mode for unsupported transform or CSS zoom chains.');
