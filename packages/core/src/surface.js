@@ -71,13 +71,15 @@ export function createSurface({viewport, scene, overlay, kind='managed-dom', all
     rect(box);
     // A snapshot is read-only; shared transform chains need validation only once.
     // Never reuse these checks across snapshots: host transforms can change.
-    const checked=targets.length>1?new Set():undefined;
+    // Allocate only when a managed target needs transform-chain validation.
+    let checked;
     const bounds=targets.map(target=>{
       requireValue(target?.nodeType===1&&target.ownerDocument===doc&&target.isConnected,'TARGET_MISSING','A target is unavailable.');
       const css=win.getComputedStyle(target);
       requireValue(css.visibility!=='hidden'&&css.visibility!=='collapse'&&target.getClientRects().length>0,'TARGET_HIDDEN','Target is not visible.');
       const client=rect(target.getBoundingClientRect()), member=scene.contains(target)&&!topLayer(target)&&strategy==='managed-dom';
       if(member){
+        if(targets.length>1)checked??=new Set();
         checkChain(target,scene,win,true,checked);
         for(let ancestor=target===scene?null:parentOf(target);ancestor&&ancestor!==scene;ancestor=parentOf(ancestor)){
           const style=win.getComputedStyle(ancestor);
