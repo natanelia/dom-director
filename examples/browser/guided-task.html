@@ -81,7 +81,7 @@
     let unsubscribe = () => {};
 
     function renderSelection() {
-      const valid = input.checkValidity();
+      const valid = input.validity.valid;
       const hasValue = input.value.length > 0;
       input.setAttribute('aria-invalid', String(selectionTouched && !valid));
       $('validation').textContent = !hasValue
@@ -182,7 +182,7 @@
               'Enter at least four characters, starting with a letter.',
               'Use only letters, numbers, or hyphens.'
             ],
-            read: () => ({satisfied: input.checkValidity(), revision}),
+            read: () => ({satisfied: input.validity.valid, revision}),
             subscribe(listener) {
               observers.add(listener);
               return () => observers.delete(listener);

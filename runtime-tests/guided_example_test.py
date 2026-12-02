@@ -14,6 +14,11 @@ class GuidedTaskExampleTests(BrowserFixture):
         field = self.page.locator('#selection-id')
         self.assertEqual(field.get_attribute('aria-describedby'), 'selection-help validation')
         self.assertEqual(field.get_attribute('aria-invalid'), 'false')
+
+        self.page.locator('#selection-form button[type="submit"]').click()
+        self.assertEqual(field.get_attribute('aria-invalid'), 'true')
+        self.assertEqual(self.page.locator('#validation').text_content(), 'Enter a value to continue.')
+
         self.assertEqual(self.page.locator('#validation').evaluate('(element) => element.tagName'), 'P')
         self.assertEqual(self.page.locator('#summary-value').evaluate('(element) => element.tagName'), 'P')
 
