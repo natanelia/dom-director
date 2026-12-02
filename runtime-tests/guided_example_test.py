@@ -22,8 +22,10 @@ class GuidedTaskExampleTests(BrowserFixture):
         self.assertFalse(field.evaluate('(element) => element.checkValidity()'))
 
         field.fill('route-42')
+        field.press('Enter')
         self.page.wait_for_function('domDirectorExample.director.inspect().waitingFor === null')
         self.assertEqual(self.page.evaluate('domDirectorExample.director.inspect().status'), 'paused')
+        self.assertTrue(self.page.url.endswith('/examples/browser/guided-task.html'))
 
         self.page.locator('[data-command="play"]').click()
         self.page.wait_for_function("domDirectorExample.director.inspect().reasons.includes('step')", timeout=6000)
@@ -45,5 +47,5 @@ class GuidedTaskExampleTests(BrowserFixture):
 
         self.page.evaluate('domDirectorExample.destroy()')
         self.assertEqual(self.page.evaluate('domDirectorExample.director.inspect().status'), 'destroyed')
-        self.assertEqual(self.page.evaluate('domDirectorExample.observerCount'), 0)
+        self.page.wait_for_function('domDirectorExample.observerCount === 0')
         self.assertEqual(self.page.locator('[data-director-controls]').count(), 0)
