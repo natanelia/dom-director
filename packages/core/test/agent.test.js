@@ -79,15 +79,38 @@ test('concurrent duplicate request shares one execution',async()=>{
 });
 
 test('cancelling an in-flight duplicate leaves the original execution intact', {timeout:10000}, async t=>{
-  let entered,release;
+  const NativeAbortController=globalThis.AbortController,descriptor=Object.getOwnPropertyDescriptor(globalThis,'AbortController');
+  const controllers=[];
+  let entered,release,enteredWait;
   const started=new Promise(resolve=>entered=resolve),approval=new Promise(resolve=>release=resolve);
+  const waiting=new Promise(resolve=>enteredWait=resolve);
+  const external=new NativeAbortController();
+  class TrackedAbortController{
+    constructor(){
+      const native=new NativeAbortController(),record={listenerCount:0};
+      const add=native.signal.addEventListener.bind(native.signal);
+      Object.defineProperty(native.signal,'addEventListener',{configurable:true,value:(type,listener,options)=>{
+        if(type==='abort'){
+          record.listenerCount++;
+          if(controllers[1]===record&&record.listenerCount===2)enteredWait();
+        }
+        return add(type,listener,options);
+      }});
+      controllers.push(record);this.signal=native.signal;this.abort=reason=>native.abort(reason);
+    }
+  }
+  Object.defineProperty(globalThis,'AbortController',{...descriptor,value:TrackedAbortController});
   const f=fixture({authorize:req=>req.phase==='execute'?(entered(),approval):true});
-  t.after(()=>{release(true);f.bridge.destroy();});
+  t.after(()=>{f.bridge.destroy();external.abort();release(true);Object.defineProperty(globalThis,'AbortController',descriptor);});
   const req=JSON.stringify(f.envelope('play')),original=f.bridge.handle(req);
   await started;
-  const retained=f.bridge.inspect(),controller=new AbortController();
-  const duplicate=f.bridge.handle(req,{signal:controller.signal});
-  controller.abort();
+  const retained=f.bridge.inspect(),duplicate=f.bridge.handle(req,{signal:external.signal});
+  await waiting;
+  assert.equal(controllers.length,2);
+  assert.equal(controllers[1].listenerCount,2);
+  assert.equal(f.bridge.inspect().pending,2);
+  assert.deepEqual(f.calls,[]);
+  external.abort();
   assert.equal(code(await duplicate),'CANCELLED');
   assert.deepEqual(f.bridge.inspect(),retained);
   assert.deepEqual(f.calls,[]);
