@@ -180,12 +180,13 @@ class SurfaceTests(BrowserFixture):
           }
           try{
             const shared=sample([first,second]), reversed=sample([second,first]), nested=sample([wrapper,first]);
+            wrapper.style.transform='scale(2)';const nestedScaled=sample([wrapper,first]);wrapper.style.transform='';
             wrapper.style.transform='rotate(5deg)';const changed=sample([first,second]);wrapper.style.transform='';
             separate.style.transform='skewX(5deg)';const distinct=sample([first,second,separate]);separate.style.transform='';
             wrapper.style.overflow='hidden';const clipped=sample([first,second]);
             second.style.left='60px';const restored=sample([first,second]);
             opts.viewport.style.transform='scale(2)';const outer=sample([first,second]);opts.viewport.style.transform='';
-            return {shared,reversed,nested,changed,distinct,clipped,restored,outer};
+            return {shared,reversed,nested,nestedScaled,changed,distinct,clipped,restored,outer};
           }finally{window.getComputedStyle=original;surface.destroy();wrapper.remove();separate.remove();}
         }''')
         # One transform validation plus two target-specific clipping checks.
@@ -193,6 +194,7 @@ class SurfaceTests(BrowserFixture):
             self.assertEqual(result[name],{'code':None,'spaces':['scene','scene'],'reads':3},result)
         for name in ('changed','distinct','outer'):
             self.assertEqual(result[name]['code'],'UNSUPPORTED_TRANSFORM',result)
+        self.assertEqual(result['nestedScaled']['code'],'UNSUPPORTED_TRANSFORM',result)
         self.assertEqual(result['clipped']['code'],'TARGET_CLIPPED',result)
     def test_shared_transform_chains_and_outer_validation_cross_shadow_root(self):
         result=self.page.evaluate('''()=>{
