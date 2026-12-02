@@ -23,3 +23,10 @@ test('repeated waiting notifications cannot extend a stalled decoder forever',as
   f.audio.dispatchEvent(new Event('waiting'));f.advance(150);f.audio.dispatchEvent(new Event('waiting'));
   f.advance(51);f.clock.read();assert.equal(f.clock.error,'MEDIA_STALLED');f.clock.destroy();
 });
+test('a natural end rejects a media timestamp behind the last trusted sample',async()=>{
+  const f=fixture();f.clock.start();await Promise.resolve();
+  f.advance(1000);f.audio.currentTime=1;assert.equal(f.clock.read(),1000);
+  f.audio.duration=.9;f.audio.currentTime=.85;f.audio.ended=true;f.audio.dispatchEvent(new Event('ended'));
+  assert.equal(f.clock.error,'MEDIA_ENDED');assert.equal(f.clock.authority,'audio');assert.equal(f.clock.read(),1000);
+  f.clock.destroy();
+});
