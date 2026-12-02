@@ -37,15 +37,16 @@
           <h2 id="inspector-title">Selection details</h2>
           <form id="selection-form">
             <label for="selection-id">Item identifier</label>
-            <input id="selection-id" name="selection-id" type="text" required minlength="4" maxlength="20" pattern="[A-Za-z][A-Za-z0-9-]{3,19}" autocomplete="off">
-            <output id="validation" aria-live="polite">Enter at least four characters, starting with a letter.</output>
+            <input id="selection-id" name="selection-id" type="text" required minlength="4" maxlength="20" pattern="[A-Za-z][A-Za-z0-9-]{3,19}" autocomplete="off" aria-describedby="selection-help validation" aria-invalid="false">
+            <p id="selection-help">Use 4–20 characters, starting with a letter; letters, numbers and hyphens only.</p>
+            <p id="validation">Not checked yet.</p>
             <button type="submit">Check format</button>
           </form>
         </section>
         <section id="summary" aria-labelledby="summary-title">
           <h2 id="summary-title">Review</h2>
           <p>Current selection</p>
-          <output id="summary-value">No selection yet</output>
+          <p id="summary-value">No selection yet</p>
           <p>The guide never submits this form for you.</p>
         </section>
       </div>
@@ -80,9 +81,13 @@
 
     function renderSelection() {
       const valid = input.checkValidity();
-      $('validation').textContent = valid
-        ? 'Valid format. The guide can continue.'
-        : 'Use 4–20 characters, starting with a letter; letters, numbers and hyphens only.';
+      const hasValue = input.value.length > 0;
+      input.setAttribute('aria-invalid', String(hasValue && !valid));
+      $('validation').textContent = !hasValue
+        ? 'A value is required.'
+        : valid
+          ? 'Valid format. The guide can continue.'
+          : 'This value does not match the required format.';
       $('summary-value').textContent = input.value || 'No selection yet';
     }
 

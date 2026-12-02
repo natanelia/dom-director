@@ -9,6 +9,22 @@ class GuidedTaskExampleTests(BrowserFixture):
         self.page.wait_for_function("document.documentElement.dataset.exampleReady === 'true'")
         self.assertEqual(self.page.locator('#example-error').text_content(), '')
 
+
+    def test_form_validation_has_descriptions_without_chatty_live_regions(self):
+        field = self.page.locator('#selection-id')
+        self.assertEqual(field.get_attribute('aria-describedby'), 'selection-help validation')
+        self.assertEqual(field.get_attribute('aria-invalid'), 'false')
+        self.assertEqual(self.page.locator('#validation').evaluate('(element) => element.tagName'), 'P')
+        self.assertEqual(self.page.locator('#summary-value').evaluate('(element) => element.tagName'), 'P')
+
+        field.fill('bad')
+        self.assertEqual(field.get_attribute('aria-invalid'), 'true')
+        self.assertEqual(self.page.locator('#validation').text_content(), 'This value does not match the required format.')
+
+        field.fill('route-42')
+        self.assertEqual(field.get_attribute('aria-invalid'), 'false')
+        self.assertEqual(self.page.locator('#validation').text_content(), 'Valid format. The guide can continue.')
+
     def test_invalid_value_does_not_complete_gate_and_user_resumes(self):
         self.assertEqual(self.page.evaluate('domDirectorExample.director.inspect().status'), 'ready')
 
