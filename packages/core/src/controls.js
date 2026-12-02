@@ -136,7 +136,7 @@ export function mountControls(director,container){
     const text=state.caption||scene?.summary||'';if(text!==lastText){caption.textContent=text;lastText=text;}
     const signature=JSON.stringify(state.choices||[]);if(signature!==choiceSignature){
       clear(choiceCleanups);choices.replaceChildren();choiceSignature=signature;
-      for(const choice of state.choices||[]){const option=doc.createElement('button');option.type='button';option.textContent=choice.label;onCurrent(option,'click',()=>report(director.choose(choice.id)),choiceCleanups);choices.append(option);
+      for(const choice of state.choices||[]){const option=doc.createElement('button');option.type='button';option.textContent=choice.label;onCurrent(option,'click',()=>report(director.choose(choice.id)),choiceCleanups);choices.append(option);}
     }
   }
   const subscriptions=[director.on(update),director.onFrame(update)];update();
