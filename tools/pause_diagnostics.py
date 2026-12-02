@@ -4,6 +4,7 @@ from functools import wraps
 from pathlib import Path
 from urllib.parse import urlsplit
 import json
+import hashlib
 import os
 import re
 from uuid import uuid4
@@ -60,6 +61,12 @@ _INSTALL = r"""() => {
   ]) {
     for (const capture of [true, false]) {
       const listener = event => {
+        if (type === 'click' && capture && window.__domDirectorPauseTrace) {
+          window.__domDirectorPauseTrace.lastClick = {
+            atMs: performance.now(), trusted: event.isTrusted,
+            target: describe(event.target), state: state()
+          };
+        }
         append('events', {
           type, phase: capture ? 'capture' : 'bubble', trusted: event.isTrusted,
           eventTimeMs: event.timeStamp, target: describe(event.target),
@@ -95,12 +102,21 @@ _INSTALL = r"""() => {
   };
   window.__domDirectorPauseTrace = {
     snapshot,
+    lastClick: null,
     finish(label) {
       snapshot(label);
       observer.disconnect();
       cleanups.forEach(off => off());
+      const commandTrace = window.__domDirectorCommandTrace;
       return {
-        ...record, final: state(),
+        ...record,
+        commandTrace: commandTrace ? {
+          module: commandTrace.module, sourceSha256: commandTrace.sourceSha256,
+          sourceEtag: commandTrace.sourceEtag, commands: commandTrace.commands.slice(),
+          events: commandTrace.events.slice(), droppedCommands: commandTrace.droppedCommands,
+          droppedEvents: commandTrace.droppedEvents
+        } : null,
+        final: state(),
         revision: document.querySelector('meta[name="dom-director-revision"]')?.content || null,
         viewport: {width: innerWidth, height: innerHeight, devicePixelRatio},
         reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -137,6 +153,85 @@ def _capture_error(errors, phase, error):
         })
 
 
+
+def install_pause_command_probe(page):
+    """Wrap live Director commands in memory; never modify the deployed files."""
+    if os.environ.get('PAUSE_DIAGNOSTICS') != '1':
+        return
+
+    marker = 'const checkpoints=createCheckpointStore(director,'
+
+    def instrument(module):
+        def handle(route):
+            response = route.fetch()
+            source = response.text()
+            if response.status != 200 or source.count(marker) != 1:
+                raise RuntimeError('Unexpected live ' + module + ' response; refusing an unverified probe.')
+
+            metadata = {
+                'module': module,
+                'sourceSha256': hashlib.sha256(source.encode('utf-8')).hexdigest(),
+                'sourceEtag': response.headers.get('etag'),
+            }
+            probe = """
+const __pauseTrace = window.__domDirectorCommandTrace = Object.assign({
+  commands: [], events: [], droppedCommands: 0, droppedEvents: 0
+}, __PAUSE_METADATA__);
+const __pausePush = (key, value) => {
+  const list = __pauseTrace[key];
+  if (list.length < 160) list.push(value);
+  else __pauseTrace[key === 'commands' ? 'droppedCommands' : 'droppedEvents']++;
+};
+const __pauseState = value => value && ({
+  status: value.status, sceneId: value.sceneId, timeMs: value.timeMs,
+  rate: value.rate, reasons: value.reasons, waitingFor: value.waitingFor,
+  pendingOperation: value.pendingOperation, revision: value.revision,
+  narrationAuthority: value.narration?.authority
+});
+for (const method of ['play', 'pause']) {
+  const original = director[method].bind(director);
+  director[method] = (...args) => {
+    const before = __pauseState(director.inspect());
+    let result;
+    try {
+      result = original(...args);
+    } catch (error) {
+      __pausePush('commands', {
+        method, atMs: performance.now(), before, threw: String(error),
+        lastClick: window.__domDirectorPauseTrace?.lastClick || null
+      });
+      throw error;
+    }
+    __pausePush('commands', {
+      method, atMs: performance.now(), before, ok: result?.ok,
+      diagnostics: (result?.diagnostics || []).map(item => item.code),
+      value: __pauseState(result?.value), after: __pauseState(director.inspect()),
+      lastClick: window.__domDirectorPauseTrace?.lastClick || null
+    });
+    return result;
+  };
+}
+const subscribe = director.on.bind(director);
+director.on = listener => subscribe(event => {
+  __pausePush('events', {
+    type: event.type, sequence: event.sequence, revision: event.revision,
+    status: event.status, sceneId: event.sceneId, timeMs: event.timeMs,
+    waitingFor: event.waitingFor, reasons: event.reasons, detail: event.detail
+  });
+  listener(event);
+});
+""".replace('__PAUSE_METADATA__', json.dumps(metadata, separators=(',', ':')))
+            patched = source.replace(marker, probe + '\n' + marker, 1)
+            headers = dict(response.headers)
+            for name in ('content-length', 'content-encoding', 'content-md5', 'etag'):
+                headers.pop(name, None)
+            route.fulfill(status=response.status, headers=headers, body=patched)
+        return handle
+
+    page.route('**/app.mjs', instrument('app.mjs'))
+    page.route('**/earth-demo.mjs', instrument('earth-demo.mjs'))
+
+
 @contextmanager
 def pause_diagnostics(test_case, label):
     """Capture trusted input and state only when PAUSE_DIAGNOSTICS=1."""
@@ -169,8 +264,11 @@ def pause_diagnostics(test_case, label):
             _capture_error(report['captureErrors'], 'trace-start', error)
         try:
             page.evaluate(_INSTALL)
+            if not page.evaluate('!!window.__domDirectorCommandTrace'):
+                raise RuntimeError('The live Director command probe was not installed before module execution.')
         except Exception as error:
             _capture_error(report['captureErrors'], 'probe-install', error)
+            raise
         yield recorder
     except BaseException as error:
         failed = True
@@ -213,6 +311,13 @@ def pause_diagnostics(test_case, label):
                     {key: event.get(key) for key in ('type', 'phase', 'trusted', 'target', 'state')}
                     for event in events if event.get('type') in ('pointerdown', 'pointerup', 'click', 'after-click')
                 ],
+                'instrumentedModule': {
+                    'module': (diagnostics.get('commandTrace') or {}).get('module'),
+                    'sourceSha256': (diagnostics.get('commandTrace') or {}).get('sourceSha256'),
+                    'sourceEtag': (diagnostics.get('commandTrace') or {}).get('sourceEtag')
+                } if diagnostics.get('commandTrace') else None,
+                'commands': (diagnostics.get('commandTrace') or {}).get('commands', []),
+                'semanticEvents': (diagnostics.get('commandTrace') or {}).get('events', []),
                 'transitions': diagnostics.get('transitions', []),
                 'snapshots': diagnostics.get('snapshots', []),
                 'final': diagnostics.get('final'),

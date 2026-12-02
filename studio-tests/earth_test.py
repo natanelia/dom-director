@@ -13,7 +13,7 @@ from browser_test import StudioTests
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
-from pause_diagnostics import diagnose_pause
+from pause_diagnostics import diagnose_pause, install_pause_command_probe
 
 
 PIXELS = """canvas => {
@@ -216,6 +216,7 @@ class EarthDemoTests(EarthAssertions, StudioTests):
         self.errors, self.requests = [], []
         self.page.on('pageerror', lambda error: self.errors.append(str(error)))
         self.page.on('request', lambda request: self.requests.append(request.url))
+        install_pause_command_probe(self.page)
         self.page.emulate_media(reduced_motion='reduce')
         self.page.goto(self.url + '?verify=' + os.environ.get('DEPLOYED_SHA', 'local'))
         self.page.wait_for_function("document.querySelector('#stage')?.dataset.runtime==='sdk' && !!document.querySelector('canvas.earth-globe')")

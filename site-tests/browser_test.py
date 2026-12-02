@@ -6,7 +6,7 @@ from functools import partial
 from playwright.sync_api import sync_playwright
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'tools'))
-from pause_diagnostics import pause_diagnostics
+from pause_diagnostics import install_pause_command_probe, pause_diagnostics
 class Quiet(SimpleHTTPRequestHandler):
     def log_message(self,*args):pass
 class PublicSDKTests(unittest.TestCase):
@@ -40,6 +40,7 @@ class PublicSDKTests(unittest.TestCase):
     def setUp(self):
         self.page=self.browser.new_page(viewport={'width':1440,'height':1100});self.errors=[];self.requests=[]
         self.page.on('pageerror',lambda e:self.errors.append(str(e)));self.page.on('request',lambda r:self.requests.append(r.url))
+        install_pause_command_probe(self.page)
         self.page.add_init_script("""(()=>{const Original=window.Audio;window.testAudio=[];window.Audio=function(...args){const a=new Original(...args);testAudio.push(a);return a;};})();""")
         self.page.goto(self.fixture_url());self.page.wait_for_function("document.querySelector('#stage').dataset.runtime==='sdk'")
         self.assert_deployed_revision()
