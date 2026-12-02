@@ -18,6 +18,18 @@ test('invalid jump holds at the last trusted position by default',async()=>{cons
 test('host-opted text fallback never starts at an invalid media timestamp',async()=>{const f=fixture({enabled:true,onFailure:'text'});f.clock.start();await flush();f.audio.currentTime=NaN;assert.equal(f.clock.read(),0);f.advance(200);assert.equal(f.clock.read(),200);assert.equal(f.clock.authority,'text');});
 test('buffering freezes and reanchors without catch-up',async()=>{const f=fixture({enabled:true});f.clock.start();await flush();f.advance(100);f.audio.currentTime=.1;f.clock.read();f.audio.dispatchEvent(new Event('waiting'));f.advance(5000);assert.equal(f.clock.read(),100);f.audio.dispatchEvent(new Event('playing'));f.advance(100);f.audio.currentTime=.2;assert.equal(f.clock.read(),200);});
 test('early ended cannot complete scene; stale ended after pause is ignored',async()=>{const f=fixture({enabled:true});f.clock.start();await flush();f.audio.ended=true;f.audio.dispatchEvent(new Event('ended'));assert.equal(f.clock.read(),0);assert.equal(f.clock.error,'MEDIA_ENDED');f.clock.setEnabled(false);f.clock.pause();f.audio.dispatchEvent(new Event('ended'));assert.equal(f.clock.error,null);});
+test('short narration hands off at the latest trusted media time',async()=>{
+  const f=fixture({enabled:true});f.clock.start();await flush();
+  f.advance(800);f.audio.currentTime=.8;assert.equal(f.clock.read(),800);
+  f.advance(200);f.audio.duration=1;f.audio.currentTime=1;f.audio.ended=true;f.audio.dispatchEvent(new Event('ended'));
+  assert.equal(f.clock.authority,'text');assert.equal(f.clock.read(),1000);assert.equal(f.clock.error,null);
+});
+test('ended event cannot hand off after media time moves backwards',async()=>{
+  const f=fixture({enabled:true});f.clock.start();await flush();
+  f.advance(1000);f.audio.currentTime=1;assert.equal(f.clock.read(),1000);
+  f.audio.duration=.9;f.audio.currentTime=.85;f.audio.ended=true;f.audio.dispatchEvent(new Event('ended'));
+  assert.equal(f.clock.error,'MEDIA_ENDED');assert.equal(f.clock.authority,'audio');assert.equal(f.clock.read(),1000);
+});
 test('rejected play and stalled starts have bounded recovery',async()=>{const f=fixture({enabled:true});f.audio.play=()=>Promise.reject(new Error('denied'));f.clock.start();await flush();assert.equal(f.clock.error,'MEDIA_PLAY_REJECTED');assert.equal(f.timers.size,0);const pending=fixture({enabled:true});pending.audio.play=()=>new Promise(()=>{});pending.clock.start();[...pending.timers.values()][0]();assert.equal(pending.clock.error,'MEDIA_START_TIMEOUT');});
 test('late play resolution cannot revive a paused or destroyed clock',async()=>{const f=fixture({enabled:true});let resolve;f.audio.play=()=>new Promise(r=>resolve=r);f.clock.start();f.clock.pause();resolve();await flush();assert.equal(f.audio.paused,true);assert.equal(f.clock.running,false);assert.equal(f.timers.size,0);f.clock.destroy();f.clock.destroy();assert.equal(f.audio.src,'');});
 test('rate and explicit seek reanchor without accumulating time',async()=>{const f=fixture();f.clock.start();f.advance(100);f.clock.setRate(2);f.advance(100);assert.equal(f.clock.read(),300);f.clock.setTime(2000);f.advance(100);assert.equal(f.clock.read(),2200);f.clock.setScene({id:'next'});assert.equal(f.clock.read(),0);assert.equal(f.clock.running,false);});
