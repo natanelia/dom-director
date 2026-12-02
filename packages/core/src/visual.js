@@ -2,6 +2,12 @@ import {IDENTITY,fit,interpolate,interpolateAround,project,clamp} from './geomet
 import {requireValue} from './errors.js';
 // Non-overlapping camera cues are an explicit compiler invariant. A completed
 // shot establishes an absolute pose, so shots before it cannot affect this sample.
+const FOCAL_POINT_EPSILON = 0.01;
+function hasStationaryFocalPoint(from,to,focus){
+  const startX=from.x+focus.x*from.scale,startY=from.y+focus.y*from.scale;
+  const endX=to.x+focus.x*to.scale,endY=to.y+focus.y*to.scale;
+  return Math.hypot(endX-startX,endY-startY)<=FOCAL_POINT_EPSILON;
+}
 function lastCompletedCamera(scene,time){
   let index=-1;
   for(let i=0;i<scene.cues.length;i++){
@@ -32,9 +38,13 @@ export function sampleVisual(scene,time,bounds,safe,{initial=IDENTITY,reduced=fa
       const result=cue.reset||target?.space==='client'?{pose:IDENTITY,clipped:false}:fit(target.rect,safe,{paddingPx:cue.paddingPx??(cue.fit==='context'?48:24),minScale:cue.minScale??.5,maxScale:cue.maxScale??defaults.maxScale??3});
       requireValue(!result.clipped,'FRAMING_CLIPPED','Camera bounds prevent the target from fitting.');
       const progress=clamp((time-cue.atMs)/cue.durationMs,0,1),preset=cue.easing||defaults.easing||'gentle';
-      camera=cue.endMs<=time?result.pose:target?.space==='scene'?
-        interpolateAround(camera,result.pose,{x:target.rect.x+target.rect.width/2,y:target.rect.y+target.rect.height/2},progress,preset):
-        interpolate(camera,result.pose,progress,preset);
+      if(cue.endMs<=time)camera=result.pose;
+      else if(!cue.reset&&target?.space==='scene'){
+        const focus={x:target.rect.x+target.rect.width/2,y:target.rect.y+target.rect.height/2};
+        camera=hasStationaryFocalPoint(camera,result.pose,focus)?
+          interpolateAround(camera,result.pose,focus,progress,preset):
+          interpolate(camera,result.pose,progress,preset);
+      }else camera=interpolate(camera,result.pose,progress,preset);
     }else if(['annotation','highlight','cursor'].includes(cue.kind)&&time<cue.endMs){requireValue(target,'TARGET_MISSING','Visual target geometry is unavailable.');overlays.push(cue);}
   }
   if(reduced)camera=IDENTITY;
