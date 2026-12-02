@@ -14,7 +14,8 @@
     #scene{box-sizing:border-box;width:1100px;height:540px;padding:28px;display:grid;grid-template-columns:1fr 1fr;gap:24px;background:#fff}
     #inspector,#summary{align-self:start;padding:24px;border:1px solid #bacab6;border-radius:10px;background:#f9fbf8}
     #inspector{min-height:230px}
-    label{display:block;font-weight:600;margin-bottom:6px}
+    form{display:grid;gap:8px}
+    label{display:block;font-weight:600}
     input{box-sizing:border-box;width:100%;max-width:360px;padding:9px;border:1px solid #788b78;border-radius:6px}
     output{display:block;margin-top:10px}
     #overlay{position:fixed;inset:0;pointer-events:none}
@@ -34,9 +35,12 @@
       <div id="scene">
         <section id="inspector" aria-labelledby="inspector-title">
           <h2 id="inspector-title">Selection details</h2>
-          <label for="selection-id">Item identifier</label>
-          <input id="selection-id" name="selection-id" type="text" required minlength="4" maxlength="20" pattern="[A-Za-z][A-Za-z0-9-]{3,19}" autocomplete="off">
-          <output id="validation" aria-live="polite">Enter at least four characters, starting with a letter.</output>
+          <form id="selection-form">
+            <label for="selection-id">Item identifier</label>
+            <input id="selection-id" name="selection-id" type="text" required minlength="4" maxlength="20" pattern="[A-Za-z][A-Za-z0-9-]{3,19}" autocomplete="off">
+            <output id="validation" aria-live="polite">Enter at least four characters, starting with a letter.</output>
+            <button type="submit">Check format</button>
+          </form>
         </section>
         <section id="summary" aria-labelledby="summary-title">
           <h2 id="summary-title">Review</h2>
@@ -63,6 +67,7 @@
 
     const $ = id => document.getElementById(id);
     const input = $('selection-id');
+    const form = $('selection-form');
     const start = $('start-guide');
     const error = $('example-error');
     const observers = new Set();
@@ -86,6 +91,11 @@
       revision++;
       renderSelection();
       for (const notify of [...observers]) notify();
+    }
+
+    function submitSelection(event) {
+      event.preventDefault();
+      publishSelection();
     }
 
     function renderTour() {
@@ -112,6 +122,7 @@
       if (destroyed) return;
       destroyed = true;
       input.removeEventListener('input', publishSelection);
+      form.removeEventListener('submit', submitSelection);
       start.removeEventListener('click', startGuide);
       unsubscribe();
       controls?.destroy();
@@ -120,6 +131,7 @@
     }
 
     input.addEventListener('input', publishSelection);
+    form.addEventListener('submit', submitSelection);
     addEventListener('pagehide', destroy, {once: true});
 
     try {
