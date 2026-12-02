@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {compile} from '../src/compiler.js';
-import {interpolate} from '../src/geometry.js';
+import {interpolate,IDENTITY} from '../src/geometry.js';
 import {sampleVisual,neededTargets} from '../src/visual.js';
 import {createTargetRegistry} from '../src/targets.js';
 const data={schemaVersion:'0.1.0-draft.1',id:'visual',title:'Visual',locale:'en',entryScene:'a',modes:['watch'],capabilities:[],targets:{x:{ref:'x'}},scenes:[{id:'a',title:'A',summary:'A scene',durationMs:3000,cues:[
