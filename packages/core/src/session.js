@@ -131,7 +131,9 @@ export class Session {
   next(){this.live();this.controlEpoch++;requireValue(this.reasons.has('step'),'STEP_UNAVAILABLE','No scene boundary is waiting.');this.reasons.delete('step');this.enter(this.scene.next);if(this.running)this.clock.start();return this.inspect();}
   setRate(rate){this.live();requireValue(Number.isFinite(rate)&&rate>=.25&&rate<=4,'INVALID_RATE','Playback rate must be between 0.25 and 4.');// Resampling a paused scene boundary from its observer could recursively
     // complete the scene or override the explicit skip transition.
-    if(this.sceneBoundaryControl!==this.controlEpoch){this.controlEpoch++;if(this.running)this.tick();}
+    // An ordinary completion observer also runs with the clock paused.
+    // Do not sample past its barrier before the observer can interrupt.
+    if(this.sceneBoundaryControl!==this.controlEpoch&&!this.barrierResumePending){this.controlEpoch++;if(this.running)this.tick();}
     this.clock.setRate(rate);this.clock.setTime(this.time);this.emit('rate-changed');}
   extendWait(){this.live();this.controlEpoch++;requireValue(this.pending?.cue.kind==='gate','GATE_UNAVAILABLE','Only a condition wait can be extended.');const cue=this.pending.cue;this.cancelPending();this.reasons.delete('user');this.enterBarrier(cue);}
   retryBarrier(){

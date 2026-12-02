@@ -51,12 +51,12 @@ test('missing host adapter waits with a diagnostic instead of passing a gate',()
   const {session:s,events}=setup(data);s.play();assert.equal(s.status,'waiting');assert.ok(events.some(e=>e.detail.diagnostic?.code==='CAPABILITY_UNAVAILABLE'));s.destroy();
 });
 
-function completionFixture(kind,clockKind,observe){
+function completionFixture(kind,clockKind,observe,at=200){
   const data=script(),action=kind==='action';
   data.capabilities=[action?'action:save':'condition:ready'];
   data.scenes[0].cues=[action?
-    {id:'save',kind:'action',at:200,actionRef:'save',args:{},timeoutMs:1000}:
-    {id:'wait',kind:'gate',at:200,conditionRef:'ready',timeoutMs:1000,instruction:'Ready?'}];
+    {id:'save',kind:'action',at,actionRef:'save',args:{},timeoutMs:1000}:
+    {id:'wait',kind:'gate',at,conditionRef:'ready',timeoutMs:1000,instruction:'Ready?'}];
   let now=0,resolve,calls=0,s;
   const clock=clockKind==='narration'?new NarrationClock({now:()=>now,resolveAsset:()=>{throw new Error('Unexpected audio');},createAudio:()=>{throw new Error('Unexpected audio');}}):new TimelineClock(()=>now);
   const compiled=compile(data);assert.equal(compiled.ok,true,JSON.stringify(compiled.diagnostics));
@@ -284,5 +284,28 @@ for(const operation of ['pause','stop','seek','destroy']){
     assert.equal(f.events.filter(e=>e.type==='scene-entered').length,0);
     if(operation!=='destroy')f.advance(100);
     assert.equal(s.time,expected[1]);s.destroy();
+  });
+}
+
+for(const kind of ['gate','action'])for(const interrupt of [false,true]){
+  test(kind+' completion at scene end changes rate before '+(interrupt?'pause':'advancement'),async()=>{
+    const f=completionFixture(kind,'text',s=>{s.setRate(2);if(interrupt)s.pause();},1000);
+    const events=[],observe=f.s.onEvent;
+    f.s.onEvent=event=>{events.push(event);observe(event);};
+    f.s.play();f.advance(1000);await flush();
+    assert.equal(f.s.status,'waiting');f.resolve();await flush();
+    assert.equal(f.s.scene.id,'a');assert.equal(f.s.time,1000);
+    assert.equal(f.clock.rate,2);assert.equal(f.calls(),1);
+    assert.equal(events.filter(e=>e.type==='scene-completed').length,0);
+    assert.equal(events.find(e=>e.type==='rate-changed').sceneId,'a');
+    if(interrupt){
+      assert.equal(f.s.status,'paused');assert.equal(f.clock.running,false);
+      f.advance(100);assert.equal(f.s.time,1000);f.s.play();
+    }else{
+      assert.equal(f.s.status,'playing');f.advance(0);
+    }
+    assert.equal(f.s.scene.id,'b');assert.equal(f.s.time,0);
+    assert.equal(events.filter(e=>e.type==='scene-completed').length,1);
+    f.advance(100);assert.equal(f.s.time,200);assert.equal(f.calls(),1);f.s.destroy();
   });
 }
