@@ -50,3 +50,15 @@ class GuidedTaskExampleTests(BrowserFixture):
         self.assertEqual(self.page.evaluate('domDirectorExample.director.inspect().status'), 'destroyed')
         self.page.wait_for_function('domDirectorExample.observerCount === 0')
         self.assertEqual(self.page.locator('[data-director-controls]').count(), 0)
+
+    def test_bfcache_pagehide_preserves_live_guide(self):
+        self.page.evaluate("window.dispatchEvent(new PageTransitionEvent('pagehide', {persisted: true}))")
+        self.assertEqual(self.page.evaluate('domDirectorExample.director.inspect().status'), 'ready')
+        self.assertEqual(self.page.locator('[data-director-controls]').count(), 1)
+
+        self.page.evaluate("window.dispatchEvent(new PageTransitionEvent('pageshow', {persisted: true}))")
+        self.assertEqual(self.page.evaluate('domDirectorExample.director.inspect().status'), 'ready')
+
+        self.page.evaluate("window.dispatchEvent(new PageTransitionEvent('pagehide', {persisted: false}))")
+        self.assertEqual(self.page.evaluate('domDirectorExample.director.inspect().status'), 'destroyed')
+        self.assertEqual(self.page.locator('[data-director-controls]').count(), 0)
