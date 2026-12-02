@@ -77,6 +77,28 @@ test('concurrent duplicate request shares one execution',async()=>{
   const first=f.bridge.handle(req);while(!release)await tick();const second=f.bridge.handle(req);release(true);
   const [a,b]=await Promise.all([first,second]);assert.equal(a.ok,true);assert.equal(b.ok,true);assert.equal(f.calls.length,1);f.bridge.destroy();
 });
+
+test('cancelling an in-flight duplicate leaves the original execution intact', {timeout:10000}, async t=>{
+  let entered,release;
+  const started=new Promise(resolve=>entered=resolve),approval=new Promise(resolve=>release=resolve);
+  const f=fixture({authorize:req=>req.phase==='execute'?(entered(),approval):true});
+  t.after(()=>{release(true);f.bridge.destroy();});
+  const req=JSON.stringify(f.envelope('play')),original=f.bridge.handle(req);
+  await started;
+  const retained=f.bridge.inspect(),controller=new AbortController();
+  const duplicate=f.bridge.handle(req,{signal:controller.signal});
+  controller.abort();
+  assert.equal(code(await duplicate),'CANCELLED');
+  assert.deepEqual(f.bridge.inspect(),retained);
+  assert.deepEqual(f.calls,[]);
+  release(true);
+  const result=await original;
+  assert.equal(result.ok,true);
+  assert.deepEqual(f.calls,[['play']]);
+  assert.deepEqual(await f.bridge.handle(req),{...result,cached:true});
+  assert.deepEqual(f.calls,[['play']]);
+});
+
 test('cached responses require current authorization too',async()=>{
   let allowed=true;const f=fixture({authorize:()=>allowed}),req=JSON.stringify(f.envelope('play'));
   assert.equal((await f.bridge.handle(req)).ok,true);allowed=false;
