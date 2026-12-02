@@ -73,6 +73,7 @@
     const error = $('example-error');
     const observers = new Set();
     let revision = 0;
+    let selectionTouched = false;
     let destroyed = false;
     let director = null;
     let guidance = null;
@@ -82,9 +83,9 @@
     function renderSelection() {
       const valid = input.checkValidity();
       const hasValue = input.value.length > 0;
-      input.setAttribute('aria-invalid', String(hasValue && !valid));
+      input.setAttribute('aria-invalid', String(selectionTouched && !valid));
       $('validation').textContent = !hasValue
-        ? 'A value is required.'
+        ? 'Enter a value to continue.'
         : valid
           ? 'Valid format. The guide can continue.'
           : 'This value does not match the required format.';
@@ -93,9 +94,16 @@
 
     function publishSelection() {
       if (destroyed) return;
+      selectionTouched = true;
       revision++;
+
       renderSelection();
       for (const notify of [...observers]) notify();
+    }
+
+    function markSelectionInvalid() {
+      selectionTouched = true;
+      renderSelection();
     }
 
     function submitSelection(event) {
@@ -136,6 +144,7 @@
       if (destroyed) return;
       destroyed = true;
       input.removeEventListener('input', publishSelection);
+      input.removeEventListener('invalid', markSelectionInvalid);
       form.removeEventListener('submit', submitSelection);
       form.removeEventListener('focusin', preserveUserControl);
       form.removeEventListener('pointerdown', preserveUserControl);
@@ -147,6 +156,7 @@
     }
 
     input.addEventListener('input', publishSelection);
+    input.addEventListener('invalid', markSelectionInvalid);
     form.addEventListener('submit', submitSelection);
     form.addEventListener('focusin', preserveUserControl);
     form.addEventListener('pointerdown', preserveUserControl);

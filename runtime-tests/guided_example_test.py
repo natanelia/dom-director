@@ -21,6 +21,10 @@ class GuidedTaskExampleTests(BrowserFixture):
         self.assertEqual(field.get_attribute('aria-invalid'), 'true')
         self.assertEqual(self.page.locator('#validation').text_content(), 'This value does not match the required format.')
 
+        field.fill('')
+        self.assertEqual(field.get_attribute('aria-invalid'), 'true')
+        self.assertEqual(self.page.locator('#validation').text_content(), 'Enter a value to continue.')
+
         field.fill('route-42')
         self.assertEqual(field.get_attribute('aria-invalid'), 'false')
         self.assertEqual(self.page.locator('#validation').text_content(), 'Valid format. The guide can continue.')
