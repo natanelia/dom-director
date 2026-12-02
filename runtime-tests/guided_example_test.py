@@ -17,7 +17,7 @@ class GuidedTaskExampleTests(BrowserFixture):
 
         field = self.page.locator('#selection-id')
         field.fill('bad')
-        self.page.wait_for_function("domDirectorExample.director.inspect().status === 'paused'")
+        self.page.wait_for_function("(() => { const state = domDirectorExample.director.inspect(); return state.status === 'paused' && state.reasons.includes('user'); })()")
         self.assertEqual(self.page.evaluate('domDirectorExample.director.inspect().waitingFor.kind'), 'gate')
         self.assertFalse(field.evaluate('(element) => element.checkValidity()'))
 
@@ -25,6 +25,7 @@ class GuidedTaskExampleTests(BrowserFixture):
         field.press('Enter')
         self.page.wait_for_function('domDirectorExample.director.inspect().waitingFor === null')
         self.assertEqual(self.page.evaluate('domDirectorExample.director.inspect().status'), 'paused')
+        self.assertIn('user', self.page.evaluate('domDirectorExample.director.inspect().reasons'))
         self.assertTrue(self.page.url.endswith('/examples/browser/guided-task.html'))
 
         self.page.locator('[data-command="play"]').click()
