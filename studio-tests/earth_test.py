@@ -6,8 +6,14 @@ The fictional Earth fixture is exercised locally and on the existing verified si
 import json
 import math
 import os
+import sys
 import unittest
+from pathlib import Path
 from browser_test import StudioTests
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'tools'))
+from pause_diagnostics import diagnose_pause
 
 
 PIXELS = """canvas => {
@@ -481,6 +487,7 @@ class EarthDemoTests(EarthAssertions, StudioTests):
                          'A consumed Watch action must not overwrite a later manual change in the same run.')
         self.assert_tutorial_healthy()
 
+    @diagnose_pause('earth-cinematic')
     def test_cinematic_push_in_pullback_and_globe_transition_freeze_with_the_player(self):
         self.page.emulate_media(reduced_motion='no-preference')
         self.page.wait_for_function("document.querySelector('#stage').dataset.reducedMotion==='false'")
@@ -489,7 +496,9 @@ class EarthDemoTests(EarthAssertions, StudioTests):
           return {scale:matrix.a,x:matrix.e,y:matrix.f};
         }"""
         initial_camera = self.page.evaluate(camera)
+        self.pause_trace.snapshot('before-initial-play')
         self.page.locator('#play').click()
+        self.pause_trace.snapshot('after-initial-play')
         self.page.wait_for_function("Number(document.querySelector('#seek').value)>2.1")
         close_camera = self.page.evaluate(camera)
         self.assertGreater(close_camera['scale'], initial_camera['scale']*1.3,
@@ -498,8 +507,11 @@ class EarthDemoTests(EarthAssertions, StudioTests):
         self.page.wait_for_timeout(180)
         self.assertNotEqual(self.pixels(), moving_pixels,
                             'The globe should turn through intermediate frames, not snap at the action.')
+        self.pause_trace.snapshot('before-pause-click')
         self.page.locator('#play').click()
+        self.pause_trace.snapshot('after-pause-click')
         self.page.wait_for_function("document.querySelector('#stage').dataset.status==='paused'")
+        self.pause_trace.snapshot('after-paused-status')
         paused_pixels, paused_camera = self.pixels(), self.page.evaluate(camera)
         paused_time, committed = self.page.locator('#seek').input_value(), self.earth_state()
         self.page.wait_for_timeout(350)
@@ -509,12 +521,15 @@ class EarthDemoTests(EarthAssertions, StudioTests):
         self.assertEqual(self.earth_state(), committed)
         self.page.screenshot(path=str(self.output / 'earth-demo-cinematic-closeup.png'), full_page=True)
         self.page.locator('#play').click()
+        self.pause_trace.snapshot('after-resume')
         self.page.wait_for_function("Number(document.querySelector('#seek').value)>6.75")
         wide_camera = self.page.evaluate(camera)
         self.assertLess(wide_camera['scale'], close_camera['scale']*.8,
                         'Playback must pull back from the close-up before the next checkpoint.')
         self.assertLess(wide_camera['scale'], 1.1)
+        self.pause_trace.snapshot('before-final-pause')
         self.page.locator('#play').click()
+        self.pause_trace.snapshot('after-final-pause')
         self.assert_tutorial_healthy()
 
     def test_reduced_motion_watch_changes_the_globe_without_a_demo_pulse_and_manual_input_pauses_it(self):

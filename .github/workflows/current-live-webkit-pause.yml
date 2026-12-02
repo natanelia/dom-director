@@ -1,0 +1,91 @@
+name: Current live WebKit pause diagnostics
+on:
+  push:
+    branches: [test/current-live-webkit-pause-20261202]
+    paths:
+      - '.github/workflows/current-live-webkit-pause.yml'
+      - 'tools/pause_diagnostics.py'
+      - 'site-tests/browser_test.py'
+      - 'studio-tests/earth_test.py'
+permissions:
+  contents: read
+concurrency:
+  group: current-live-webkit-pause-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  diagnose:
+    name: Real-input pause diagnostics in WebKit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3c4e4022e16d87065
+        with:
+          python-version: '3.13'
+      - name: Install the pinned WebKit browser and OS dependencies
+        env:
+          BROWSER_ENGINE: webkit
+        run: bash tools/install_test_browser.sh
+      - name: Compare uninstrumented and instrumented SDK entry points and Earth pause
+        env:
+          BROWSER_ENGINE: webkit
+          DEPLOYED_SHA: 6e2aa96190493bbb5252aa016993d709d17d3d8d
+          SITE_PUBLIC_URL: https://natanelia.github.io/dom-director/
+          STUDIO_PUBLIC_URL: https://natanelia.github.io/dom-director/studio.html
+        run: |
+          set +e
+          PAUSE_DIAGNOSTICS=0 PYTHONPATH=site-tests python3 - <<'PY'
+          import sys, unittest
+          from browser_test import PublicSDKTests
+          name = 'test_every_play_entry_advances_without_jumping'
+          result = unittest.TextTestRunner(verbosity=2).run(
+              unittest.TestSuite([PublicSDKTests(name)]))
+          sys.exit(not result.wasSuccessful())
+          PY
+          sdk_baseline=$?
+          PAUSE_DIAGNOSTICS=1 PYTHONPATH=site-tests python3 - <<'PY'
+          import sys, unittest
+          from browser_test import PublicSDKTests
+          name = 'test_every_play_entry_advances_without_jumping'
+          result = unittest.TextTestRunner(verbosity=2).run(
+              unittest.TestSuite(PublicSDKTests(name) for _ in range(3)))
+          sys.exit(not result.wasSuccessful())
+          PY
+          sdk_diagnostics=$?
+          PAUSE_DIAGNOSTICS=0 PYTHONPATH=studio-tests python3 - <<'PY'
+          import sys, unittest
+          from earth_test import EarthDemoTests
+          name = 'test_cinematic_push_in_pullback_and_globe_transition_freeze_with_the_player'
+          result = unittest.TextTestRunner(verbosity=2).run(
+              unittest.TestSuite([EarthDemoTests(name)]))
+          sys.exit(not result.wasSuccessful())
+          PY
+          earth_baseline=$?
+          PAUSE_DIAGNOSTICS=1 PYTHONPATH=studio-tests python3 - <<'PY'
+          import sys, unittest
+          from earth_test import EarthDemoTests
+          name = 'test_cinematic_push_in_pullback_and_globe_transition_freeze_with_the_player'
+          result = unittest.TextTestRunner(verbosity=2).run(
+              unittest.TestSuite(EarthDemoTests(name) for _ in range(6)))
+          sys.exit(not result.wasSuccessful())
+          PY
+          earth_diagnostics=$?
+          printf 'RESULT sdk_baseline=%s sdk_diagnostics=%s earth_baseline=%s earth_diagnostics=%s\n' \
+            "$sdk_baseline" "$sdk_diagnostics" "$earth_baseline" "$earth_diagnostics"
+          if [[ "$sdk_baseline" -ne 0 || "$sdk_diagnostics" -ne 0 || \
+                "$earth_baseline" -ne 0 || "$earth_diagnostics" -ne 0 ]]; then
+            exit 1
+          fi
+      - name: Retain bounded pause diagnostics
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: current-live-webkit-pause
+          path: |
+            site-results/
+            studio-results/
+          if-no-files-found: warn
+          retention-days: 7

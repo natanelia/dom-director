@@ -1,27 +1,48 @@
-"""End-to-end checks against the staged public SDK site, not the old prototype."""
-import os,json,threading,unittest,time,math
+"""End-to-end checks against the staged or hash-verified public SDK site."""
+import os,json,threading,unittest,time,math,sys
 from pathlib import Path
 from http.server import SimpleHTTPRequestHandler,ThreadingHTTPServer
 from functools import partial
 from playwright.sync_api import sync_playwright
 ROOT=Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(ROOT/'tools'))
+from pause_diagnostics import pause_diagnostics
 class Quiet(SimpleHTTPRequestHandler):
     def log_message(self,*args):pass
 class PublicSDKTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.server=ThreadingHTTPServer(('127.0.0.1',0),partial(Quiet,directory=str(ROOT/'site-dist')))
-        cls.thread=threading.Thread(target=cls.server.serve_forever,daemon=True);cls.thread.start()
-        cls.p=sync_playwright().start();cls.browser=getattr(cls.p,os.environ.get('BROWSER_ENGINE','chromium')).launch()
-        cls.url=f'http://127.0.0.1:{cls.server.server_port}/'
+        public=os.environ.get('SITE_PUBLIC_URL')
+        if public and public!='https://natanelia.github.io/dom-director/':
+            raise ValueError('Only the authorized synthetic SDK site can be tested remotely.')
+        cls.server=None
+        if not public:
+            cls.server=ThreadingHTTPServer(('127.0.0.1',0),partial(Quiet,directory=str(ROOT/'site-dist')))
+            cls.thread=threading.Thread(target=cls.server.serve_forever,daemon=True);cls.thread.start()
+        cls.p=sync_playwright().start();cls.engine=os.environ.get('BROWSER_ENGINE','chromium')
+        cls.browser=getattr(cls.p,cls.engine).launch()
+        cls.url=public or f'http://127.0.0.1:{cls.server.server_port}/'
+        cls.output=ROOT/'site-results'/cls.engine;cls.output.mkdir(parents=True,exist_ok=True)
     @classmethod
     def tearDownClass(cls):
-        cls.browser.close();cls.p.stop();cls.server.shutdown();cls.server.server_close();cls.thread.join()
+        cls.browser.close();cls.p.stop()
+        if cls.server:
+            cls.server.shutdown();cls.server.server_close();cls.thread.join()
+    def fixture_url(self):
+        url=self.url+'?example=orbit'
+        revision=os.environ.get('DEPLOYED_SHA')
+        return url+'&verify='+revision if revision else url
+    def assert_deployed_revision(self):
+        expected=os.environ.get('DEPLOYED_SHA')
+        if expected:
+            actual=self.page.locator('meta[name="dom-director-revision"]').get_attribute('content')
+            self.assertEqual(actual,expected,'The public SDK bytes must match the requested deployment.')
     def setUp(self):
         self.page=self.browser.new_page(viewport={'width':1440,'height':1100});self.errors=[];self.requests=[]
         self.page.on('pageerror',lambda e:self.errors.append(str(e)));self.page.on('request',lambda r:self.requests.append(r.url))
         self.page.add_init_script("""(()=>{const Original=window.Audio;window.testAudio=[];window.Audio=function(...args){const a=new Original(...args);testAudio.push(a);return a;};})();""")
-        self.page.goto(self.url+'?example=orbit');self.page.wait_for_function("document.querySelector('#stage').dataset.runtime==='sdk'")
+        self.page.goto(self.fixture_url());self.page.wait_for_function("document.querySelector('#stage').dataset.runtime==='sdk'")
+        self.assert_deployed_revision()
     def tearDown(self):
         self.page.close();self.assertEqual(self.errors,[])
     def position(self):return float(self.page.locator('#seek').input_value())
@@ -52,9 +73,19 @@ class PublicSDKTests(unittest.TestCase):
         self.assertEqual(self.page.locator('#stage').get_attribute('data-status'),'ready')
     def test_every_play_entry_advances_without_jumping(self):
         for entry in ['#hero-play','#stage-play','#play','#footer-play']:
-            self.page.goto(self.url+'?example=orbit');self.page.wait_for_function("document.querySelector('#stage').dataset.runtime==='sdk'")
-            self.progress(entry)
-            self.page.locator('#play').click();before=self.position();self.page.wait_for_timeout(200);self.assertAlmostEqual(self.position(),before,delta=.03)
+            with self.subTest(entry=entry):
+                self.page.goto(self.fixture_url());self.page.wait_for_function("document.querySelector('#stage').dataset.runtime==='sdk'")
+                self.assert_deployed_revision()
+                with pause_diagnostics(self,'sdk-'+entry.lstrip('#')) as trace:
+                    trace.snapshot('before-entry-click')
+                    self.progress(entry)
+                    trace.snapshot('after-entry-progress')
+                    trace.snapshot('before-pause-click')
+                    self.page.locator('#play').click()
+                    trace.snapshot('after-pause-click')
+                    before=self.position();self.page.wait_for_timeout(200);after=self.position()
+                    trace.snapshot('after-200ms')
+                    self.assertAlmostEqual(after,before,delta=.03)
     def test_complete_watch_traverses_all_scenes_without_approving(self):
         self.page.locator('#stage-play').click()
         self.page.wait_for_function("document.querySelector('#stage').dataset.status==='completed'",timeout=70000)
