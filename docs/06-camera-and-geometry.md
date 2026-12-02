@@ -48,7 +48,7 @@ Host-authorized policies may prefer center, leading edge, or a contextual neighb
 
 ## Motion design
 
-Offer named presets: `gentle`, `direct`, `overview`, and `instant`. Resolve presets to deterministic finite-duration easing. Interpolate scale in log space to make multiplicative zooms more balanced, with translation chosen to preserve a meaningful focal point. Use the current sampled pose when retargeting, not the previous requested destination. Interrupted animations never snap back before starting the next shot.
+Offer named presets: `gentle`, `direct`, `overview`, and `instant`. Resolve presets to deterministic finite-duration easing. Interpolate scale in log space to make multiplicative zooms more balanced. For a target shot, interpolate the target center's projected screen position with the same easing, then solve translation around that focal point. A pure zoom therefore keeps the target centered instead of drifting as scale changes; a pan-and-zoom shot moves the target along a predictable screen-space path. Use the current sampled pose when retargeting, not the previous requested destination. Interrupted animations never snap back before starting the next shot.
 
 P0 avoids rotation, overshooting springs, depth blur, and large parallax effects. A path-planning extension may zoom out before a long pan, preserve context, avoid crossing sensitive regions, or enforce maximum apparent motion. These are proposed UX heuristics, not mathematically guaranteed comfort. Honor user motion preferences over script settings.
 

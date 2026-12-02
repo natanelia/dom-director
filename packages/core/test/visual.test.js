@@ -17,6 +17,16 @@ test('exact-time samples have half-open overlays and held camera endpoints',()=>
   assert.deepEqual(sampleVisual(scene,500,bounds,box).camera,sampleVisual(scene,1500,bounds,box).camera);
   assert.deepEqual(sampleVisual(scene,2500,bounds,box).camera,{x:0,y:0,scale:1});
 });
+test('target camera shots keep the focal point on its eased screen-space path',()=>{
+  const focus={x:400,y:185};
+  const start={x:focus.x,y:focus.y};
+  const end=sampleVisual(scene,500,bounds,box).camera;
+  const middle=sampleVisual(scene,250,bounds,box).camera;
+  const screen=pose=>({x:pose.x+focus.x*pose.scale,y:pose.y+focus.y*pose.scale});
+  const a=screen(start),b=screen(end),m=screen(middle);
+  assert.ok(Math.abs(m.x-(a.x+b.x)/2)<1e-9,{a,b,m});
+  assert.ok(Math.abs(m.y-(a.y+b.y)/2)<1e-9,{a,b,m});
+});
 test('2,000 shuffled samples equal their direct exact-time reconstruction',()=>{
   let seed=1234;for(let i=0;i<2000;i++){
     seed=(seed*1664525+1013904223)>>>0;const t=seed%3000;

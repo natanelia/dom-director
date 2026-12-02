@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {fit,interpolate,project,IDENTITY,union} from '../src/geometry.js';
+import {fit,interpolate,interpolateAround,project,IDENTITY,union} from '../src/geometry.js';
 import {StyleJournal} from '../src/journal.js';
 test('safe area reserves captions, controls and padding',()=>{
   const bounds={x:20,y:40,width:100,height:50}, safe={x:10,y:20,width:400,height:200};
@@ -22,6 +22,18 @@ test('easing endpoints, logarithmic scale and deterministic sampling',()=>{
   assert.equal(interpolate(IDENTITY,{x:0,y:0,scale:4},.5).scale,2);
   assert.throws(()=>interpolate(IDENTITY,IDENTITY,.5,'unknown'));
   assert.throws(()=>interpolate(IDENTITY,IDENTITY,NaN));
+});
+test('camera interpolation moves its focal point along the eased screen-space path',()=>{
+  const from=IDENTITY,to={x:-730,y:-350,scale:2},focus={x:545,y:275};
+  const screen=pose=>({x:pose.x+focus.x*pose.scale,y:pose.y+focus.y*pose.scale});
+  assert.deepEqual(interpolateAround(from,to,focus,0,'direct'),from);
+  assert.deepEqual(interpolateAround(from,to,focus,1,'direct'),to);
+  const middle=screen(interpolateAround(from,to,focus,.5,'direct'));
+  assert.deepEqual(middle,{x:452.5,y:237.5});
+  const centered=interpolateAround(IDENTITY,{x:-360,y:-200,scale:2},{x:360,y:200},.5,'direct');
+  assert.deepEqual({x:centered.x+360*centered.scale,y:centered.y+200*centered.scale},{x:360,y:200});
+  assert.throws(()=>interpolateAround(from,to,{x:NaN,y:0},.5));
+  assert.throws(()=>interpolateAround(from,to,focus,NaN));
 });
 test('seeded projection round trips for 2,000 supported poses',()=>{
   let seed=1762434;const random=()=>((seed=(seed*1664525+1013904223)>>>0)/2**32);
