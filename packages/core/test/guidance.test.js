@@ -152,11 +152,22 @@ test('deadline dependencies are validated when guidance is created',()=>{
 });
 
 test('a failing deadline clock is redacted before an active operation is registered',async()=>{
-  for(const now of [()=>{throw new Error('private clock details');},()=>NaN]){
-    const {h}=harness({now,actions:{save:action()}});
-    await assert.rejects(h.enter(actionCue,context()),code('CLOCK_INVALID'));
-    assert.equal(h.inspect()[0].state,'not-started');
-    h.destroy();
+  const descriptor=Object.getOwnPropertyDescriptor(globalThis,'AbortController');
+  const NativeAbortController=globalThis.AbortController;
+  let constructions=0;
+  try {
+    Object.defineProperty(globalThis,'AbortController',{...descriptor,value:class extends NativeAbortController {
+      constructor(){super();constructions++;}
+    }});
+    for(const now of [()=>{throw new Error('private clock details');},()=>NaN]){
+      const {h}=harness({now,actions:{save:action()}});
+      await assert.rejects(h.enter(actionCue,context()),code('CLOCK_INVALID'));
+      assert.equal(h.inspect()[0].state,'not-started');
+      h.destroy();
+    }
+    assert.equal(constructions,0);
+  } finally {
+    Object.defineProperty(globalThis,'AbortController',descriptor);
   }
 });
 
@@ -167,5 +178,24 @@ test('timer cleanup failures cannot mask a completed host action',async()=>{
   // clearTimer deliberately failed, so prove its queued callback is inert after close.
   advance(1001);
   assert.equal(h.inspect()[0].state,'succeeded');
+  h.destroy();
+});
+
+
+test('a timer scheduling failure releases gate activity and parent listeners',async()=>{
+  let timerCalls=0,activityListeners=0,cleanups=0;
+  const activity={isActive:()=>true,subscribe:()=>{activityListeners++;return()=>{activityListeners--;cleanups++;};}};
+  const parentListeners=new Set();
+  const parent={aborted:false,addEventListener(type,listener){assert.equal(type,'abort');parentListeners.add(listener);},
+    removeEventListener(type,listener){assert.equal(type,'abort');parentListeners.delete(listener);}};
+  const c=condition();
+  const {h}=harness({authorize:()=>true,activity,conditions:{ready:c.adapter},
+    setTimer:()=>{if(++timerCalls===2)throw new Error('private timer details');return timerCalls;}});
+  await assert.rejects(h.enter(gateCue,context(),parent));
+  assert.equal(timerCalls,2);
+  assert.equal(activityListeners,0);
+  assert.equal(cleanups,1);
+  assert.equal(parentListeners.size,0);
+  assert.equal(c.listeners.size,0);
   h.destroy();
 });
