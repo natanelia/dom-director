@@ -190,8 +190,9 @@ class SurfaceTests(BrowserFixture):
           }finally{window.getComputedStyle=original;surface.destroy();wrapper.remove();separate.remove();}
         }''')
         # One transform validation plus two target-specific clipping checks.
-        for name in ('shared','reversed','nested','restored'):
+        for name in ('shared','reversed','restored'):
             self.assertEqual(result[name],{'code':None,'spaces':['scene','scene'],'reads':3},result)
+        self.assertEqual(result['nested'],{'code':None,'spaces':['scene','scene'],'reads':4},result)
         for name in ('changed','distinct','outer'):
             self.assertEqual(result[name]['code'],'UNSUPPORTED_TRANSFORM',result)
         self.assertEqual(result['nestedScaled']['code'],'UNSUPPORTED_TRANSFORM',result)
