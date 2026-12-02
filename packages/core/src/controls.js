@@ -92,14 +92,14 @@ export function mountControls(director,container){
           jump.style.cssText='max-width:100%;overflow-wrap:anywhere;white-space:pre-wrap;text-align:start';
           on(jump,'click',()=>{
             if(isCurrentControl(jump))report(director.seek({sceneId:scene.id,timeMs:cue.startMs}));
-          });
+          },transcriptCleanups);
           item.append(jump);list.append(item);
         }
       }
       list.hidden=!list.hidden;
       toggle.setAttribute('aria-expanded',String(!list.hidden));
       setText(toggle,list.hidden?'Show timed captions':'Hide timed captions');
-    });
+    },transcriptCleanups);
     section.append(toggle,list);
   }
   function rebuild(info){
