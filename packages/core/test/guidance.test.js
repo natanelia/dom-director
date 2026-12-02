@@ -164,6 +164,7 @@ test('timer cleanup failures cannot mask a completed host action',async()=>{
   const {h,advance}=harness({authorize:()=>true,actions:{save:action()},clearTimer:()=>{throw new Error('private timer details');}});
   assert.deepEqual(await h.enter(actionCue,context()),{completed:true});
   assert.equal(h.inspect()[0].state,'succeeded');
+  // clearTimer deliberately failed, so prove its queued callback is inert after close.
   advance(1001);
   assert.equal(h.inspect()[0].state,'succeeded');
   h.destroy();
