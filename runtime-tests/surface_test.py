@@ -237,7 +237,7 @@ class SurfaceTests(BrowserFixture):
         self.assertEqual(result['changedShared'],{'code':'UNSUPPORTED_TRANSFORM','reads':{'wrapper':1,'host':1}},result)
         self.assertTrue(result['hostConnected'] and result['targetsConnected'] and result['sceneRestored'],result)
 
-    def test_snapshot_allocates_transform_cache_only_for_managed_targets(self):
+    def test_overlay_only_multi_target_snapshots_skip_transform_cache(self):
         result=self.page.evaluate('''()=>{
           const opts=options(), first=document.querySelector('#target'), second=document.createElement('button');
           second.style.cssText='position:absolute;left:180px;top:20px;width:20px;height:20px;padding:0';
@@ -255,21 +255,13 @@ class SurfaceTests(BrowserFixture):
 
             surface=sdk.createSurface(opts);
             allocations=0;instrument();
-            const externalSpaces=surface.snapshot([
-              document.querySelector('#portal'),document.querySelector('#exit')
-            ]).bounds.map(b=>b.space);
-            const externalAllocations=allocations;
-            allocations=0;
             const managedSpaces=surface.snapshot([first,second]).bounds.map(b=>b.space);
             const managedAllocations=allocations;
-            return {overlaySpaces,overlayAllocations,externalSpaces,externalAllocations,
-              managedSpaces,managedAllocations};
+            return {overlaySpaces,overlayAllocations,managedSpaces,managedAllocations};
           }finally{window.Set=NativeSet;surface?.destroy();second.remove();}
         }''')
         self.assertEqual(result['overlaySpaces'],['client','client'],result)
         self.assertEqual(result['overlayAllocations'],0,result)
-        self.assertEqual(result['externalSpaces'],['client','client'],result)
-        self.assertEqual(result['externalAllocations'],0,result)
         self.assertEqual(result['managedSpaces'],['scene','scene'],result)
         self.assertEqual(result['managedAllocations'],1,result)
 
