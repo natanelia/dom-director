@@ -8,6 +8,7 @@ class CameraFocalMotionTests(BrowserFixture):
     def sample(self, left, top):
         return self.page.evaluate("""({left,top}) => {
           const target=document.querySelector('#target');
+          const scene=document.querySelector('#scene');
           target.style.left=left+'px';target.style.top=top+'px';
           let now=0;
           const script={schemaVersion:'0.1.0-draft.1',id:'focal-motion',title:'Focal motion',locale:'en',
@@ -25,6 +26,12 @@ class CameraFocalMotionTests(BrowserFixture):
             const plan=sdk.compile(script).plan;
             const rect=measurement.bounds[0].rect;
             const focus={x:rect.x+rect.width/2,y:rect.y+rect.height/2};
+            const center=box=>({x:box.x+box.width/2,y:box.y+box.height/2});
+            const sceneRect=scene.getBoundingClientRect();
+            const sceneOrigin={x:sceneRect.left,y:sceneRect.top};
+            const initialRect=target.getBoundingClientRect();
+            const initialCenter=center(initialRect);
+            const targetSize={width:target.offsetWidth,height:target.offsetHeight};
             const screen=pose=>({x:pose.x+focus.x*pose.scale,y:pose.y+focus.y*pose.scale});
             const startPose={...director.surface.pose};
             const endPose={...sdk.sampleVisual(plan.scenes.one,1000,bounds,measurement.box).camera};
@@ -36,11 +43,16 @@ class CameraFocalMotionTests(BrowserFixture):
               const result=director.setRate(1);
               if(!result.ok)throw new Error(JSON.stringify(result));
               const pose=director.surface.pose;
-              samples.push({timeMs,point:screen(pose),pose,actualTime:director.inspect().timeMs});
+              const actualRect=target.getBoundingClientRect();
+              samples.push({timeMs,point:screen(pose),pose,actualCenter:center(actualRect),
+                actualRect:{x:actualRect.x,y:actualRect.y,width:actualRect.width,height:actualRect.height},
+                actualTime:director.inspect().timeMs});
             }
             const seek=director.seek({timeMs:500});
             if(!seek.ok)throw new Error(JSON.stringify(seek));
-            return {start,end,startPose,endPose,samples,seekPoint:screen(director.surface.pose),midPoint:samples[1].point};
+            return {start,end,startPose,endPose,focus,sceneOrigin,initialCenter,targetSize,samples,
+              seekPoint:screen(director.surface.pose),seekActualCenter:center(target.getBoundingClientRect()),
+              midPoint:samples[1].point,midActualCenter:samples[1].actualCenter};
           } finally {
             director.destroy();
           }
@@ -50,8 +62,20 @@ class CameraFocalMotionTests(BrowserFixture):
         for sample in result['samples']:
             with self.subTest(time_ms=sample['timeMs']):
                 self.assertEqual(sample['actualTime'],sample['timeMs'],result)
+                self.assertAlmostEqual(sample['actualCenter']['x'],
+                    result['sceneOrigin']['x']+sample['pose']['x']+result['focus']['x']*sample['pose']['scale'],
+                    delta=.05,msg=str(result))
+                self.assertAlmostEqual(sample['actualCenter']['y'],
+                    result['sceneOrigin']['y']+sample['pose']['y']+result['focus']['y']*sample['pose']['scale'],
+                    delta=.05,msg=str(result))
+                self.assertAlmostEqual(sample['actualRect']['width'],
+                    result['targetSize']['width']*sample['pose']['scale'],delta=.05,msg=str(result))
+                self.assertAlmostEqual(sample['actualRect']['height'],
+                    result['targetSize']['height']*sample['pose']['scale'],delta=.05,msg=str(result))
         self.assertAlmostEqual(result['seekPoint']['x'],result['midPoint']['x'],delta=.05,msg=str(result))
         self.assertAlmostEqual(result['seekPoint']['y'],result['midPoint']['y'],delta=.05,msg=str(result))
+        self.assertAlmostEqual(result['seekActualCenter']['x'],result['midActualCenter']['x'],delta=.05,msg=str(result))
+        self.assertAlmostEqual(result['seekActualCenter']['y'],result['midActualCenter']['y'],delta=.05,msg=str(result))
 
     def test_pan_and_zoom_retains_established_camera_interpolation(self):
         result=self.sample(480,240)
@@ -72,6 +96,10 @@ class CameraFocalMotionTests(BrowserFixture):
         for sample in result['samples']:
             self.assertAlmostEqual(sample['point']['x'],result['start']['x'],delta=.05,msg=str(result))
             self.assertAlmostEqual(sample['point']['y'],result['start']['y'],delta=.05,msg=str(result))
+            self.assertAlmostEqual(sample['actualCenter']['x'],result['initialCenter']['x'],delta=.05,msg=str(result))
+            self.assertAlmostEqual(sample['actualCenter']['y'],result['initialCenter']['y'],delta=.05,msg=str(result))
+        self.assertAlmostEqual(result['seekActualCenter']['x'],result['initialCenter']['x'],delta=.05,msg=str(result))
+        self.assertAlmostEqual(result['seekActualCenter']['y'],result['initialCenter']['y'],delta=.05,msg=str(result))
 
 
 if __name__=='__main__':
