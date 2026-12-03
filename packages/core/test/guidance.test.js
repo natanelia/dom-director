@@ -243,3 +243,23 @@ test('a late parent abort is inert when listener cleanup fails',async()=>{
   assert.equal(signal.aborted,false);
   h.destroy();
 });
+
+
+test('a parent signal that aborts before throwing cannot leak a rejected cancellation promise',async()=>{
+  const unhandled=[];
+  const onUnhandled=reason=>unhandled.push(reason);
+  process.on('unhandledRejection',onUnhandled);
+  try {
+    const parent={aborted:false,
+      addEventListener(_type,listener){listener();throw new Error('parent registration failed');},
+      removeEventListener(){}
+    };
+    const {h}=harness();
+    await assert.rejects(h.prepareMode(context(),parent),/parent registration failed/);
+    await flush();
+    assert.deepEqual(unhandled,[]);
+    h.destroy();
+  } finally {
+    process.removeListener('unhandledRejection',onUnhandled);
+  }
+});
