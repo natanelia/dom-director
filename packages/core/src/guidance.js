@@ -77,6 +77,9 @@ export function createGuidance({actions = {}, conditions = {}, authorize = () =>
       cancel = () => reject(controller.signal.reason);
       controller.signal.addEventListener('abort', cancel, {once: true});if (controller.signal.aborted) cancel();
     });
+    // Setup can throw before Promise.race observes cancellation (for example,
+    // a host signal that aborts synchronously and then rejects subscription).
+    cancelled.catch(() => {});
     try {
       // A broken host signal must not bypass the active-controller cleanup below.
       parent?.addEventListener('abort', abort, {once: true});if (parent?.aborted) abort();
