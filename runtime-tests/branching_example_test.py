@@ -20,7 +20,13 @@ class BranchingExampleTests(BrowserFixture):
         }""")
         self.assertEqual(result, {'ok': False, 'code': 'BRANCH_REQUIRED'})
 
-        self.page.locator('#start-guide').click()
+        # A rejected seek pauses the session. Resume through the player rather than
+        # treating the paused session as a fresh start.
+        self.assertEqual(self.page.evaluate('domDirectorBranchingExample.director.inspect().status'), 'paused')
+        self.assertFalse(self.page.locator('#start-guide').is_enabled())
+        play = self.page.locator('[data-command="play"]')
+        self.assertTrue(play.is_enabled())
+        play.click()
         self.page.wait_for_function("domDirectorBranchingExample.director.inspect().choices.length === 2")
         choices = self.page.locator('[aria-label="Choose the next scene"] button')
         self.assertEqual(choices.all_text_contents(), ['Explain basic filters', 'Explain advanced rules'])
