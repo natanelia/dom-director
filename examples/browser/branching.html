@@ -56,7 +56,7 @@
 
     const $ = id => document.getElementById(id);
     const start = $('start-guide');
-    let director = null, controls = null, unsubscribe = () => {}, destroyed = false;
+    let director = null, controls = null, unsubscribe = () => {}, destroyed = false;\n    const cleanups = [];\n    const on = (element, type, listener) => { element.addEventListener(type, listener); cleanups.push(() => element.removeEventListener(type, listener)); };
 
     function render() {
       if (!director || destroyed) return;
@@ -107,14 +107,14 @@
 
       controls = mountControls(director, $('controls'));
       unsubscribe = director.on(render);
-      start.addEventListener('click', startGuide);
+      on(start, 'click', startGuide);
       start.disabled = false;
       render();
 
-      $('active-only').addEventListener('change', event => {
+      on($('active-only'), 'change', event => {
         $('filter-state').textContent = event.currentTarget.checked ? 'Only active items are visible.' : 'All items are visible.';
       });
-      $('match-all').addEventListener('change', event => {
+      on($('match-all'), 'change', event => {
         $('rule-state').textContent = event.currentTarget.checked ? 'All conditions must match.' : 'Any condition may match.';
       });
 
