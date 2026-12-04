@@ -47,6 +47,12 @@ class BranchingExampleTests(BrowserFixture):
         self.assertEqual(state['sceneId'], 'choose')
         self.assertEqual(state['status'], 'ready')
         self.assertEqual(self.page.locator('#filter-state').text_content(), 'Only active items are visible.')
+        self.assertTrue(self.page.locator('#start-guide').is_enabled())
+
+        # Stopping resets the guide, so the learner can replay it without reloading.
+        self.page.locator('#start-guide').click()
+        self.page.wait_for_function("domDirectorBranchingExample.director.inspect().choices.length === 2")
+        self.assertEqual(self.page.locator('[aria-label="Choose the next scene"] button').count(), 2)
 
     def test_destroy_removes_controls_and_releases_director(self):
         self.assertEqual(self.page.locator('[data-director-controls]').count(), 1)

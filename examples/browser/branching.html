@@ -69,6 +69,7 @@
     function render() {
       if (!director || destroyed) return;
       const state = director.inspect();
+      start.disabled = state.status !== 'ready';
       $('tour-status').textContent = state.waitingFor?.instruction
         || (state.choices.length ? 'Choose an explanation below.' : state.sceneId + ': ' + state.status);
       $('tour-status').dataset.scene = state.sceneId;
