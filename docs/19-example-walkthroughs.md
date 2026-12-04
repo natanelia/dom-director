@@ -14,7 +14,7 @@ The [WebVTT sidecar](../examples/media/settings.en.vtt) is generated from the sa
 
 ## C. Guide a user through validation
 
-[Guided task](../examples/guided-task.tour.json) highlights an inspector and waits for a host condition indicating a valid selection. The [runnable Guide consumer](../examples/browser/guided-task.html) connects that condition to a real native form, keeps the learner in control, and demonstrates lifecycle cleanup. The gate is based on domain validity, not a click count. It times out into a paused explanation rather than asserting success.
+[Guided task](../examples/guided-task.tour.json) highlights an inspector and waits for a host condition indicating a valid selection. The [runnable shared-scenario consumer](../examples/browser/shared-scenario.html) connects that condition to a real native form, keeps the learner in control, and demonstrates lifecycle cleanup. The gate is based on domain validity, not a click count. It times out into a paused explanation rather than asserting success.
 
 This is useful for complex editors, forms, and settings screens. It demonstrates why presentation duration and actual completion time must be separate.
 
