@@ -31,7 +31,7 @@ class BranchingExampleTests(BrowserFixture):
         self.page.wait_for_function("domDirectorBranchingExample.director.inspect().sceneId === 'advanced'")
         state = self.page.evaluate('domDirectorBranchingExample.director.inspect()')
         self.assertEqual([entry['sceneId'] for entry in state['path']], ['choose', 'advanced'])
-        self.assertEqual(state['status'], 'ready')
+        self.assertEqual(state['status'], 'playing')
         self.assertEqual(self.page.locator('#tour-status').get_attribute('data-scene'), 'advanced')
 
     def test_stop_returns_to_entry_without_replaying_or_mutating_app_state(self):
