@@ -56,7 +56,15 @@
 
     const $ = id => document.getElementById(id);
     const start = $('start-guide');
-    let director = null, controls = null, unsubscribe = () => {}, destroyed = false;\n    const cleanups = [];\n    const on = (element, type, listener) => { element.addEventListener(type, listener); cleanups.push(() => element.removeEventListener(type, listener)); };
+    let director = null;
+    let controls = null;
+    let unsubscribe = () => {};
+    let destroyed = false;
+    const cleanups = [];
+    const on = (element, type, listener) => {
+      element.addEventListener(type, listener);
+      cleanups.push(() => element.removeEventListener(type, listener));
+    };
 
     function render() {
       if (!director || destroyed) return;
@@ -67,10 +75,15 @@
       $('tour-status').dataset.status = state.status;
     }
 
+    function onPageHide(event) {
+      if (!event.persisted) destroy();
+    }
+
     function destroy() {
       if (destroyed) return;
       destroyed = true;
-      start.removeEventListener('click', startGuide);
+      removeEventListener('pagehide', onPageHide);
+      for (const cleanup of cleanups.splice(0)) cleanup();
       unsubscribe();
       controls?.destroy();
       director?.destroy();
@@ -78,14 +91,12 @@
 
     function startGuide() {
       const result = director.play();
-      if (!result.ok) $('example-error').textContent = result.diagnostics.map(item => item.message).join('\\n');
+      if (!result.ok) $('example-error').textContent = result.diagnostics.map(item => item.message).join('\n');
       else start.disabled = true;
       render();
     }
 
-    addEventListener('pagehide', event => {
-      if (!event.persisted) destroy();
-    });
+    addEventListener('pagehide', onPageHide);
 
     try {
       const response = await fetch('../branching.tour.json');
@@ -103,14 +114,11 @@
         mode: 'guide'
       });
       const loaded = director.load(script);
-      if (!loaded.ok) throw new Error(loaded.diagnostics.map(item => item.message).join('\\n'));
+      if (!loaded.ok) throw new Error(loaded.diagnostics.map(item => item.message).join('\n'));
 
       controls = mountControls(director, $('controls'));
       unsubscribe = director.on(render);
       on(start, 'click', startGuide);
-      start.disabled = false;
-      render();
-
       on($('active-only'), 'change', event => {
         $('filter-state').textContent = event.currentTarget.checked ? 'Only active items are visible.' : 'All items are visible.';
       });
@@ -118,6 +126,8 @@
         $('rule-state').textContent = event.currentTarget.checked ? 'All conditions must match.' : 'Any condition may match.';
       });
 
+      start.disabled = false;
+      render();
       window.domDirectorBranchingExample = {director, controls, destroy};
     } catch (cause) {
       $('example-error').textContent = cause instanceof Error ? cause.message : 'The walkthrough could not be prepared.';
