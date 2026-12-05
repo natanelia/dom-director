@@ -136,37 +136,43 @@ class GeometryInvalidationTests(BrowserFixture):
 
     def test_dynamic_target_tracks_css_transform_without_host_invalidation(self):
         result=self.page.evaluate("""async()=>{
-          const target=document.querySelector('#target');let now=0;
+          const target=document.querySelector('#target');let now=0;const frames=[];
+          const frame=time=>{now=time;const callback=frames.shift();if(!callback)throw Error('no scheduled frame');callback(time);};
           const script={schemaVersion:'0.1.0-draft.1',id:'dynamic-transform',title:'Dynamic transform',locale:'en',entryScene:'one',modes:['watch'],capabilities:[],
             targets:{target:{ref:'app.target'}},
             scenes:[{id:'one',title:'One',summary:'Follow a moving target.',durationMs:3000,cues:[
               {id:'camera',kind:'camera',at:0,durationMs:1500,target:'target',easing:'direct',maxScale:2}
             ]}]};
           const d=sdk.createDirector({surface:options(),targets:{'app.target':{label:'Moving target',dynamic:true,resolve:()=>target}},
-            scheduler:{now:()=>now,request:()=>1,cancel:()=>{}}});
+            scheduler:{now:()=>now,request:callback=>{frames.push(callback);return frames.length;},cancel:()=>{}}});
           try{
             if(!d.load(script).ok)throw Error('load failed');
             await new Promise(requestAnimationFrame);await new Promise(requestAnimationFrame);
             const before=d.surface.pose;
             if(!d.play().ok)throw Error('play failed');
-            now=600;d.setRate(1);
+            frame(600);
             const settled=d.surface.pose;
+            const beforeMeasurement=d.surface.snapshot([target]);
             target.style.transform='translateX(240px)';
+            // Measure independently before another frame; mutation observers
+            // run after this synchronous turn.
+            const measurement=d.surface.snapshot([target]);
+            const movedBy=measurement.bounds[0].rect.x-beforeMeasurement.bounds[0].rect.x;
             // No registry.invalidate() or surface.invalidate(): dynamic:true
             // promises a fresh host measurement on each presentation frame.
-            now=616;d.setRate(1);
+            frame(616);
             const correctionStart=d.surface.pose;
-            now=816;d.setRate(1);
-            const followed=d.surface.pose;
-            const measurement=d.surface.snapshot([target]),plan=sdk.compile(script).plan;
+            frame(816);
+            const followed=d.surface.pose,plan=sdk.compile(script).plan;
             const expected=sdk.sampleVisual(plan.scenes.one,816,{target:measurement.bounds[0]},measurement.box).camera;
-            return {status:d.inspect().status,before,settled,correctionStart,followed,expected,
+            return {status:d.inspect().status,before,settled,correctionStart,followed,expected,movedBy,
               geometryReads:d.inspect().geometryReads};
           }finally{d.destroy();}
         }""")
         self.assertEqual(result['status'],'playing',result)
         self.assertLess(abs(result['correctionStart']['x']-result['settled']['x']),0.2,result)
         self.assertLess(max(abs(result['followed'][k]-result['expected'][k]) for k in ('x','y','scale')),.2,result)
+        self.assertAlmostEqual(result['movedBy'],240,delta=0.5,msg=str(result))
         self.assertGreater(result['geometryReads'],0,result)
 
 if __name__=='__main__':unittest.main(verbosity=2)
