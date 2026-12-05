@@ -134,4 +134,34 @@ class GeometryInvalidationTests(BrowserFixture):
         }""")
         self.assertGreater(abs(result['after']['x']-result['before']['x']),100,result)
 
+    def test_dynamic_target_tracks_css_transform_without_host_invalidation(self):
+        result=self.page.evaluate("""async()=>{
+          const target=document.querySelector('#target');let now=0;
+          const script={schemaVersion:'0.1.0-draft.1',id:'dynamic-transform',title:'Dynamic transform',locale:'en',entryScene:'one',modes:['watch'],capabilities:[],
+            targets:{target:{ref:'app.target'}},
+            scenes:[{id:'one',title:'One',summary:'Follow a moving target.',durationMs:3000,cues:[
+              {id:'camera',kind:'camera',at:0,durationMs:500,target:'target',easing:'direct',maxScale:2}
+            ]}]};
+          const d=sdk.createDirector({surface:options(),targets:{'app.target':{label:'Moving target',dynamic:true,resolve:()=>target}},
+            scheduler:{now:()=>now,request:()=>1,cancel:()=>{}}});
+          try{
+            if(!d.load(script).ok)throw Error('load failed');
+            await new Promise(requestAnimationFrame);await new Promise(requestAnimationFrame);
+            const before=d.surface.pose;
+            if(!d.play().ok)throw Error('play failed');
+            now=600;d.setRate(1);
+            const settled=d.surface.pose;
+            target.style.transform='translateX(240px)';
+            // No registry.invalidate() or surface.invalidate(): dynamic:true
+            // promises a fresh host measurement on each presentation frame.
+            now=616;d.setRate(1);
+            const followed=d.surface.pose;
+            return {status:d.inspect().status,before,settled,followed,
+              geometryReads:d.inspect().geometryReads};
+          }finally{d.destroy();}
+        }""")
+        self.assertEqual(result['status'],'playing',result)
+        self.assertGreater(abs(result['followed']['x']-result['settled']['x']),100,result)
+        self.assertGreater(result['geometryReads'],0,result)
+
 if __name__=='__main__':unittest.main(verbosity=2)
