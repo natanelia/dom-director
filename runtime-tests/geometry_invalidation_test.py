@@ -155,12 +155,15 @@ class GeometryInvalidationTests(BrowserFixture):
             // No registry.invalidate() or surface.invalidate(): dynamic:true
             // promises a fresh host measurement on each presentation frame.
             now=616;d.setRate(1);
+            const correctionStart=d.surface.pose;
+            now=816;d.setRate(1);
             const followed=d.surface.pose;
-            return {status:d.inspect().status,before,settled,followed,
+            return {status:d.inspect().status,before,settled,correctionStart,followed,
               geometryReads:d.inspect().geometryReads};
           }finally{d.destroy();}
         }""")
         self.assertEqual(result['status'],'playing',result)
+        self.assertLess(abs(result['correctionStart']['x']-result['settled']['x']),0.2,result)
         self.assertGreater(abs(result['followed']['x']-result['settled']['x']),100,result)
         self.assertGreater(result['geometryReads'],0,result)
 
