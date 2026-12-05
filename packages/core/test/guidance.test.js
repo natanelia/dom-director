@@ -241,6 +241,10 @@ test('a late parent abort is inert when listener cleanup fails',async()=>{
   assert.equal(signal.aborted,false);
   parent.abort();
   assert.equal(signal.aborted,false);
+  // The throwing removeEventListener must not leave this controller in the
+  // active set; revocation after completion must not reach it.
+  h.revoke();
+  assert.equal(signal.aborted,false);
   h.destroy();
 });
 
