@@ -40,8 +40,10 @@ A host can materialize the relevant feature and project its bounds. If it cannot
 
 The agent discovers approved target IDs, creates a script, validates it, and calls static preview. The host reviews exact action parameters in host-owned UI. Execution is separately granted, and the trace reports verified outcomes rather than fabricated success.
 
-## H. Bug explanation and reproduction
+## H. Future direction: bug explanation and reproduction
 
-A user marks a problem while an opt-in recorder stores only approved semantic events. An author adds narration and highlights. If the host provides a sanitized state seed and fixture, the walkthrough becomes a replayable reproduction. Otherwise it remains an annotated account of what was observed. The exported artifact must say which it is.
+**Not implemented.** The repository does not currently include an interaction recorder, semantic-event capture pipeline, sanitized state-seed exporter, or automatic conversion from observed sessions into reproducible walkthroughs. This section describes a possible workflow, not an available feature.
 
-The same script can inform a regression test, but an automated test should assert domain state and action counts independently of narration. A successful cinematic playback is not proof that the bug is fixed.
+If a future host adds an explicitly opted-in recorder, it could store only approved semantic events. An author could then add narration and highlights. With a sanitized state seed and isolated fixture, the result might become a replayable reproduction; without them, it would remain an annotated account of what was observed. Any exported artifact would need to distinguish those two cases.
+
+A resulting walkthrough could inform a regression test, but the test should assert domain state and action counts independently of narration. Successful cinematic playback is not proof that a bug is fixed.
