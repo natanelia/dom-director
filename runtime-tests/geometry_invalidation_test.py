@@ -158,13 +158,15 @@ class GeometryInvalidationTests(BrowserFixture):
             const correctionStart=d.surface.pose;
             now=816;d.setRate(1);
             const followed=d.surface.pose;
-            return {status:d.inspect().status,before,settled,correctionStart,followed,
+            const measurement=d.surface.snapshot([target]),plan=sdk.compile(script).plan;
+            const expected=sdk.sampleVisual(plan.scenes.one,816,{target:measurement.bounds[0]},measurement.box).camera;
+            return {status:d.inspect().status,before,settled,correctionStart,followed,expected,
               geometryReads:d.inspect().geometryReads};
           }finally{d.destroy();}
         }""")
         self.assertEqual(result['status'],'playing',result)
         self.assertLess(abs(result['correctionStart']['x']-result['settled']['x']),0.2,result)
-        self.assertGreater(abs(result['followed']['x']-result['settled']['x']),100,result)
+        self.assertLess(max(abs(result['followed'][k]-result['expected'][k]) for k in ('x','y','scale')),.2,result)
         self.assertGreater(result['geometryReads'],0,result)
 
 if __name__=='__main__':unittest.main(verbosity=2)
