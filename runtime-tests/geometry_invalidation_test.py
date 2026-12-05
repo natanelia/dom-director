@@ -140,7 +140,7 @@ class GeometryInvalidationTests(BrowserFixture):
           const script={schemaVersion:'0.1.0-draft.1',id:'dynamic-transform',title:'Dynamic transform',locale:'en',entryScene:'one',modes:['watch'],capabilities:[],
             targets:{target:{ref:'app.target'}},
             scenes:[{id:'one',title:'One',summary:'Follow a moving target.',durationMs:3000,cues:[
-              {id:'camera',kind:'camera',at:0,durationMs:500,target:'target',easing:'direct',maxScale:2}
+              {id:'camera',kind:'camera',at:0,durationMs:1500,target:'target',easing:'direct',maxScale:2}
             ]}]};
           const d=sdk.createDirector({surface:options(),targets:{'app.target':{label:'Moving target',dynamic:true,resolve:()=>target}},
             scheduler:{now:()=>now,request:()=>1,cancel:()=>{}}});
