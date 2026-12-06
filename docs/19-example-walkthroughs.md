@@ -16,9 +16,11 @@ The [WebVTT sidecar](../examples/media/settings.en.vtt) is generated from the sa
 
 ## C. Guide a user through validation
 
-[Guided task](../examples/guided-task.tour.json) highlights an inspector and waits for a host condition indicating a valid selection. After the user fixes the input, a second scene explains the resulting summary. The gate is based on domain validity, not a click count. It times out into a paused explanation rather than asserting success.
+[Guided task](../examples/guided-task.tour.json) is a canonical script fixture: it highlights an inspector and waits for a host condition indicating a valid selection. Its condition is `selection.valid`; the fixture itself does not define a form or host implementation.
 
-This is useful for complex editors, forms, and settings screens. It demonstrates why presentation duration and actual completion time must be separate.
+The [runnable guided-task consumer](../examples/browser/guided-task.html) demonstrates the same kind of host-owned condition gate using a real native form and explicit learner progression. It is an integration example, not an implementation of the fixture's domain model. The separate [shared-scenario consumer](../examples/browser/shared-scenario.html) demonstrates a different condition, `checkpoint.approved`. Both keep application behavior in the host rather than treating a click as proof of completion.
+
+These examples are useful for complex editors, forms, and settings screens. They demonstrate why presentation duration and actual completion time must be separate.
 
 ## D. Let the learner choose a path
 
