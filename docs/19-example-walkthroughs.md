@@ -1,6 +1,6 @@
 # 19 · Worked journeys
 
-The JSON files in [examples](../examples/README.md) are data-only script fixtures consumed by the runtime. Host applications supply semantic targets and executable condition/action adapters; the fixtures themselves never embed application behavior.
+The JSON files in [examples](../examples/README.md) are canonical script fixtures consumed by the runtime. Host applications supply semantic targets and executable condition/action adapters; the fixtures themselves never embed application behavior.
 
 ## A. A simple overview
 
@@ -24,13 +24,13 @@ These examples are useful for complex editors, forms, and settings screens. They
 
 ## D. Let the learner choose a path
 
-[Branching tour](../examples/branching.tour.json) offers a basic and an advanced explanation. The graph is acyclic; choice labels are accessible; the progress UI shows the selected path rather than pretending every possible branch has one duration. Backward navigation changes explanation, not business state.
+[Branching tour](../examples/branching.tour.json) offers a basic and an advanced explanation. The graph is acyclic; choice labels are accessible; the progress UI shows the selected path rather than pretending every possible branch has one duration. The [runnable branching consumer](../examples/browser/branching.html) loads that fixture, registers real DOM targets, and uses the native player choice controls. In Guide mode the opening scene waits for an explicit accessible choice; seeking into an unchosen branch fails with `BRANCH_REQUIRED`.
 
-A future role-based variant could filter choices using host-approved capabilities. It must not expose private features by placing them in a public script.
+Backward navigation changes explanation, not business state. A future role-based variant could filter choices using host-approved capabilities. It must not expose private features by placing them in a public script.
 
 ## E. Demonstrate a safe fixture action
 
-[Safe fixture](../examples/safe-fixture.tour.json) contains a named action that sets a synthetic preview value, followed by a success condition. The requested action and condition appear in the script's capability list. Their actual implementation, impact classification, and grants belong to the host.
+[Safe fixture](../examples/safe-fixture.tour.json) contains a named action that sets a synthetic preview value, followed by a success condition. The requested action and condition appear in the script's capability list. Their actual implementation, impact classification, and grants belong to the host. The runtime never invokes a host action when seeking.
 
 The example is not evidence that a given action is safe: the host must supply an isolated fixture. Scrubbing past the action does not run it. A reset/replay command would need separate fixture support. Production use should prefer user-driven guide mode unless a narrowly defined action is explicitly authorized.
 
@@ -46,8 +46,10 @@ The agent discovers approved target IDs, creates a script, validates it, and cal
 
 This workflow turns an agent's plan into something visible without equating visual polish with correctness. It is a strong product direction after the basic runtime works.
 
-## H. Bug explanation and reproduction
+## H. Future direction: bug explanation and reproduction
 
-A user marks a problem while an opt-in recorder stores only approved semantic events. An author adds narration and highlights. If the host provides a sanitized state seed and fixture, the walkthrough becomes a replayable reproduction. Otherwise it remains an annotated account of what was observed. The exported artifact must say which it is.
+**Not implemented.** The repository does not currently include an interaction recorder, semantic-event capture pipeline, sanitized state-seed exporter, or automatic conversion from observed sessions into reproducible walkthroughs. This section describes a possible workflow, not an available feature.
 
-The same script can inform a regression test, but an automated test should assert domain state and action counts independently of the narration. A successful cinematic playback is not proof that the bug is fixed.
+If a future host adds an explicitly opted-in recorder, it could store only approved semantic events. An author could then add narration and highlights. With a sanitized state seed and isolated fixture, the result might become a replayable reproduction; without them, it would remain an annotated account of what was observed. Any exported artifact would need to distinguish those two cases.
+
+A resulting walkthrough could inform a regression test, but the test should assert domain state and action counts independently of narration. Successful cinematic playback is not proof that a bug is fixed.
