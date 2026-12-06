@@ -1,6 +1,6 @@
 # 19 · Worked journeys
 
-The JSON files in [examples](../examples/README.md) are validated script fixtures, not runnable application demos. Host target/action/condition implementations and the runtime are not present yet.
+The JSON files in [examples](../examples/README.md) are data-only script fixtures consumed by the runtime. Host applications supply semantic targets and executable condition/action adapters; the fixtures themselves never embed application behavior.
 
 ## A. A simple overview
 
