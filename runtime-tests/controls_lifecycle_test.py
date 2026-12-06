@@ -158,11 +158,15 @@ class ControlsLifecycleTests(BrowserFixture):
           detachedRate.dispatchEvent(new Event('change',{bubbles:true}));
           detachedProgress.value='100';
           detachedProgress.dispatchEvent(new Event('input',{bubbles:true}));
-          detachedRoot.dispatchEvent(new KeyboardEvent('keydown',{code:'ArrowRight',bubbles:true}));
+          detachedRoot.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',code:'ArrowRight',bubbles:true}));
         }""")
         self.assertEqual(self.page.evaluate('state()'), ['intro',0,'ready',[]])
         self.assertEqual(self.page.evaluate('director.inspect().rate'),1)
         self.page.evaluate('host.append(detachedRoot)')
+        self.page.evaluate("detachedRoot.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',code:'ArrowRight',bubbles:true}))")
+        self.assertEqual(self.page.evaluate('director.inspect().timeMs'), self.page.evaluate('Math.min(director.inspect().durationMs,5000)'))
+        self.assertEqual(self.page.evaluate('director.inspect().status'),'paused')
+        self.page.evaluate('director.seek({timeMs:0})')
         self.page.get_by_role('button',name='Play walkthrough').click()
         self.assertEqual(self.page.evaluate('director.inspect().status'),'playing')
         self.page.evaluate('controls.destroy();director.destroy()')
