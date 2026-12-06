@@ -10,7 +10,7 @@ Success means correct target resolution, useful framing, working pause/reset, an
 
 ## B. Narrated explanation with captions
 
-[Narrated settings](../examples/narrated-settings.tour.json) uses authored narration cue timings as anchors for camera/cursor/highlight cues. The fixture intentionally includes **text and timing only**, not a voice recording. Without an approved audio asset the future runtime treats it as text-only timed playback; adding an asset later must validate duration/timing and autoplay behavior.
+[Narrated settings](../examples/narrated-settings.tour.json) uses authored narration cue timings as anchors for camera/cursor/highlight cues. The fixture intentionally includes **text and timing only**, not a voice recording. Without an approved audio asset the runtime treats it as text-only timed playback; adding an asset later must validate duration/timing and autoplay behavior.
 
 The [WebVTT sidecar](../examples/media/settings.en.vtt) is generated from the same caption cues. Changing narration should regenerate both the sidecar and dependent cue offsets. The captions remain outside the zoomed application and are also available in the transcript.
 
