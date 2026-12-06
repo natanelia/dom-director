@@ -145,3 +145,125 @@ test('an observed timeout cannot skip a scene after its authorization is withdra
   assert.equal(c.cleanups(),1);assert.equal(timers.size,0);assert.deepEqual(h.inspect(),[]);
   h.destroy();
 });
+
+test('deadline dependencies are validated when guidance is created',()=>{
+  for(const options of [{now:null},{setTimer:null},{clearTimer:null}])
+    assert.throws(()=>createGuidance(options),code('GUIDANCE_OPTIONS'));
+});
+
+test('a failing deadline clock is redacted before an active operation is registered',async()=>{
+  const descriptor=Object.getOwnPropertyDescriptor(globalThis,'AbortController');
+  const NativeAbortController=globalThis.AbortController;
+  let constructions=0;
+  try {
+    Object.defineProperty(globalThis,'AbortController',{...descriptor,value:class extends NativeAbortController {
+      constructor(){super();constructions++;}
+    }});
+    for(const now of [()=>{throw new Error('private clock details');},()=>NaN]){
+      const {h}=harness({now,actions:{save:action()}});
+      await assert.rejects(h.enter(actionCue,context()),code('CLOCK_INVALID'));
+      assert.equal(h.inspect()[0].state,'not-started');
+      h.destroy();
+    }
+    assert.equal(constructions,0);
+  } finally {
+    Object.defineProperty(globalThis,'AbortController',descriptor);
+  }
+});
+
+test('timer cleanup failures cannot mask a completed host action',async()=>{
+  let signal;
+  const {h,advance}=harness({authorize:()=>true,actions:{save:action({execute:(_args,request)=>{
+    signal=request.signal;return {completed:true};
+  }})},clearTimer:()=>{throw new Error('private timer details');}});
+  assert.deepEqual(await h.enter(actionCue,context()),{completed:true});
+  assert.equal(h.inspect()[0].state,'succeeded');
+  assert.ok(signal);
+  assert.equal(signal.aborted,false);
+  // clearTimer deliberately failed, so prove its queued callback is inert after close.
+  advance(1001);
+  assert.equal(signal.aborted,false);
+  assert.equal(h.inspect()[0].state,'succeeded');
+  h.destroy();
+});
+
+
+test('a timer scheduling failure releases gate activity and parent listeners',async()=>{
+  let timerCalls=0,activityListeners=0,cleanups=0;
+  const activity={isActive:()=>true,subscribe:()=>{activityListeners++;return()=>{activityListeners--;cleanups++;};}};
+  const parentListeners=new Set();
+  const parent={aborted:false,addEventListener(type,listener){assert.equal(type,'abort');parentListeners.add(listener);},
+    removeEventListener(type,listener){assert.equal(type,'abort');parentListeners.delete(listener);}};
+  const c=condition();
+  const {h}=harness({authorize:()=>true,activity,conditions:{ready:c.adapter},
+    setTimer:()=>{if(++timerCalls===2)throw new Error('private timer details');return timerCalls;}});
+  await assert.rejects(h.enter(gateCue,context(),parent));
+  assert.equal(timerCalls,2);
+  assert.equal(activityListeners,0);
+  assert.equal(cleanups,1);
+  assert.equal(parentListeners.size,0);
+  assert.equal(c.listeners.size,0);
+  h.destroy();
+});
+
+
+test('a failed parent abort subscription cannot retain an active controller',async()=>{
+  const descriptor=Object.getOwnPropertyDescriptor(globalThis,'AbortController');
+  const NativeAbortController=globalThis.AbortController;
+  let signal;
+  try {
+    Object.defineProperty(globalThis,'AbortController',{...descriptor,value:class extends NativeAbortController {
+      constructor(){super();signal=this.signal;}
+    }});
+    const parent={aborted:false,addEventListener(){throw new Error('private parent listener details');},
+      removeEventListener(){throw new Error('private parent cleanup details');}};
+    const {h}=harness();
+    await assert.rejects(h.prepareMode(context(),parent),/private parent listener details/);
+    h.revoke();
+    assert.ok(signal);
+    assert.equal(signal.aborted,false);
+    h.destroy();
+  } finally {
+    Object.defineProperty(globalThis,'AbortController',descriptor);
+  }
+});
+
+test('a late parent abort is inert when listener cleanup fails',async()=>{
+  let signal,listener;
+  const parent={aborted:false,
+    addEventListener(type,fn){assert.equal(type,'abort');listener=fn;},
+    removeEventListener(type,fn){assert.equal(type,'abort');assert.equal(fn,listener);throw new Error('private parent cleanup details');},
+    abort(){this.aborted=true;listener?.();}
+  };
+  const {h}=harness({authorize:(_request,requestSignal)=>{signal=requestSignal;return true;}});
+  assert.deepEqual(await h.prepareMode(context(),parent),{completed:true});
+  assert.ok(signal);
+  assert.equal(signal.aborted,false);
+  parent.abort();
+  assert.equal(signal.aborted,false);
+  // The throwing removeEventListener must not leave this controller in the
+  // active set; revocation after completion must not reach it.
+  h.revoke();
+  assert.equal(signal.aborted,false);
+  h.destroy();
+});
+
+
+test('a parent signal that aborts before throwing cannot leak a rejected cancellation promise',async()=>{
+  const unhandled=[];
+  const onUnhandled=reason=>unhandled.push(reason);
+  process.on('unhandledRejection',onUnhandled);
+  try {
+    const parent={aborted:false,
+      addEventListener(_type,listener){listener();throw new Error('parent registration failed');},
+      removeEventListener(){}
+    };
+    const {h}=harness();
+    await assert.rejects(h.prepareMode(context(),parent),/parent registration failed/);
+    await flush();
+    assert.deepEqual(unhandled,[]);
+    h.destroy();
+  } finally {
+    process.removeListener('unhandledRejection',onUnhandled);
+  }
+});
