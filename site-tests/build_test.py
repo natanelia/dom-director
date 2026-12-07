@@ -56,6 +56,20 @@ class SiteBuildTests(unittest.TestCase):
             build_into.assert_not_called()
             self.assertTrue(output.is_symlink())
             self.assertFalse((Path(parent)/'missing-target').exists())
+    def test_dangling_symlink_created_during_build_is_not_replaced(self):
+        with tempfile.TemporaryDirectory() as parent:
+            output=Path(parent)/'site-dist'
+            target=Path(parent)/'missing-target'
+            def create_dangling_link(staging,revision):
+                output.symlink_to(target)
+                return {'revision':revision,'files':1,'bytes':0}
+            with patch.object(builder,'_build_into',side_effect=create_dangling_link):
+                with self.assertRaisesRegex(FileExistsError,'Output appeared while building'):
+                    builder.build(output,'development')
+            self.assertTrue(output.is_symlink())
+            self.assertEqual(output.readlink(),target)
+            self.assertFalse(target.exists())
+            self.assertEqual([path.name for path in Path(parent).iterdir()],['site-dist'])
     def test_existing_destination_is_never_modified(self):
         with tempfile.TemporaryDirectory() as parent:
             output=Path(parent)/'site-dist';output.mkdir()
