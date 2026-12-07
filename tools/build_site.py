@@ -110,8 +110,9 @@ def _build_into(output,revision):
 def build(output,revision):
     """Publish a fully validated site directory in one same-filesystem rename."""
     if not re.fullmatch(r'[a-f0-9]{40}|development',revision):raise ValueError('Invalid build revision')
-    output=Path(output).resolve()
-    if output.exists():raise ValueError('Output must be a new directory; remove the previous build explicitly.')
+    output=Path(output)
+    if os.path.lexists(output):raise ValueError('Output must be a new directory; remove the previous build explicitly.')
+    output=output.resolve()
     output.parent.mkdir(parents=True,exist_ok=True)
     staging=Path(tempfile.mkdtemp(prefix=f'.{output.name}.',dir=output.parent))
     try:

@@ -46,6 +46,16 @@ class SiteBuildTests(unittest.TestCase):
             self.assertEqual((output/'index.html').read_text(),'complete')
             self.assertEqual(stat.S_IMODE(output.stat().st_mode),expected_mode)
             self.assertEqual([path.name for path in Path(parent).iterdir()],['site-dist'])
+    def test_dangling_destination_symlink_is_rejected(self):
+        with tempfile.TemporaryDirectory() as parent:
+            output=Path(parent)/'site-dist'
+            output.symlink_to(Path(parent)/'missing-target')
+            with patch.object(builder,'_build_into') as build_into:
+                with self.assertRaisesRegex(ValueError,'new directory'):
+                    builder.build(output,'development')
+            build_into.assert_not_called()
+            self.assertTrue(output.is_symlink())
+            self.assertFalse((Path(parent)/'missing-target').exists())
     def test_existing_destination_is_never_modified(self):
         with tempfile.TemporaryDirectory() as parent:
             output=Path(parent)/'site-dist';output.mkdir()
