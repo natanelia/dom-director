@@ -1,4 +1,5 @@
-import importlib.util,unittest
+import importlib.util,unittest,tempfile
+from unittest.mock import patch
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 spec=importlib.util.spec_from_file_location('build_site',ROOT/'tools/build_site.py');builder=importlib.util.module_from_spec(spec);spec.loader.exec_module(builder)
@@ -20,4 +21,35 @@ class SiteBuildTests(unittest.TestCase):
         self.assertIn('studio-sdk/editing.js',files)
         self.assertNotIn(b"from '@dom-director",b''.join(files.values()))
         self.assertFalse(any(name.endswith('.d.ts') or '/test/' in name for name in files))
+    def test_failed_build_removes_staging_and_preserves_absent_destination(self):
+        with tempfile.TemporaryDirectory() as parent:
+            output=Path(parent)/'site-dist'
+            def fail(staging,revision):
+                (staging/'partial.txt').write_text('incomplete')
+                raise RuntimeError('generation failed')
+            with patch.object(builder,'_build_into',side_effect=fail):
+                with self.assertRaisesRegex(RuntimeError,'generation failed'):
+                    builder.build(output,'development')
+            self.assertFalse(output.exists())
+            self.assertEqual(list(Path(parent).iterdir()),[])
+    def test_successful_build_publishes_only_after_staging_completes(self):
+        with tempfile.TemporaryDirectory() as parent:
+            output=Path(parent)/'site-dist'
+            def succeed(staging,revision):
+                self.assertFalse(output.exists())
+                (staging/'index.html').write_text('complete')
+                return {'revision':revision,'files':1,'bytes':8}
+            with patch.object(builder,'_build_into',side_effect=succeed):
+                builder.build(output,'development')
+            self.assertEqual((output/'index.html').read_text(),'complete')
+            self.assertEqual([path.name for path in Path(parent).iterdir()],['site-dist'])
+    def test_existing_destination_is_never_modified(self):
+        with tempfile.TemporaryDirectory() as parent:
+            output=Path(parent)/'site-dist';output.mkdir()
+            (output/'owner.txt').write_text('keep')
+            with patch.object(builder,'_build_into') as build_into:
+                with self.assertRaisesRegex(ValueError,'new directory'):
+                    builder.build(output,'development')
+            build_into.assert_not_called()
+            self.assertEqual((output/'owner.txt').read_text(),'keep')
 if __name__=='__main__':unittest.main(verbosity=2)

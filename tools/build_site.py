@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Stage an allowlisted SDK-powered site; never uploads a repository tree."""
 from pathlib import Path
-import hashlib,json,os,re,shutil,subprocess,argparse
+import hashlib,json,os,re,shutil,subprocess,argparse,tempfile
 ROOT=Path(__file__).resolve().parents[1]
 
 def replace_once(text,old,new):
@@ -71,11 +71,8 @@ def studio_files(revision):
         files['studio-sdk/' + source.name] = content.encode()
     return files
 
-def build(output,revision):
-    if not re.fullmatch(r'[a-f0-9]{40}|development',revision):raise ValueError('Invalid build revision')
-    output=Path(output).resolve()
-    if output.exists():raise ValueError('Output must be a new directory; remove the previous build explicitly.')
-    output.mkdir(parents=True)
+def _build_into(output,revision):
+    """Create and validate a complete site in an already-created staging directory."""
     tour=json.loads((ROOT/'site/orbit.tour.json').read_text())
     sdk=output/'sdk';sdk.mkdir()
     modules=sorted((ROOT/'packages/core/src').glob('*.js'))
@@ -108,7 +105,21 @@ def build(output,revision):
     allowed={'.nojekyll','index.html','LICENSE.txt','tour.generated.js','orbit.tour.json','app.mjs','model.mjs','agent.html','agent.mjs','prototype/index.html',*EARTH_SITE_FILES,*STUDIO_SITE_FILES,*('studio-sdk/'+name for name in STUDIO_MODULES)}
     if any(name not in allowed and not re.fullmatch(r'sdk/[A-Za-z0-9.-]+\.js|assets/voice\.[A-Za-z0-9.-]+\.mp3',name) for name in files):raise ValueError('Unexpected public artifact path')
     (output/'_build.json').write_text(json.dumps({'revision':revision,'runtime':'@dom-director/core','schemaVersion':tour['schemaVersion'],'files':files},indent=2)+'\n')
-    print(json.dumps({'revision':revision,'files':len(files)+1,'bytes':sum(path.stat().st_size for path in output.rglob('*') if path.is_file())}))
+    return {'revision':revision,'files':len(files)+1,'bytes':sum(path.stat().st_size for path in output.rglob('*') if path.is_file())}
+
+def build(output,revision):
+    """Publish a fully validated site directory in one same-filesystem rename."""
+    if not re.fullmatch(r'[a-f0-9]{40}|development',revision):raise ValueError('Invalid build revision')
+    output=Path(output).resolve()
+    if output.exists():raise ValueError('Output must be a new directory; remove the previous build explicitly.')
+    staging=Path(tempfile.mkdtemp(prefix=f'.{output.name}.',dir=output.parent))
+    try:
+        summary=_build_into(staging,revision)
+        if output.exists():raise FileExistsError(f'Output appeared while building: {output}')
+        os.rename(staging,output)
+        print(json.dumps(summary))
+    finally:
+        if staging.exists():shutil.rmtree(staging)
 
 if __name__=='__main__':
     parser=argparse.ArgumentParser();parser.add_argument('--output',default=str(ROOT/'site-dist'));parser.add_argument('--revision',default=os.environ.get('GITHUB_SHA','development'))
