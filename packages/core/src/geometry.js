@@ -42,6 +42,21 @@ export function interpolate(from, to, progress, preset = 'gentle') {
   return {x: from.x+(to.x-from.x)*t, y: from.y+(to.y-from.y)*t,
     scale: Math.exp(Math.log(from.scale)+(Math.log(to.scale)-Math.log(from.scale))*t)};
 }
+/** Interpolate a camera while moving one scene-space focal point along a screen-space path. */
+export function interpolateAround(from, to, focus, progress, preset = 'gentle') {
+  from = pose(from); to = pose(to);
+  requireValue(focus && Number.isFinite(focus.x) && Number.isFinite(focus.y),
+    'INVALID_FOCUS', 'The camera focal point must be finite.');
+  requireValue(Number.isFinite(progress), 'INVALID_TIME', 'Progress must be finite.');
+  const t = easing(progress,preset);
+  if (t === 0) return from;
+  if (t === 1) return to;
+  const scale = Math.exp(Math.log(from.scale)+(Math.log(to.scale)-Math.log(from.scale))*t);
+  const startX = from.x+focus.x*from.scale, startY = from.y+focus.y*from.scale;
+  const endX = to.x+focus.x*to.scale, endY = to.y+focus.y*to.scale;
+  return {x:startX+(endX-startX)*t-focus.x*scale,
+    y:startY+(endY-startY)*t-focus.y*scale,scale};
+}
 export function project(bounds, camera, origin = {x:0,y:0}) {
   bounds=rect(bounds); camera=pose(camera);
   return {x: origin.x+camera.x+bounds.x*camera.scale, y: origin.y+camera.y+bounds.y*camera.scale,
