@@ -1,10 +1,12 @@
 # 19 · Worked journeys
 
-The JSON files in [examples](../examples/README.md) are canonical script fixtures. The browser consumers under [examples/browser](../examples/browser/) show how to bind those scripts to real host DOM and application state. The runtime and framework-neutral SDK are implemented under `packages/core/`; the examples deliberately keep host behavior in the application.
+The JSON files in [examples](../examples/README.md) are canonical script fixtures consumed by the runtime. Host applications supply semantic targets and executable condition/action adapters; the fixtures themselves never embed application behavior.
 
 ## A. A simple overview
 
-[Minimal tour](../examples/minimal.tour.json) frames a dashboard region, explains it, points to a control, and returns to the overview. No effects or narration assets are needed. The [minimal browser consumer](../examples/browser/index.html) shows target registration, camera cues, annotations, pointer cues, and the native player controls.
+[Minimal tour](../examples/minimal.tour.json) frames a dashboard region, explains it, points to a control, and returns to the overview. No effects or narration assets are needed. The agent's static `preview` reports scene metadata and requested effect references; it does not resolve targets or render camera, cursor, or highlight behavior. To inspect the actual visual experience, a host must load the script into a director, register its semantic targets, and run the walkthrough in an appropriate surface.
+
+Success means correct target resolution, useful framing, working pause/reset, and complete teardown. It does not mean the user learned the product or completed a task.
 
 ## B. Narrated explanation with captions
 
@@ -14,21 +16,23 @@ The [WebVTT sidecar](../examples/media/settings.en.vtt) is generated from the sa
 
 ## C. Guide a user through validation
 
-[Guided task](../examples/guided-task.tour.json) highlights an inspector and waits for a host condition indicating a valid selection. The [runnable shared-scenario consumer](../examples/browser/shared-scenario.html) connects that condition to a real native form, keeps the learner in control, and demonstrates lifecycle cleanup. The gate is based on domain validity, not a click count. It times out into a paused explanation rather than asserting success.
+[Guided task](../examples/guided-task.tour.json) is a canonical script fixture: it highlights an inspector and waits for a host condition indicating a valid selection. Its condition is `selection.valid`; the fixture itself does not define a form or host implementation.
 
-This is useful for complex editors, forms, and settings screens. It demonstrates why presentation duration and actual completion time must be separate.
+The [runnable guided-task consumer](../examples/browser/guided-task.html) demonstrates the same kind of host-owned condition gate using a real native form and explicit learner progression. It is an integration example, not an implementation of the fixture's domain model. The separate [shared-scenario consumer](../examples/browser/shared-scenario.html) demonstrates a different condition, `checkpoint.approved`. Both keep application behavior in the host rather than treating a click as proof of completion.
+
+These examples are useful for complex editors, forms, and settings screens. They demonstrate why presentation duration and actual completion time must be separate.
 
 ## D. Let the learner choose a path
 
-[Branching tour](../examples/branching.tour.json) offers a basic and an advanced explanation. The [runnable branching consumer](../examples/browser/branching.html) loads that same fixture, registers real DOM targets, and uses the native player choice controls. In Guide mode the opening scene waits for an explicit accessible choice; the selected path is reflected in the visited scene path. Seeking into an unchosen branch fails with `BRANCH_REQUIRED` rather than pretending that branch was visited.
+[Branching tour](../examples/branching.tour.json) offers a basic and an advanced explanation. The graph is acyclic and choice labels are accessible. The native progress control reports the current scene position and duration; it does not visualize the selected branch. The [runnable branching consumer](../examples/browser/branching.html) loads that fixture, registers real DOM targets, and uses the native player choice controls. In Guide mode the opening scene waits for an explicit accessible choice; seeking into an unchosen branch fails with `BRANCH_REQUIRED`.
 
-Backward navigation changes explanation, not business state. Branch labels and destinations are data; the host owns any role filtering and must not expose private features by placing them in a public script.
+Backward navigation changes explanation, not business state. A future role-based variant could filter choices using host-approved capabilities. It must not expose private features by placing them in a public script.
 
 ## E. Demonstrate a safe fixture action
 
 [Safe fixture](../examples/safe-fixture.tour.json) contains a named action that sets a synthetic preview value, followed by a success condition. The requested action and condition appear in the script's capability list. Their actual implementation, impact classification, and grants belong to the host. The runtime never invokes a host action when seeking.
 
-The example is not evidence that a given action is safe: the host must supply an isolated fixture. Production use should prefer user-driven Guide mode unless a narrowly defined action is explicitly authorized.
+The example is not evidence that a given action is safe: the host must supply an isolated fixture. Scrubbing past the action does not run it. A reset/replay command would need separate fixture support. Production use should prefer user-driven guide mode unless a narrowly defined action is explicitly authorized.
 
 ## F. Explain a spatial issue
 
@@ -38,7 +42,9 @@ A host can materialize the relevant feature and project its bounds. If it cannot
 
 ## G. Agent previews a real task
 
-The agent discovers approved target IDs, creates a script, validates it, and calls static preview. The host reviews exact action parameters in host-owned UI. Execution is separately granted, and the trace reports verified outcomes rather than fabricated success.
+The agent discovers approved target IDs, creates a script, validates it, and calls static preview. The `preview` result contains scene metadata and requested effect references; it does not resolve target locations or render highlights. A host that separately has permission to measure targets could build a distinct visualization, but that is not part of the current preview response. The user reviews exact action parameters in host-owned UI. Execution is separately granted, and the trace reports verified outcomes rather than fabricated success.
+
+This workflow turns an agent's plan into something inspectable without equating visual polish with correctness. It is a strong product direction after the basic runtime works.
 
 ## H. Future direction: bug explanation and reproduction
 
