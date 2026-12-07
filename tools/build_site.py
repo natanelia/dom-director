@@ -112,6 +112,7 @@ def build(output,revision):
     if not re.fullmatch(r'[a-f0-9]{40}|development',revision):raise ValueError('Invalid build revision')
     output=Path(output).resolve()
     if output.exists():raise ValueError('Output must be a new directory; remove the previous build explicitly.')
+    output.parent.mkdir(parents=True,exist_ok=True)
     staging=Path(tempfile.mkdtemp(prefix=f'.{output.name}.',dir=output.parent))
     try:
         summary=_build_into(staging,revision)
