@@ -4,7 +4,7 @@ The JSON files in [examples](../examples/README.md) are canonical script fixture
 
 ## A. A simple overview
 
-[Minimal tour](../examples/minimal.tour.json) frames a dashboard region, explains it, points to a control, and returns to the overview. No effects or narration assets are needed. An agent should be able to produce this from a target catalog, validate it, and preview all requested visual behavior without any execution permission.
+[Minimal tour](../examples/minimal.tour.json) frames a dashboard region, explains it, points to a control, and returns to the overview. No effects or narration assets are needed. The agent's static `preview` reports scene metadata and requested effect references; it does not resolve targets or render camera, cursor, or highlight behavior. To inspect the actual visual experience, a host must load the script into a director, register its semantic targets, and run the walkthrough in an appropriate surface.
 
 Success means correct target resolution, useful framing, working pause/reset, and complete teardown. It does not mean the user learned the product or completed a task.
 
