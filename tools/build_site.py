@@ -123,7 +123,7 @@ def build(output,revision):
         mode_probe.rmdir()
         os.chmod(staging,directory_mode)
         summary=_build_into(staging,revision)
-        if output.exists():raise FileExistsError(f'Output appeared while building: {output}')
+        if os.path.lexists(output):raise FileExistsError(f'Output appeared while building: {output}')
         os.rename(staging,output)
         print(json.dumps(summary))
     finally:
