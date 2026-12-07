@@ -8,7 +8,7 @@ import math
 import os
 import unittest
 from browser_test import StudioTests
-from tools.browser_transport_trace import install_transport_trace, transport_trace
+from dom_director_browser_trace import install_transport_trace, transport_trace
 
 
 PIXELS = """canvas => {
