@@ -70,6 +70,17 @@ class SiteBuildTests(unittest.TestCase):
             self.assertEqual(output.readlink(),target)
             self.assertFalse(target.exists())
             self.assertEqual([path.name for path in Path(parent).iterdir()],['site-dist'])
+    def test_long_output_name_uses_bounded_staging_name(self):
+        with tempfile.TemporaryDirectory() as parent:
+            output=Path(parent)/('o'*246)
+            def succeed(staging,revision):
+                self.assertLessEqual(len(staging.name.encode()),255)
+                (staging/'index.html').write_text('complete')
+                return {'revision':revision,'files':1,'bytes':8}
+            with patch.object(builder,'_build_into',side_effect=succeed):
+                builder.build(output,'development')
+            self.assertEqual((output/'index.html').read_text(),'complete')
+            self.assertEqual([path.name for path in Path(parent).iterdir()],[output.name])
     def test_existing_destination_is_never_modified(self):
         with tempfile.TemporaryDirectory() as parent:
             output=Path(parent)/'site-dist';output.mkdir()
