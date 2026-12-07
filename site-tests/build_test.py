@@ -1,4 +1,4 @@
-import importlib.util,unittest,tempfile
+import importlib.util,unittest,tempfile,stat
 from unittest.mock import patch
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
@@ -35,6 +35,8 @@ class SiteBuildTests(unittest.TestCase):
     def test_successful_build_publishes_only_after_staging_completes(self):
         with tempfile.TemporaryDirectory() as parent:
             output=Path(parent)/'site-dist'
+            expected=Path(parent)/'expected';expected.mkdir()
+            expected_mode=stat.S_IMODE(expected.stat().st_mode);expected.rmdir()
             def succeed(staging,revision):
                 self.assertFalse(output.exists())
                 (staging/'index.html').write_text('complete')
@@ -42,6 +44,7 @@ class SiteBuildTests(unittest.TestCase):
             with patch.object(builder,'_build_into',side_effect=succeed):
                 builder.build(output,'development')
             self.assertEqual((output/'index.html').read_text(),'complete')
+            self.assertEqual(stat.S_IMODE(output.stat().st_mode),expected_mode)
             self.assertEqual([path.name for path in Path(parent).iterdir()],['site-dist'])
     def test_existing_destination_is_never_modified(self):
         with tempfile.TemporaryDirectory() as parent:
