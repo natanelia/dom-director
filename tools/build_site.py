@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Stage an allowlisted SDK-powered site; never uploads a repository tree."""
 from pathlib import Path
-import hashlib,json,os,re,shutil,subprocess,argparse,tempfile
+import hashlib,json,os,re,shutil,subprocess,argparse,stat,tempfile
 ROOT=Path(__file__).resolve().parents[1]
 
 def replace_once(text,old,new):
@@ -115,6 +115,12 @@ def build(output,revision):
     output.parent.mkdir(parents=True,exist_ok=True)
     staging=Path(tempfile.mkdtemp(prefix=f'.{output.name}.',dir=output.parent))
     try:
+        # mkdtemp uses 0700; match mkdir()'s umask-filtered default for the published directory.
+        mode_probe=staging/'.directory-mode'
+        mode_probe.mkdir()
+        directory_mode=stat.S_IMODE(mode_probe.stat().st_mode)
+        mode_probe.rmdir()
+        os.chmod(staging,directory_mode)
         summary=_build_into(staging,revision)
         if output.exists():raise FileExistsError(f'Output appeared while building: {output}')
         os.rename(staging,output)
