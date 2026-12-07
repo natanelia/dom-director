@@ -114,7 +114,7 @@ def build(output,revision):
     if os.path.lexists(output):raise ValueError('Output must be a new directory; remove the previous build explicitly.')
     output=output.resolve()
     output.parent.mkdir(parents=True,exist_ok=True)
-    staging=Path(tempfile.mkdtemp(prefix=f'.{output.name}.',dir=output.parent))
+    staging=Path(tempfile.mkdtemp(prefix='.site-staging-',dir=output.parent))
     try:
         # mkdtemp uses 0700; match mkdir()'s umask-filtered default for the published directory.
         mode_probe=staging/'.directory-mode'
