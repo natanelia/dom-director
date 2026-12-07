@@ -24,7 +24,7 @@ These examples are useful for complex editors, forms, and settings screens. They
 
 ## D. Let the learner choose a path
 
-[Branching tour](../examples/branching.tour.json) offers a basic and an advanced explanation. The graph is acyclic; choice labels are accessible; the progress UI shows the selected path rather than pretending every possible branch has one duration. The [runnable branching consumer](../examples/browser/branching.html) loads that fixture, registers real DOM targets, and uses the native player choice controls. In Guide mode the opening scene waits for an explicit accessible choice; seeking into an unchosen branch fails with `BRANCH_REQUIRED`.
+[Branching tour](../examples/branching.tour.json) offers a basic and an advanced explanation. The graph is acyclic and choice labels are accessible. The native progress control reports the current scene position and duration; it does not visualize the selected branch. The [runnable branching consumer](../examples/browser/branching.html) loads that fixture, registers real DOM targets, and uses the native player choice controls. In Guide mode the opening scene waits for an explicit accessible choice; seeking into an unchosen branch fails with `BRANCH_REQUIRED`.
 
 Backward navigation changes explanation, not business state. A future role-based variant could filter choices using host-approved capabilities. It must not expose private features by placing them in a public script.
 
@@ -42,9 +42,9 @@ A host can materialize the relevant feature and project its bounds. If it cannot
 
 ## G. Agent previews a real task
 
-The agent discovers approved target IDs, creates a script, validates it, and calls static preview. The preview lists the requested actions and highlights proposed target locations only after the host allows measurement. The user reviews the exact action parameters in host-owned UI. Execution is separately granted, and the trace reports verified outcomes rather than fabricated success.
+The agent discovers approved target IDs, creates a script, validates it, and calls static preview. The `preview` result contains scene metadata and requested effect references; it does not resolve target locations or render highlights. A host that separately has permission to measure targets could build a distinct visualization, but that is not part of the current preview response. The user reviews exact action parameters in host-owned UI. Execution is separately granted, and the trace reports verified outcomes rather than fabricated success.
 
-This workflow turns an agent's plan into something visible without equating visual polish with correctness. It is a strong product direction after the basic runtime works.
+This workflow turns an agent's plan into something inspectable without equating visual polish with correctness. It is a strong product direction after the basic runtime works.
 
 ## H. Future direction: bug explanation and reproduction
 
