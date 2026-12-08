@@ -26,7 +26,7 @@ Closed captions are selectable on/off and language-selectable, while the transcr
 
 Support font size, text/background contrast, safe-area placement, and user caption preferences. Captions live outside the zoomed scene so they do not grow or move with the camera. Caption text uses safe text nodes; embedded HTML or WebVTT cue markup must go through a narrowly specified parser, not innerHTML. Render at most the active cue set; avoid announcing every word through a live region.
 
-The transcript offers scene links and “show this step” actions. A transcript link that crosses a state barrier opens an explanation or asks for a fixture reset rather than replaying effects. Caption download and transcript export are textual and should work without video export.
+The optional native controls retain the complete scene transcript and scene jump. For scenes with authored caption cues, **Show timed captions** reveals keyboard-accessible buttons labeled with scene-local timestamps and plain-text captions. Selecting one pauses at that exact caption start through the existing visual seek command; it does not autoplay, enable narration, choose a branch, or execute host actions. Caption navigation remains available when on-screen captions are off. A blocked seek reports the existing diagnostic rather than crossing an unresolved state dependency; complete the task or choose the branch explicitly before retrying. The timed list is created only when first expanded, and resets when the script is replaced. Caption download and transcript export are textual and should work without video export.
 
 ## Sound
 
