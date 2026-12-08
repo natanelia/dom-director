@@ -81,6 +81,17 @@ class SiteBuildTests(unittest.TestCase):
                 builder.build(output,'development')
             self.assertEqual((output/'index.html').read_text(),'complete')
             self.assertEqual([path.name for path in Path(parent).iterdir()],[output.name])
+    def test_publication_failure_removes_staging_and_preserves_absent_destination(self):
+        with tempfile.TemporaryDirectory() as parent:
+            output=Path(parent)/'site-dist'
+            def succeed(staging,revision):
+                (staging/'index.html').write_text('complete')
+                return {'revision':revision,'files':1,'bytes':8}
+            with patch.object(builder,'_build_into',side_effect=succeed), patch.object(builder.os,'rename',side_effect=OSError('publication failed')):
+                with self.assertRaisesRegex(OSError,'publication failed'):
+                    builder.build(output,'development')
+            self.assertFalse(output.exists())
+            self.assertEqual(list(Path(parent).iterdir()),[])
     def test_existing_destination_is_never_modified(self):
         with tempfile.TemporaryDirectory() as parent:
             output=Path(parent)/'site-dist';output.mkdir()
