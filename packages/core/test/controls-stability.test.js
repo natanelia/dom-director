@@ -9,10 +9,11 @@ function fixture(){
   class Element {
     constructor(tag,doc){this.tagName=tag.toUpperCase();this.ownerDocument=doc;this.nodeType=1;this.children=[];
       this.dataset={};this.style={};this.attributes=new Map();this.events=new Map();this.text='';this.firstChild=null;this.writes=0;}
+    get isConnected(){return this===doc.documentElement||!!this.parent?.isConnected;}
     append(...children){for(const child of children){child.parent=this;this.children.push(child);}}
     contains(node){return this===node||this.children.some(child=>child.contains(node));}
-    replaceChildren(...children){this.children=[];this.append(...children);}
-    remove(){if(this.parent)this.parent.children=this.parent.children.filter(child=>child!==this);}
+    replaceChildren(...children){for(const child of this.children)child.parent=null;this.children=[];this.append(...children);}
+    remove(){if(this.parent){this.parent.children=this.parent.children.filter(child=>child!==this);this.parent=null;}}
     setAttribute(name,value){this.attributes.set(name,String(value));}
     addEventListener(type,fn){if(!this.events.has(type))this.events.set(type,new Set());this.events.get(type).add(fn);}
     removeEventListener(type,fn){this.events.get(type)?.delete(fn);}
@@ -21,7 +22,9 @@ function fixture(){
     get textContent(){return this.text;}
   }
   const doc={createElement(tag){const node=new Element(tag,doc);nodes.push(node);return node;}};
+  doc.documentElement=doc.createElement('html');
   const scene=doc.createElement('div'),container=doc.createElement('div'),events=new Set(),frames=new Set();
+  doc.documentElement.append(scene,container);
   const state={status:'ready',sceneId:'one',timeMs:0,durationMs:10000,mode:'watch',rate:1,captionsEnabled:true,reducedMotion:false};
   const info={locale:'en',modes:['watch'],scenes:[{id:'one',title:'One',summary:'Explanation',transcript:''}]};
   const change=patch=>{Object.assign(state,patch);for(const fn of events)fn({});return {ok:true};};
