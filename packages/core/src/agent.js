@@ -123,6 +123,39 @@ export function createAgentBridge(director, {
     }
     return result.ok?{ok:true,value:summary(director)}:{ok:false,diagnostics:result.diagnostics};
   }
+  // Only the first request may dispatch a command. Its authorization and revision
+  // checks belong to that execution, never to a caller awaiting a retained reply.
+  async function executeRequest(request,hash,signal){
+    await grant(request,hash,signal,'execute');
+    if(mutating.has(request.command))requireValue(request.expectedRevision===director.inspect().revision,'REVISION_CONFLICT','Session changed; inspect it before issuing a new command.');
+    check(signal);
+    return reply(request,dispatch(request));
+  }
+  function retainRequest(request,hash,signal){
+    requireValue(records.size<maxRequests&&retainedBytes+RESERVATION<=maxRetainedBytes,'AGENT_LEDGER_FULL','The bounded request ledger is full. Start a new authorized session.');
+    const record={hash,promise:null,bytes:RESERVATION};
+    records.set(request.requestId,record);retainedBytes+=RESERVATION;
+    record.promise=raced(executeRequest(request,hash,signal),signal)
+      .catch(failure=>reply(request,{ok:false,diagnostics:[diagnostic(failure,'agent')]}))
+      .then(result=>{
+        if(!revoked){const bytes=utf8Size(result)+hash.length+request.requestId.length;retainedBytes+=bytes-record.bytes;record.bytes=bytes;}
+        return result;
+      });
+    return record.promise;
+  }
+  async function resolveRequest(request,signal){
+    check(signal);
+    requireValue(request.sessionId===director.sessionId,'SESSION_MISMATCH','Command belongs to a different director.');
+    requireValue(request.expectedRevision===undefined||Number.isSafeInteger(request.expectedRevision),'REVISION_INVALID','Revision must be a safe integer.');
+    requireValue(offered.has(request.command),'COMMAND_DENIED','The host did not offer this command.');
+    const hash=await fingerprint(request);check(signal);
+    const previous=records.get(request.requestId);
+    if(!previous)return retainRequest(request,hash,signal);
+    requireValue(previous.hash===hash,'REQUEST_ID_REUSED','A request ID was reused with different content.');
+    const result=await raced(previous.promise,signal);
+    await grant(request,hash,signal,'cached-result');
+    return freezeData({...result,cached:true});
+  }
   return Object.freeze({
     clientId,sessionId:director.sessionId,
     async handle(json,{signal}={}){
@@ -139,33 +172,7 @@ export function createAgentBridge(director, {
         abort=()=>controller.abort(error('CANCELLED','Agent command was cancelled.'));
         signal?.addEventListener('abort',abort,{once:true});if(signal?.aborted)abort();
         timer=setTimeout(()=>controller.abort(error('AGENT_TIMEOUT','Agent authorization exceeded its deadline.')),timeoutMs);
-        const work=async()=>{
-          check(controller.signal);
-          requireValue(request.sessionId===director.sessionId,'SESSION_MISMATCH','Command belongs to a different director.');
-          requireValue(request.expectedRevision===undefined||Number.isSafeInteger(request.expectedRevision),'REVISION_INVALID','Revision must be a safe integer.');
-          requireValue(offered.has(request.command),'COMMAND_DENIED','The host did not offer this command.');
-          const hash=await fingerprint(request);check(controller.signal);
-          const previous=records.get(request.requestId);
-          if(previous){
-            requireValue(previous.hash===hash,'REQUEST_ID_REUSED','A request ID was reused with different content.');
-            const result=await raced(previous.promise,controller.signal);
-            await grant(request,hash,controller.signal,'cached-result');
-            return freezeData({...result,cached:true});
-          }
-          requireValue(records.size<maxRequests&&retainedBytes+RESERVATION<=maxRetainedBytes,'AGENT_LEDGER_FULL','The bounded request ledger is full. Start a new authorized session.');
-          const record={hash,promise:null,bytes:RESERVATION};records.set(request.requestId,record);retainedBytes+=RESERVATION;
-          record.promise=raced((async()=>{
-            await grant(request,hash,controller.signal,'execute');
-            if(mutating.has(request.command))requireValue(request.expectedRevision===director.inspect().revision,'REVISION_CONFLICT','Session changed; inspect it before issuing a new command.');
-            check(controller.signal);
-            return reply(request,dispatch(request));
-          })(),controller.signal).catch(failure=>reply(request,{ok:false,diagnostics:[diagnostic(failure,'agent')]})).then(result=>{
-            if(!revoked){const bytes=utf8Size(result)+hash.length+request.requestId.length;retainedBytes+=bytes-record.bytes;record.bytes=bytes;}
-            return result;
-          });
-          return record.promise;
-        };
-        return await raced(work(),controller.signal);
+        return await raced(resolveRequest(request,controller.signal),controller.signal);
       }catch(failure){return reply(request,{ok:false,diagnostics:[diagnostic(failure,'agent')]});}
       finally{clearTimeout(timer);if(abort)signal?.removeEventListener('abort',abort);if(controller)active.delete(controller);}
     },

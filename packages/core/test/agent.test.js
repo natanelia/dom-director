@@ -77,10 +77,96 @@ test('concurrent duplicate request shares one execution',async()=>{
   const first=f.bridge.handle(req);while(!release)await tick();const second=f.bridge.handle(req);release(true);
   const [a,b]=await Promise.all([first,second]);assert.equal(a.ok,true);assert.equal(b.ok,true);assert.equal(f.calls.length,1);f.bridge.destroy();
 });
+
+test('cancelling an in-flight duplicate leaves the original execution intact', {timeout:10000}, async t=>{
+  const NativeAbortController=globalThis.AbortController,descriptor=Object.getOwnPropertyDescriptor(globalThis,'AbortController');
+  const controllers=[];
+  let entered,release,enteredWait;
+  const started=new Promise(resolve=>entered=resolve),approval=new Promise(resolve=>release=resolve);
+  const waiting=new Promise(resolve=>enteredWait=resolve);
+  const external=new NativeAbortController();
+  class TrackedAbortController{
+    constructor(){
+      const native=new NativeAbortController(),record={listenerCount:0};
+      const add=native.signal.addEventListener.bind(native.signal);
+      Object.defineProperty(native.signal,'addEventListener',{configurable:true,value:(type,listener,options)=>{
+        if(type==='abort'){
+          record.listenerCount++;
+          if(controllers[1]===record&&record.listenerCount===2)enteredWait();
+        }
+        return add(type,listener,options);
+      }});
+      controllers.push(record);this.signal=native.signal;this.abort=reason=>native.abort(reason);
+    }
+  }
+  Object.defineProperty(globalThis,'AbortController',{...descriptor,value:TrackedAbortController});
+  const f=fixture({authorize:req=>req.phase==='execute'?(entered(),approval):true});
+  t.after(()=>{f.bridge.destroy();external.abort();release(true);Object.defineProperty(globalThis,'AbortController',descriptor);});
+  const req=JSON.stringify(f.envelope('play')),original=f.bridge.handle(req);
+  await started;
+  const retained=f.bridge.inspect(),duplicate=f.bridge.handle(req,{signal:external.signal});
+  await waiting;
+  assert.equal(controllers.length,2);
+  assert.equal(controllers[1].listenerCount,2);
+  assert.equal(f.bridge.inspect().pending,2);
+  assert.deepEqual(f.calls,[]);
+  external.abort();
+  assert.equal(code(await duplicate),'CANCELLED');
+  assert.deepEqual(f.bridge.inspect(),retained);
+  assert.deepEqual(f.calls,[]);
+  release(true);
+  const result=await original;
+  assert.equal(result.ok,true);
+  assert.deepEqual(f.calls,[['play']]);
+  assert.deepEqual(await f.bridge.handle(req),{...result,cached:true});
+  assert.deepEqual(f.calls,[['play']]);
+});
+
 test('cached responses require current authorization too',async()=>{
   let allowed=true;const f=fixture({authorize:()=>allowed}),req=JSON.stringify(f.envelope('play'));
   assert.equal((await f.bridge.handle(req)).ok,true);allowed=false;
   assert.equal(code(await f.bridge.handle(req)),'CAPABILITY_DENIED');assert.equal(f.calls.length,1);f.bridge.destroy();
+});
+test('cancelling cached authorization preserves the original reply and ledger', {timeout:10000}, async t=>{
+  let entered,release,hold=true;
+  const started=new Promise(resolve=>entered=resolve),approval=new Promise(resolve=>release=resolve);
+  const f=fixture({authorize:req=>{
+    if(req.phase==='cached-result'&&hold){entered();return approval;}
+    return true;
+  }});
+  t.after(()=>{release(true);f.bridge.destroy();});
+  const req=JSON.stringify(f.envelope('play')),original=await f.bridge.handle(req);
+  assert.equal(original.ok,true);
+  const retained=f.bridge.inspect(),controller=new AbortController();
+  const duplicate=f.bridge.handle(req,{signal:controller.signal});
+  await started;controller.abort();
+  assert.equal(code(await duplicate),'CANCELLED');
+  hold=false;release(true);await tick();
+  assert.deepEqual(await f.bridge.handle(req),{...original,cached:true});
+  assert.deepEqual(f.bridge.inspect(),retained);
+  assert.deepEqual(f.calls,[['play']]);
+});
+test('destroy clears reservations and late approval cannot affect a replacement bridge', {timeout:10000}, async t=>{
+  let entered,release;
+  const started=new Promise(resolve=>entered=resolve),approval=new Promise(resolve=>release=resolve);
+  const f=fixture({authorize:()=>{entered();return approval;}});
+  t.after(()=>{release(true);f.bridge.destroy();});
+  const req=JSON.stringify(f.envelope('play')),pending=f.bridge.handle(req);
+  await started;
+  assert.equal(f.bridge.inspect().retainedRequests,1);
+  assert.ok(f.bridge.inspect().retainedBytes>0);
+  f.bridge.destroy();
+  const replacement=createAgentBridge(f.director,{clientId:'client.1',authorize:()=>true});
+  t.after(()=>replacement.destroy());
+  assert.equal(code(await pending),'AGENT_REVOKED');
+  assert.equal((await replacement.handle(req)).ok,true);
+  release(true);await tick();
+  assert.deepEqual(f.calls,[['play']]);
+  assert.equal(f.bridge.inspect().retainedRequests,0);
+  assert.equal(f.bridge.inspect().retainedBytes,0);
+  assert.equal(f.bridge.inspect().pending,0);
+  assert.equal(replacement.inspect().retainedRequests,1);
+  assert.ok(replacement.inspect().retainedBytes>0);
 });
 test('a user command during async authorization prevents stale play',async()=>{
   let release;const f=fixture({authorize:()=>new Promise(r=>release=r)});const pending=f.send('play');
