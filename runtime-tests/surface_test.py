@@ -161,6 +161,113 @@ class SurfaceTests(BrowserFixture):
             self.assertIsNone(result[name]['code'],result)
             self.assertEqual(result[name]['space'],'scene',result)
             self.assertGreater(result[name]['reads'],0,result)
+    def test_shared_transform_chains_are_checked_once_per_snapshot(self):
+        result=self.page.evaluate('''()=>{
+          const opts=options(), wrapper=document.createElement('div'), first=document.createElement('button'),
+            second=document.createElement('button'), separate=document.createElement('div');
+          wrapper.style.cssText='position:relative;width:120px;height:100px;overflow:visible';
+          first.style.cssText='position:absolute;left:10px;top:10px;width:20px;height:20px;padding:0';
+          second.style.cssText='position:absolute;left:150px;top:10px;width:20px;height:20px;padding:0';
+          separate.style.cssText='position:absolute;left:240px;top:10px;width:20px;height:20px';
+          wrapper.append(first,second);opts.scene.append(wrapper,separate);
+          const surface=sdk.createSurface(opts), original=window.getComputedStyle;
+          let reads=0;
+          window.getComputedStyle=function(el,...args){if(el===wrapper)reads++;return original.call(this,el,...args);};
+          function sample(targets){
+            reads=0;
+            try{return {code:null,spaces:surface.snapshot(targets).bounds.map(b=>b.space),reads};}
+            catch(e){return {code:e.diagnostic?.code??String(e),reads};}
+          }
+          try{
+            const shared=sample([first,second]), reversed=sample([second,first]), nested=sample([wrapper,first]);
+            wrapper.style.transform='scale(2)';const nestedScaled=sample([wrapper,first]);wrapper.style.transform='';
+            wrapper.style.transform='rotate(5deg)';const changed=sample([first,second]);wrapper.style.transform='';
+            separate.style.transform='skewX(5deg)';const distinct=sample([first,second,separate]);separate.style.transform='';
+            wrapper.style.overflow='hidden';const clipped=sample([first,second]);
+            second.style.left='60px';const restored=sample([first,second]);
+            opts.viewport.style.transform='scale(2)';const outer=sample([first,second]);opts.viewport.style.transform='';
+            return {shared,reversed,nested,nestedScaled,changed,distinct,clipped,restored,outer};
+          }finally{window.getComputedStyle=original;surface.destroy();wrapper.remove();separate.remove();}
+        }''')
+        # One transform validation plus two target-specific clipping checks.
+        for name in ('shared','reversed','restored'):
+            self.assertEqual(result[name],{'code':None,'spaces':['scene','scene'],'reads':3},result)
+        self.assertEqual(result['nested'],{'code':None,'spaces':['scene','scene'],'reads':4},result)
+        for name in ('changed','distinct','outer'):
+            self.assertEqual(result[name]['code'],'UNSUPPORTED_TRANSFORM',result)
+        self.assertEqual(result['nestedScaled']['code'],'UNSUPPORTED_TRANSFORM',result)
+        self.assertEqual(result['clipped']['code'],'TARGET_CLIPPED',result)
+    def test_shared_transform_chains_and_outer_validation_cross_shadow_root(self):
+        result=self.page.evaluate('''()=>{
+          const host=document.createElement('div');
+          host.style.cssText='display:block;position:relative;width:800px;height:500px;overflow:visible';
+          const root=host.attachShadow({mode:'open'}), viewport=document.createElement('div'),
+            scene=document.createElement('div'), wrapper=document.createElement('div'),
+            first=document.createElement('button'), second=document.createElement('button');
+          viewport.style.cssText='position:relative;width:720px;height:400px;overflow:hidden;border:5px solid black';
+          scene.style.cssText='position:relative;width:1000px;height:700px;background:#eee';
+          wrapper.style.cssText='position:relative;width:300px;height:100px;overflow:visible';
+          first.style.cssText='position:absolute;left:10px;top:10px;width:20px;height:20px;padding:0';
+          second.style.cssText='position:absolute;left:80px;top:10px;width:20px;height:20px;padding:0';
+          wrapper.append(first,second);scene.append(wrapper);viewport.append(scene);root.append(viewport);document.body.append(host);
+          const surface=sdk.createSurface({viewport,scene,overlay:document.querySelector('#overlay')});
+          const original=window.getComputedStyle;let reads={wrapper:0,host:0};
+          window.getComputedStyle=function(el,...args){
+            if(el===wrapper)reads.wrapper++;
+            if(el===host)reads.host++;
+            return original.call(this,el,...args);
+          };
+          function sample(targets=[first,second]){
+            reads={wrapper:0,host:0};
+            try{return {code:null,spaces:surface.snapshot(targets).bounds.map(b=>b.space),reads:{...reads}};}
+            catch(e){return {code:e.diagnostic?.code??String(e),reads:{...reads}};}
+          }
+          try{
+            const shared=sample(),reversed=sample([second,first]);
+            host.style.transform='rotate(5deg)';const changedHost=sample();host.style.transform='';
+            wrapper.style.transform='rotate(5deg)';const changedShared=sample();wrapper.style.transform='';
+            const restored=sample(),originalSceneStyle=scene.style.cssText;
+            surface.apply({x:10,y:20,scale:1.5});surface.destroy();
+            return {kind:surface.kind,shared,reversed,changedHost,changedShared,restored,
+              hostConnected:host.isConnected,targetsConnected:first.isConnected&&second.isConnected,
+              sceneRestored:scene.style.cssText===originalSceneStyle};
+          }finally{window.getComputedStyle=original;surface.destroy();host.remove();}
+        }''')
+        self.assertEqual(result['kind'],'managed-dom',result)
+        for name in ('shared','reversed','restored'):
+            self.assertEqual(result[name],{'code':None,'spaces':['scene','scene'],'reads':{'wrapper':3,'host':1}},result)
+        self.assertEqual(result['changedHost'],{'code':'UNSUPPORTED_TRANSFORM','reads':{'wrapper':0,'host':1}},result)
+        self.assertEqual(result['changedShared'],{'code':'UNSUPPORTED_TRANSFORM','reads':{'wrapper':1,'host':1}},result)
+        self.assertTrue(result['hostConnected'] and result['targetsConnected'] and result['sceneRestored'],result)
+
+    def test_overlay_only_multi_target_snapshots_skip_transform_cache(self):
+        result=self.page.evaluate('''()=>{
+          const opts=options(), first=document.querySelector('#target'), second=document.createElement('button');
+          second.style.cssText='position:absolute;left:180px;top:20px;width:20px;height:20px;padding:0';
+          opts.scene.append(second);
+          const NativeSet=window.Set;let allocations=0,surface;
+          const instrument=()=>{window.Set=class CountingSet extends NativeSet{
+            constructor(...args){super(...args);allocations++;}
+          };};
+          try{
+            surface=sdk.createSurface({...opts,kind:'overlay-only'});
+            instrument();
+            const overlaySpaces=surface.snapshot([first,second]).bounds.map(b=>b.space);
+            const overlayAllocations=allocations;
+            window.Set=NativeSet;surface.destroy();
+
+            surface=sdk.createSurface(opts);
+            allocations=0;instrument();
+            const managedSpaces=surface.snapshot([first,second]).bounds.map(b=>b.space);
+            const managedAllocations=allocations;
+            return {overlaySpaces,overlayAllocations,managedSpaces,managedAllocations};
+          }finally{window.Set=NativeSet;surface?.destroy();second.remove();}
+        }''')
+        self.assertEqual(result['overlaySpaces'],['client','client'],result)
+        self.assertEqual(result['overlayAllocations'],0,result)
+        self.assertEqual(result['managedSpaces'],['scene','scene'],result)
+        self.assertEqual(result['managedAllocations'],1,result)
+
     def test_bad_insets_and_observer_errors_do_not_leak_ownership(self):
         self.assertEqual(self.page.evaluate("(()=>{try{sdk.createCamera({...options(),insets:{left:-1}})}catch(e){return e.diagnostic.code}})()"),'INVALID_SAFE_AREA')
         self.page.evaluate("()=>{const c=sdk.createCamera(options());c.surface.subscribe(()=>{throw new Error('host error')});c.surface.invalidate();c.destroy();}")
