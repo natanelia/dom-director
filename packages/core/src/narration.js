@@ -44,7 +44,8 @@ export class NarrationClock {
       // A legitimate shorter narration can hand back to visual time, but an
       // end event alone is not proof that any unrendered scene has completed.
       if(Number.isFinite(end)&&end>0&&Number.isFinite(value)&&Math.abs(value-end)<=100&&
-         Math.abs(end-this.last)<=250&&value<=this.origin+(this.now()-this.wall)*this.rate+200){
+         Math.abs(end-this.last)<=250&&value>=this.last-100&&
+         value<=this.origin+(this.now()-this.wall)*this.rate+200){
         this.epoch++;this.clearTimeout();this.authority='text';this.buffering=false;
         this.text.setTime(this.last);this.text.start();this.notify('narration-completed');
       }else this.fault('MEDIA_ENDED');
