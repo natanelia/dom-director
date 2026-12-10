@@ -237,3 +237,8 @@ test('repair rejects missing options and explicitly sensitive candidates',async(
   assert.equal(code(await proposeTargetRepair(tour())),'REPAIR_INVALID');
   assert.equal(code(await proposeTargetRepair(tour(),{alias:'button',replacement:'app.secret',reason:'Move'},[{id:'app.secret',sensitivity:'secret'}])),'TARGET_DENIED');
 });
+
+test('repair rejects an ambiguous replacement even when only one match is public',async()=>{
+  const catalog=[{id:'app.new'},{id:'app.new',sensitivity:'secret'}];
+  assert.equal(code(await proposeTargetRepair(tour(),{alias:'button',replacement:'app.new',reason:'Move'},catalog)),'TARGET_DENIED');
+});

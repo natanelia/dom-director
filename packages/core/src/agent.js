@@ -191,7 +191,8 @@ export async function proposeTargetRepair(input,options={},approvedCatalog=[]){
     requireValue(validId(alias)&&Object.hasOwn(script.targets,alias)&&validId(replacement)&&typeof reason==='string'&&reason.length>0&&reason.length<=1000,
       'REPAIR_INVALID','A declared alias, replacement ID and bounded reason are required.');
     const catalog=cloneData(approvedCatalog);
-    requireValue(Array.isArray(catalog)&&catalog.length<=1000&&catalog.filter(t=>t.id===replacement&&(!t.sensitivity||t.sensitivity==='public')).length===1&&catalog.filter(t=>t.id===replacement).length===1,
+    const matches=Array.isArray(catalog)&&catalog.length<=1000?catalog.filter(t=>t.id===replacement):[];
+    requireValue(matches.length===1&&(!matches[0].sensitivity||matches[0].sensitivity==='public'),
       'TARGET_DENIED','Select exactly one explicitly approved target.');
     const from=script.targets[alias].ref;requireValue(from!==replacement,'REPAIR_UNCHANGED','The target binding is unchanged.');
     return {ok:true,value:freezeData({scriptId:script.id,baseHash:await fingerprint(script),requiresHostReview:true,
