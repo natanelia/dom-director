@@ -22,6 +22,31 @@ function fixture(options={}){
 const code=result=>result.diagnostics?.[0].code;
 const tick=()=>new Promise(r=>setImmediate(r));
 
+test('capability catalogs reject malformed entries with a stable agent diagnostic',()=>{
+  for(const capabilities of [
+    {actions:[null],conditions:[]},
+    {actions:[[]],conditions:[]},
+    {actions:[42],conditions:[]},
+    {actions:[],conditions:[null]},
+    {actions:[],conditions:[[]]},
+    {actions:[],conditions:[42]},
+  ]){
+    assert.throws(()=>fixture({capabilities}),failure=>failure.diagnostic?.code==='AGENT_OPTIONS');
+  }
+});
+
+test('capability discovery preserves valid action and condition metadata',async()=>{
+  const capabilities={
+    actions:[{id:'save',label:'Save changes',impact:'persistent'}],
+    conditions:[{id:'saved',label:'Changes saved',evidence:'domain'}],
+  };
+  const f=fixture({capabilities});
+  const result=await f.send('getCapabilities');
+  assert.equal(result.ok,true);
+  assert.deepEqual(result.value.capabilities,capabilities);
+  f.bridge.destroy();
+});
+
 test('default policy denies even inspection',async()=>{
   const f=fixture({authorize:undefined});assert.equal(code(await f.send('inspect')),'CAPABILITY_DENIED');assert.equal(f.calls.length,0);f.bridge.destroy();
 });
