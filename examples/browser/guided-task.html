@@ -149,6 +149,7 @@
       form.removeEventListener('focusin', preserveUserControl);
       form.removeEventListener('pointerdown', preserveUserControl);
       start.removeEventListener('click', startGuide);
+      removeEventListener('pagehide', handlePageHide);
       unsubscribe();
       controls?.destroy();
       director?.destroy();
@@ -160,11 +161,12 @@
     form.addEventListener('submit', submitSelection);
     form.addEventListener('focusin', preserveUserControl);
     form.addEventListener('pointerdown', preserveUserControl);
-    // Keep the live instance intact when the browser places this page in BFCache.
-    // A non-persisted pagehide means the document is leaving permanently.
-    addEventListener('pagehide', event => {
+    // Keep the live instance intact in BFCache, but release the listener when
+    // the host explicitly destroys this example or the page leaves permanently.
+    function handlePageHide(event) {
       if (!event.persisted) destroy();
-    });
+    }
+    addEventListener('pagehide', handlePageHide);
 
     try {
       const response = await fetch('../guided-task.tour.json');
