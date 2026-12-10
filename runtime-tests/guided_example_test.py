@@ -78,7 +78,7 @@ class GuidedTaskExampleTests(BrowserFixture):
 
     def test_manual_destroy_removes_pagehide_listener(self):
         self.page.goto('about:blank')
-        self.page.add_init_script("""() => {
+        self.page.add_init_script("""(() => {
             const listeners = new Set();
             const add = window.addEventListener.bind(window);
             const remove = window.removeEventListener.bind(window);
@@ -93,7 +93,7 @@ class GuidedTaskExampleTests(BrowserFixture):
             Object.defineProperty(window, '__pagehideListenerCount', {
                 get: () => listeners.size
             });
-        }""")
+        })()""")
         self.page.goto(f'http://127.0.0.1:{self.server.server_port}/examples/browser/guided-task.html')
         self.page.wait_for_function("document.documentElement.dataset.exampleReady === 'true'")
         self.assertEqual(self.page.locator('#example-error').text_content(), '')
