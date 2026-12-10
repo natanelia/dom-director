@@ -25,7 +25,11 @@ const tick=()=>new Promise(r=>setImmediate(r));
 test('capability catalogs reject malformed entries with a stable agent diagnostic',()=>{
   for(const capabilities of [
     {actions:[null],conditions:[]},
+    {actions:[[]],conditions:[]},
+    {actions:[42],conditions:[]},
     {actions:[],conditions:[null]},
+    {actions:[],conditions:[[]]},
+    {actions:[],conditions:[42]},
   ]){
     assert.throws(()=>fixture({capabilities}),failure=>failure.diagnostic?.code==='AGENT_OPTIONS');
   }
