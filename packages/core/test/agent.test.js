@@ -22,6 +22,15 @@ function fixture(options={}){
 const code=result=>result.diagnostics?.[0].code;
 const tick=()=>new Promise(r=>setImmediate(r));
 
+test('capability catalogs reject malformed entries with a stable agent diagnostic',()=>{
+  for(const capabilities of [
+    {actions:[null],conditions:[]},
+    {actions:[],conditions:[null]},
+  ]){
+    assert.throws(()=>fixture({capabilities}),failure=>failure.diagnostic?.code==='AGENT_OPTIONS');
+  }
+});
+
 test('default policy denies even inspection',async()=>{
   const f=fixture({authorize:undefined});assert.equal(code(await f.send('inspect')),'CAPABILITY_DENIED');assert.equal(f.calls.length,0);f.bridge.destroy();
 });
