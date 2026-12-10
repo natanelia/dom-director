@@ -8,6 +8,7 @@ import math
 import os
 import unittest
 from browser_test import StudioTests
+from dom_director_browser_trace import install_transport_trace, transport_trace
 
 
 PIXELS = """canvas => {
@@ -498,8 +499,15 @@ class EarthDemoTests(EarthAssertions, StudioTests):
         self.page.wait_for_timeout(180)
         self.assertNotEqual(self.pixels(), moving_pixels,
                             'The globe should turn through intermediate frames, not snap at the action.')
+        install_transport_trace(self.page)
         self.page.locator('#play').click()
-        self.page.wait_for_function("document.querySelector('#stage').dataset.status==='paused'")
+        try:
+            self.page.wait_for_function("document.querySelector('#stage').dataset.status==='paused'")
+        except Exception as error:
+            raise AssertionError(
+                "The real Earth transport click did not reach paused state; "
+                f"trace={transport_trace(self.page)}"
+            ) from error
         paused_pixels, paused_camera = self.pixels(), self.page.evaluate(camera)
         paused_time, committed = self.page.locator('#seek').input_value(), self.earth_state()
         self.page.wait_for_timeout(350)
