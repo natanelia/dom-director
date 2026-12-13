@@ -1,6 +1,6 @@
 # Contributing
 
-Start with [AGENTS.md](AGENTS.md) and the [release-candidate report](docs/release-candidate.md). Keep PRs focused, preserve the controlled-surface and host-permission contracts, and record evidence rather than claiming broad compatibility.
+Start with the [project README](README.md) and [release-candidate report](docs/release-candidate.md). Keep PRs focused, preserve the controlled-surface and host-permission contracts, and record evidence rather than claiming broad compatibility.
 
 ## Fast checks
 
