@@ -3,6 +3,25 @@ from harness import BrowserFixture
 
 
 class GuidedTaskExampleTests(BrowserFixture):
+    def install_pagehide_listener_counter(self):
+        self.page.goto('about:blank')
+        self.page.add_init_script("""(() => {
+            const listeners = new Set();
+            const add = window.addEventListener.bind(window);
+            const remove = window.removeEventListener.bind(window);
+            window.addEventListener = (type, listener, options) => {
+                if (type === 'pagehide') listeners.add(listener);
+                return add(type, listener, options);
+            };
+            window.removeEventListener = (type, listener, options) => {
+                if (type === 'pagehide') listeners.delete(listener);
+                return remove(type, listener, options);
+            };
+            Object.defineProperty(window, '__pagehideListenerCount', {
+                get: () => listeners.size
+            });
+        })()""")
+
     def setUp(self):
         super().setUp()
         self.page.goto(f'http://127.0.0.1:{self.server.server_port}/examples/browser/guided-task.html')
@@ -74,6 +93,33 @@ class GuidedTaskExampleTests(BrowserFixture):
         self.page.evaluate('domDirectorExample.destroy()')
         self.assertEqual(self.page.evaluate('domDirectorExample.director.inspect().status'), 'destroyed')
         self.page.wait_for_function('domDirectorExample.observerCount === 0')
+        self.assertEqual(self.page.locator('[data-director-controls]').count(), 0)
+
+    def test_manual_destroy_removes_pagehide_listener(self):
+        self.install_pagehide_listener_counter()
+        self.page.goto(f'http://127.0.0.1:{self.server.server_port}/examples/browser/guided-task.html')
+        self.page.wait_for_function("document.documentElement.dataset.exampleReady === 'true'")
+        self.assertEqual(self.page.locator('#example-error').text_content(), '')
+        self.assertEqual(self.page.evaluate('window.__pagehideListenerCount'), 1)
+
+        self.page.evaluate('domDirectorExample.destroy()')
+        self.assertEqual(self.page.evaluate('window.__pagehideListenerCount'), 0)
+        self.assertEqual(self.page.evaluate('domDirectorExample.director.inspect().status'), 'destroyed')
+
+    def test_non_bfcache_pagehide_destroys_guide_and_releases_listener(self):
+        self.install_pagehide_listener_counter()
+        self.page.goto(f'http://127.0.0.1:{self.server.server_port}/examples/browser/guided-task.html')
+        self.page.wait_for_function("document.documentElement.dataset.exampleReady === 'true'")
+        self.assertEqual(self.page.evaluate('window.__pagehideListenerCount'), 1)
+
+        self.page.locator('#start-guide').click()
+        self.page.wait_for_function("domDirectorExample.director.inspect().waitingFor?.kind === 'gate'")
+        self.assertEqual(self.page.evaluate('domDirectorExample.observerCount'), 1)
+
+        self.page.evaluate("window.dispatchEvent(new PageTransitionEvent('pagehide', {persisted: false}))")
+        self.assertEqual(self.page.evaluate('window.__pagehideListenerCount'), 0)
+        self.assertEqual(self.page.evaluate('domDirectorExample.director.inspect().status'), 'destroyed')
+        self.assertEqual(self.page.evaluate('domDirectorExample.observerCount'), 0)
         self.assertEqual(self.page.locator('[data-director-controls]').count(), 0)
 
     def test_bfcache_lifecycle_and_navigation_leave_a_working_guide(self):
