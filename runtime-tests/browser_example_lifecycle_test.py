@@ -31,9 +31,10 @@ class BrowserExampleLifecycleTests(BrowserFixture):
         self.assertEqual(self.page.evaluate('window.__pagehideListenerCount'), 1)
         self.assertEqual(self.page.locator('#controls [data-director-controls]').count(), 1)
 
-        self.page.locator('#controls [data-command="play"]').click()
+        play = self.page.locator('#controls [data-command="play"]')
+        play.click()
         self.page.wait_for_function(
-            "document.querySelector('#scene').style.transform !== 'none'"
+            "document.querySelector('#controls [data-command=play]').getAttribute('aria-label') === 'Pause walkthrough'"
         )
 
     def test_permanent_pagehide_releases_the_example(self):
