@@ -23,13 +23,28 @@ export function mountControls(director,container){
   hintRegion.style.cssText=emptyHintStyle;
   const hintText=doc.createElement('p');hintText.dataset.directorHint='';hintText.hidden=true;hintRegion.append(hintText);
   root.append(toolbar,status,hintRegion,caption,progressLabel,position,choices,details);container.append(root);
-  const buttons={};let destroyed=false,description=null,choiceSignature='',lastStatus='',lastText='',hintScope=null,hintIndex=-1;
+  const buttons={};let destroyed=false,description=null,choiceSignature='',lastStatus='',lastText='',hintScope=null,hintIndex=-1,commandSerial=0,feedback=null;
   function on(el,name,callback,scope=cleanups){el.addEventListener(name,callback);scope.push(()=>el.removeEventListener(name,callback));}
   function clear(scope){for(const cleanup of scope.splice(0))cleanup();}
   function isCurrentControl(element){return !destroyed&&root.isConnected&&root.contains(element);}
   function onCurrent(el,name,callback,scope=cleanups){on(el,name,event=>{if(isCurrentControl(el))callback(event);},scope);}
-  function report(result){if(result&&typeof result.then==='function'){result.then(report,()=>{if(!destroyed)status.textContent='The host operation failed.';});return;}if(destroyed)return;if(result?.ok===false){status.textContent=result.diagnostics[0]?.message||'This command is unavailable.';lastStatus='';}else update();}
-  function button(id,label,callback){const button=doc.createElement('button');button.type='button';button.textContent=label;button.dataset.command=id;toolbar.append(button);onCurrent(button,'click',()=>report(callback()));buttons[id]=button;return button;}
+  function sameVisit(a,b){return a.runId===b.runId&&a.visitId===b.visitId;}
+  function report(callback){
+    const serial=++commandSerial,origin=director.inspect();
+    feedback=null;
+    function finish(message){
+      if(destroyed||!root.isConnected||serial!==commandSerial)return;
+      // A delayed rejection belongs only to the run/visit that issued it.
+      if(message&&sameVisit(origin,director.inspect()))feedback={runId:origin.runId,visitId:origin.visitId,message};
+      update();
+    }
+    const result=callback();
+    if(result&&typeof result.then==='function'){
+      update();
+      result.then(value=>finish(value?.ok===false?value.diagnostics[0]?.message||'This command is unavailable.':''),()=>finish('The host operation failed.'));
+    }else finish(result?.ok===false?result.diagnostics[0]?.message||'This command is unavailable.':'');
+  }
+  function button(id,label,callback){const button=doc.createElement('button');button.type='button';button.textContent=label;button.dataset.command=id;toolbar.append(button);onCurrent(button,'click',()=>report(callback));buttons[id]=button;return button;}
   button('play','Play',()=>['playing','buffering','waiting'].includes(director.inspect().status)?director.pause():director.play());
   button('stop','Stop',()=>director.stop());
   button('next','Next scene',()=>director.next());
@@ -38,7 +53,7 @@ export function mountControls(director,container){
   for(const value of [.5,.75,1,1.25,1.5,2]){const option=doc.createElement('option');option.value=String(value);option.textContent=value+'×';rate.append(option);}rate.value='1';rateLabel.append(rate);toolbar.append(rateLabel);
   const modeLabel=doc.createElement('label');modeLabel.textContent='Mode ';
   const modeSelect=doc.createElement('select');modeSelect.setAttribute('aria-label','Walkthrough mode');modeLabel.append(modeSelect);toolbar.append(modeLabel);
-  onCurrent(modeSelect,'change',()=>report(director.setMode(modeSelect.value)));
+  onCurrent(modeSelect,'change',()=>report(()=>director.setMode(modeSelect.value)));
   button('extend','More time',()=>director.extendWait());
   button('retry','Retry step',()=>director.retryBarrier());
   button('reset','Reset practice',()=>director.resetFixture());
@@ -67,13 +82,13 @@ export function mountControls(director,container){
   button('sound','Enable narration',()=>director.setNarrationEnabled(!director.inspect().narration?.enabled));
   button('captions','Captions on',()=>director.setCaptions(!director.inspect().captionsEnabled));
   button('motion','Reduce motion',()=>director.setReducedMotion(!director.inspect().reducedMotion));
-  onCurrent(rate,'change',()=>report(director.setRate(Number(rate.value))));
-  onCurrent(progress,'input',()=>report(director.seek({sceneId:director.inspect().sceneId,timeMs:Number(progress.value)})));
+  onCurrent(rate,'change',()=>report(()=>director.setRate(Number(rate.value))));
+  onCurrent(progress,'input',()=>report(()=>director.seek({sceneId:director.inspect().sceneId,timeMs:Number(progress.value)})));
   onCurrent(root,'keydown',event=>{
     if(event.target!==root||event.isComposing||event.altKey||event.ctrlKey||event.metaKey)return;
     if(event.code==='Space'){event.preventDefault();buttons.play.click();}
     else if(event.key==='ArrowRight'||event.key==='ArrowLeft'){
-      event.preventDefault();const state=director.inspect();report(director.seek({timeMs:Math.max(0,Math.min(state.durationMs,state.timeMs+(event.key==='ArrowRight'?5000:-5000)))}));
+      event.preventDefault();const state=director.inspect();report(()=>director.seek({timeMs:Math.max(0,Math.min(state.durationMs,state.timeMs+(event.key==='ArrowRight'?5000:-5000)))}));
     }
   });
   function appendTimedCaptions(section,scene){
@@ -90,7 +105,7 @@ export function mountControls(director,container){
           jump.type='button';jump.dataset.directorCaptionJump='';
           jump.textContent=time(cue.startMs)+(fraction?'.'+String(fraction).padStart(3,'0'):'')+' — '+cue.text;
           jump.style.cssText='max-width:100%;overflow-wrap:anywhere;white-space:pre-wrap;text-align:start';
-          onCurrent(jump,'click',()=>report(director.seek({sceneId:scene.id,timeMs:cue.startMs})),transcriptCleanups);
+          onCurrent(jump,'click',()=>report(()=>director.seek({sceneId:scene.id,timeMs:cue.startMs})),transcriptCleanups);
           item.append(jump);list.append(item);
         }
       }
@@ -109,12 +124,13 @@ export function mountControls(director,container){
     for(const scene of info.scenes){
       const section=doc.createElement('section'),heading=doc.createElement('h3'),paragraph=doc.createElement('p'),jump=doc.createElement('button');
       heading.textContent=scene.title;paragraph.textContent=scene.transcript||scene.summary;jump.type='button';jump.textContent='Go to '+scene.title;
-      onCurrent(jump,'click',()=>report(director.seek({sceneId:scene.id,timeMs:0})),transcriptCleanups);
+      onCurrent(jump,'click',()=>report(()=>director.seek({sceneId:scene.id,timeMs:0})),transcriptCleanups);
       section.append(heading,paragraph,jump);appendTimedCaptions(section,scene);transcript.append(section);
     }
   }
   function update(){
     if(destroyed)return;const state=director.inspect(),info=director.describe();if(info!==description)rebuild(info);
+    if(feedback&&!sameVisit(feedback,state))feedback=null;
     const available=!!state.sceneId&&state.status!=='destroyed';
     buttons.play.disabled=!available||!!state.pendingOperation;buttons.stop.disabled=!available;progress.disabled=!available||!!state.pendingOperation;rate.disabled=!available||!!state.pendingOperation;
     modeSelect.disabled=!available||!!state.pendingOperation;modeSelect.value=state.mode||'watch';
@@ -132,11 +148,12 @@ export function mountControls(director,container){
     position.value=`${time(state.timeMs)} / ${time(state.durationMs)} · current scene`;
     rate.value=String(state.rate||1);
     const scene=info?.scenes.find(scene=>scene.id===state.sceneId),message=state.pendingOperation?'Preparing '+state.pendingOperation+'…':state.waitingFor?.error?`Step paused (${state.waitingFor.error}). ${state.waitingFor.instruction}`:state.waitingFor?.instruction||`${scene?.title||'Walkthrough'}: ${state.narration?.error?'Narration unavailable. Continue without sound or retry.':state.status}${state.incomplete?' · some steps were skipped':''}`;
-    if(message!==lastStatus){status.textContent=message;lastStatus=message;}
+    const announcement=feedback?`${message} — ${feedback.message}`:message;
+    if(announcement!==lastStatus){status.textContent=announcement;lastStatus=announcement;}
     const text=state.caption||scene?.summary||'';if(text!==lastText){caption.textContent=text;lastText=text;}
     const signature=JSON.stringify(state.choices||[]);if(signature!==choiceSignature){
       clear(choiceCleanups);choices.replaceChildren();choiceSignature=signature;
-      for(const choice of state.choices||[]){const option=doc.createElement('button');option.type='button';option.textContent=choice.label;onCurrent(option,'click',()=>report(director.choose(choice.id)),choiceCleanups);choices.append(option);}
+      for(const choice of state.choices||[]){const option=doc.createElement('button');option.type='button';option.textContent=choice.label;onCurrent(option,'click',()=>report(()=>director.choose(choice.id)),choiceCleanups);choices.append(option);}
     }
   }
   const subscriptions=[director.on(update),director.onFrame(update)];update();

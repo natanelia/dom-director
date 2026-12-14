@@ -58,6 +58,50 @@ class GuidanceTests(BrowserFixture):
         result=self.page.evaluate('director.seek({timeMs:900})')
         self.assertFalse(result['ok']);self.assertEqual(result['diagnostics'][0]['code'],'SEEK_BARRIER')
         self.assertEqual(self.page.evaluate('clicks'),0)
+    def test_rejected_seek_restores_position_and_keeps_feedback_until_next_command(self):
+        expected=self.page.evaluate('director.seek({timeMs:900}).diagnostics[0].message')
+        slider=self.page.locator('[aria-label="Scene position"]')
+        status=self.page.locator('[data-director-controls] [role="status"]')
+        slider.evaluate("(el)=>{el.value='900';el.dispatchEvent(new Event('input',{bubbles:true}));}")
+        self.assertEqual(slider.input_value(),'0')
+        self.assertIn(expected,status.inner_text())
+        # Unrelated render notifications must not erase a rejection.
+        self.page.evaluate('controls.refresh();controls.refresh()')
+        self.assertIn(expected,status.inner_text())
+        self.page.locator('[data-command="captions"]').click()
+        self.assertNotIn(expected,status.inner_text())
+        self.assertEqual(self.page.evaluate('clicks'),0)
+    def test_denied_mode_feedback_preserves_actual_selection(self):
+        self.page.evaluate('granted=false')
+        mode=self.page.locator('[aria-label="Walkthrough mode"]')
+        status=self.page.locator('[data-director-controls] [role="status"]')
+        mode.select_option('guide')
+        self.page.wait_for_function('director.inspect().pendingOperation===null')
+        self.page.wait_for_function("""document.querySelector('[data-director-controls] [role="status"]').textContent.includes(' — ')""")
+        self.assertEqual(mode.input_value(),'watch')
+        failure=status.inner_text()
+        self.page.evaluate('controls.refresh()')
+        self.assertEqual(status.inner_text(),failure)
+        self.page.evaluate('granted=true')
+        mode.select_option('guide')
+        self.page.wait_for_function('director.inspect().mode==="guide"')
+        self.assertEqual(mode.input_value(),'guide')
+        self.assertNotIn(' — ',status.inner_text())
+    def test_cancelled_mode_does_not_overwrite_newer_stop_feedback(self):
+        self.page.evaluate("""director.destroy();controls.destroy();
+          guidance=sdk.createGuidance({authorize:()=>new Promise(resolve=>window.approveMode=resolve)});
+          const clean=structuredClone(tour);clean.scenes[0].cues=clean.scenes[0].cues.filter(c=>c.kind!=='gate');
+          director=sdk.createDirector({surface:options(),targets:{'app.save':()=>document.querySelector('#target')},guidance});
+          director.load(clean);controls=sdk.mountControls(director,document.body);""")
+        mode=self.page.locator('[aria-label="Walkthrough mode"]')
+        mode.select_option('guide')
+        self.page.wait_for_function('!!window.approveMode')
+        self.page.locator('[data-command="stop"]').click()
+        self.page.evaluate('''async()=>{approveMode(true);await new Promise(resolve=>setTimeout(resolve,0));}''')
+        status=self.page.locator('[data-director-controls] [role="status"]')
+        self.assertNotIn(' — ',status.inner_text())
+        self.assertEqual(mode.input_value(),'watch')
+        self.assertEqual(self.page.evaluate('director.inspect().pendingOperation'),None)
     def test_mode_and_fixture_reset_are_explicit_and_pause(self):
         result=self.page.evaluate('director.setMode("try")');self.assertTrue(result['ok'],result)
         self.assertEqual(self.page.evaluate('director.inspect().mode'),'try')
