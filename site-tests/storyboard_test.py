@@ -219,6 +219,15 @@ class StoryboardTests(unittest.TestCase):
         self.assertTrue(self.page.locator('#storyboard-remove').is_disabled())
         assert_focus('#storyboard-scenes button[aria-current="step"]')
 
+    def test_host_invalidation_recovers_focus_from_removed_scene(self):
+        selected = self.page.locator('#storyboard-scenes button[aria-current="step"]')
+        selected.focus()
+        # A host may invalidate after replacing the JSON while focus is in the editor.
+        self.page.locator('#agent-script').dispatch_event('input')
+        self.assertEqual(self.page.locator('#storyboard-scenes button').count(), 0)
+        self.assertTrue(self.page.locator('#storyboard-import').evaluate(
+            '(element) => element === document.activeElement'))
+
     def test_raw_json_invalidation_does_not_steal_host_focus(self):
         raw = self.page.locator('#agent-script')
         raw.focus()
