@@ -136,6 +136,197 @@ class PlayerTests(BrowserFixture):
         for k in a:self.assertAlmostEqual(a[k],b[k],delta=.02)
         self.assertEqual(self.page.evaluate('clicks'),0)
         self.page.locator('#target').click();self.assertEqual(self.page.evaluate('clicks'),1)
+    def test_rate_change_from_barrier_completion_keeps_camera_clock_running(self):
+        self.page.emulate_media(reduced_motion='no-preference')
+        result=self.page.evaluate('''async()=>{
+          const script=structuredClone(tour);
+          script.capabilities=['condition:ready'];
+          script.scenes[0].cues=[
+            {id:'camera',kind:'camera',at:0,durationMs:1000,target:'save',maxScale:2},
+            {id:'gate',kind:'gate',at:200,conditionRef:'ready',timeoutMs:1000,instruction:'Ready?'}];
+          let now=0,serial=0,calls=0,resolve,change;
+          const queue=new Map(),scheduler={now:()=>now,request:fn=>{queue.set(++serial,fn);return serial;},cancel:id=>queue.delete(id)};
+          function advance(ms){
+            now+=ms;const pending=[...queue.values()];queue.clear();pending.forEach(fn=>fn());
+          }
+          window.director=sdk.createDirector({surface:options(),targets:{'app.save':()=>document.querySelector('#target')},
+            scheduler,barriers:{enter(){calls++;return new Promise(r=>{resolve=r;});}}});
+          const diagnostics=[];
+          director.on(event=>{
+            if(event.type==='condition-satisfied')change=director.setRate(2);
+            if(event.detail?.diagnostic)diagnostics.push(event.detail.diagnostic.code);
+          });
+          const loaded=director.load(script),played=director.play();
+          advance(250);await Promise.resolve();
+          const waiting=director.inspect();advance(250);resolve({completed:true});
+          await new Promise(r=>setTimeout(r,0));
+          const before={state:director.inspect(),pose:{...director.surface.pose}};
+          advance(100);
+          const after={state:director.inspect(),pose:{...director.surface.pose}};
+          director.pause();advance(100);const paused=director.inspect();
+          director.destroy();return {loaded,played,waiting,change,before,after,paused,calls,diagnostics,pending:queue.size};
+        }''')
+        self.assertTrue(result['loaded']['ok'],result)
+        self.assertTrue(result['played']['ok'],result)
+        self.assertEqual(result['waiting']['status'],'waiting',result)
+        self.assertTrue(result['change']['ok'],result)
+        self.assertEqual(result['before']['state']['timeMs'],200,result)
+        self.assertEqual(result['after']['state']['status'],'playing',result)
+        self.assertEqual(result['after']['state']['timeMs'],400,result)
+        self.assertGreater(result['after']['pose']['scale'],result['before']['pose']['scale'],result)
+        self.assertEqual(result['paused']['timeMs'],400,result)
+        self.assertEqual(result['calls'],1,result)
+        self.assertEqual(result['diagnostics'],[],result)
+        self.assertEqual(result['pending'],0,result)
+    def test_barrier_at_scene_end_allows_rate_change_then_pause_before_successor(self):
+        self.page.emulate_media(reduced_motion='no-preference')
+        result=self.page.evaluate('''async()=>{
+          const script=structuredClone(tour);
+          script.capabilities=['condition:ready'];
+          script.scenes=[
+            {id:'intro',title:'Introduction',summary:'First scene',durationMs:1000,next:'next',cues:[
+              {id:'gate',kind:'gate',at:1000,conditionRef:'ready',timeoutMs:1000,instruction:'Ready?'}]},
+            {id:'next',title:'Close-up',summary:'Focus on the real control',durationMs:1000,cues:[
+              {id:'camera',kind:'camera',at:0,durationMs:1000,target:'save',maxScale:2}]}
+          ];
+          let now=0,serial=0,resolve,calls=0,change,paused;
+          const queue=new Map(),scheduler={now:()=>now,request:fn=>{queue.set(++serial,fn);return serial;},cancel:id=>queue.delete(id)};
+          function advance(ms){
+            now+=ms;const pending=[...queue.values()];queue.clear();pending.forEach(fn=>fn());
+          }
+          window.director=sdk.createDirector({surface:options(),targets:{'app.save':()=>document.querySelector('#target')},scheduler,
+            barriers:{enter(){calls++;return new Promise(r=>{resolve=r;});}}});
+          const completions=[],diagnostics=[];
+          director.on(event=>{
+            if(event.type==='condition-satisfied'){change=director.setRate(2);paused=director.pause();}
+            if(event.type==='scene-completed')completions.push(event.sceneId);
+            if(event.detail?.diagnostic)diagnostics.push(event.detail.diagnostic.code);
+          });
+          const loaded=director.load(script),played=director.play();
+          advance(1000);await Promise.resolve();
+          const waiting=director.inspect();resolve({completed:true});
+          await new Promise(r=>setTimeout(r,0));
+          const before={state:director.inspect(),pose:{...director.surface.pose}};
+          advance(100);
+          const frozen={state:director.inspect(),pose:{...director.surface.pose},completions:[...completions]};
+          const resumed=director.play();
+          const successor={state:director.inspect(),pose:{...director.surface.pose}};
+          advance(100);
+          const after={state:director.inspect(),pose:{...director.surface.pose}};
+          director.destroy();
+          return {loaded,played,waiting,change,paused,before,frozen,resumed,successor,after,calls,completions,diagnostics,pending:queue.size};
+        }''')
+        for command in ['loaded','played','change','paused','resumed']:
+            self.assertTrue(result[command]['ok'],result)
+        self.assertEqual(result['waiting']['status'],'waiting',result)
+        self.assertEqual(result['before']['state']['sceneId'],'intro',result)
+        self.assertEqual(result['before']['state']['status'],'paused',result)
+        self.assertEqual(result['before']['state']['timeMs'],1000,result)
+        self.assertEqual(result['frozen']['state']['timeMs'],1000,result)
+        self.assertEqual(result['frozen']['pose'],result['before']['pose'],result)
+        self.assertEqual(result['frozen']['completions'],[],result)
+        self.assertEqual(result['successor']['state']['sceneId'],'next',result)
+        self.assertEqual(result['successor']['state']['timeMs'],0,result)
+        self.assertEqual(result['after']['state']['timeMs'],200,result)
+        self.assertGreater(result['after']['pose']['scale'],result['successor']['pose']['scale'],result)
+        self.assertEqual(result['completions'],['intro'],result)
+        self.assertEqual(result['calls'],1,result)
+        self.assertEqual(result['diagnostics'],[],result)
+        self.assertEqual(result['pending'],0,result)
+    def test_rate_change_from_scene_completion_keeps_successor_camera_advancing(self):
+        self.page.emulate_media(reduced_motion='no-preference')
+        result=self.page.evaluate('''()=>{
+          const script=structuredClone(tour);
+          script.scenes=[
+            {id:'intro',title:'Introduction',summary:'First scene',durationMs:1000,next:'next',cues:[]},
+            {id:'next',title:'Close-up',summary:'Focus on the real control',durationMs:1000,cues:[
+              {id:'camera',kind:'camera',at:0,durationMs:1000,target:'save',maxScale:2}]}
+          ];
+          let now=0,serial=0,change;
+          const queue=new Map(),scheduler={now:()=>now,request:fn=>{queue.set(++serial,fn);return serial;},cancel:id=>queue.delete(id)};
+          function advance(ms){
+            now+=ms;const pending=[...queue.values()];queue.clear();pending.forEach(fn=>fn());
+          }
+          window.director=sdk.createDirector({surface:options(),targets:{'app.save':()=>document.querySelector('#target')},scheduler});
+          const completions=[],diagnostics=[];
+          director.on(event=>{
+            if(event.type==='scene-completed'){
+              completions.push(event.sceneId);
+              if(completions.length===1)change=director.setRate(2);
+            }
+            if(event.detail?.diagnostic)diagnostics.push(event.detail.diagnostic.code);
+          });
+          const loaded=director.load(script),played=director.play();
+          advance(1000);
+          const before={state:director.inspect(),pose:{...director.surface.pose}};
+          advance(100);
+          const after={state:director.inspect(),pose:{...director.surface.pose}};
+          director.pause();advance(100);const paused=director.inspect();
+          director.destroy();return {loaded,played,change,before,after,paused,completions,diagnostics,pending:queue.size};
+        }''')
+        self.assertTrue(result['loaded']['ok'],result)
+        self.assertTrue(result['played']['ok'],result)
+        self.assertTrue(result['change']['ok'],result)
+        self.assertEqual(result['completions'],['intro'],result)
+        self.assertEqual(result['before']['state']['sceneId'],'next',result)
+        self.assertEqual(result['before']['state']['timeMs'],0,result)
+        self.assertEqual(result['after']['state']['status'],'playing',result)
+        self.assertEqual(result['after']['state']['timeMs'],200,result)
+        self.assertGreater(result['after']['pose']['scale'],result['before']['pose']['scale'],result)
+        self.assertEqual(result['paused']['timeMs'],200,result)
+        self.assertEqual(result['diagnostics'],[],result)
+        self.assertEqual(result['pending'],0,result)
+    def test_rate_change_from_skipped_gate_keeps_successor_camera_advancing(self):
+        self.page.emulate_media(reduced_motion='no-preference')
+        result=self.page.evaluate('''async()=>{
+          const script=structuredClone(tour);
+          script.capabilities=['condition:ready'];
+          script.scenes=[
+            {id:'intro',title:'Introduction',summary:'First scene',durationMs:1000,next:'next',cues:[
+              {id:'gate',kind:'gate',at:200,conditionRef:'ready',timeoutMs:1000,instruction:'Ready?',onTimeout:'skip-scene'}]},
+            {id:'next',title:'Close-up',summary:'Focus on the real control',durationMs:1000,cues:[
+              {id:'camera',kind:'camera',at:0,durationMs:1000,target:'save',maxScale:2}]}
+          ];
+          let now=0,serial=0,change,resolve,calls=0;
+          const queue=new Map(),scheduler={now:()=>now,request:fn=>{queue.set(++serial,fn);return serial;},cancel:id=>queue.delete(id)};
+          function advance(ms){
+            now+=ms;const pending=[...queue.values()];queue.clear();pending.forEach(fn=>fn());
+          }
+          window.director=sdk.createDirector({surface:options(),targets:{'app.save':()=>document.querySelector('#target')},scheduler,
+            barriers:{enter(){calls++;return new Promise(r=>{resolve=r;});}}});
+          const completions=[],diagnostics=[];
+          director.on(event=>{
+            if(event.type==='condition-skipped'){
+              completions.push(event.sceneId);
+              if(completions.length===1)change=director.setRate(2);
+            }
+            if(event.detail?.diagnostic)diagnostics.push(event.detail.diagnostic.code);
+          });
+          const loaded=director.load(script),played=director.play();
+          advance(250);await Promise.resolve();
+          const waiting=director.inspect();resolve({skipScene:true});
+          await new Promise(r=>setTimeout(r,0));
+          const before={state:director.inspect(),pose:{...director.surface.pose}};
+          advance(100);
+          const after={state:director.inspect(),pose:{...director.surface.pose}};
+          director.pause();advance(100);const paused=director.inspect();
+          director.destroy();return {loaded,played,change,before,after,paused,completions,diagnostics,waiting,calls,pending:queue.size};
+        }''')
+        self.assertTrue(result['loaded']['ok'],result)
+        self.assertTrue(result['played']['ok'],result)
+        self.assertTrue(result['change']['ok'],result)
+        self.assertEqual(result['waiting']['status'],'waiting',result)
+        self.assertEqual(result['calls'],1,result)
+        self.assertEqual(result['completions'],['intro'],result)
+        self.assertTrue(result['before']['state']['incomplete'],result)
+        self.assertEqual(result['before']['state']['sceneId'],'next',result)
+        self.assertEqual(result['before']['state']['timeMs'],0,result)
+        self.assertEqual(result['after']['state']['status'],'playing',result)
+        self.assertEqual(result['after']['state']['timeMs'],200,result)
+        self.assertGreater(result['after']['pose']['scale'],result['before']['pose']['scale'],result)
+        self.assertEqual(result['paused']['timeMs'],200,result)
+        self.assertEqual(result['diagnostics'],[],result)
+        self.assertEqual(result['pending'],0,result)
     def test_annotations_never_interpret_markup(self):
         self.prepare();self.page.evaluate('director.seek({timeMs:800})')
         note=self.page.locator('[data-director-overlay] [data-kind="annotation"]')

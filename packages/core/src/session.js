@@ -8,7 +8,7 @@ export class Session {
     this.plan=plan;this.clock=clock||new TimelineClock(now);this.mode=mode;this.barriers=barriers;
     this.onEvent=onEvent;this.onFrame=onFrame;this.runId='run.'+(++serial);this.revision=0;this.sequence=0;
     this.path=[{sceneId:plan.entryScene,visitId:'visit.1'}];this.cursor=0;this.time=0;
-    this.reasons=new Set(['user']);this.resolved=new Set();this.skipped=new Set();this.pending=null;this.epoch=0;this.controlEpoch=0;this.destroyed=false;this.ready=true;
+    this.reasons=new Set(['user']);this.resolved=new Set();this.skipped=new Set();this.pending=null;this.barrierResumePending=false;this.sceneBoundaryControl=null;this.epoch=0;this.controlEpoch=0;this.destroyed=false;this.ready=true;
     this.clock.setScene(this.scene);this.emit('prepared');
   }
   get scene(){return this.plan.scenes[this.path[this.cursor].sceneId];}
@@ -21,16 +21,23 @@ export class Session {
     path:this.path.slice(0,this.cursor+1).map(v=>({...v})),waitingFor:this.pending?{cueId:this.pending.cue.id,kind:this.pending.cue.kind,instruction:this.pending.cue.instruction||'Waiting for the host operation.',hints:this.barriers?.hints?.(this.pending.cue.conditionRef)||[],error:this.pending.error||null}:null,
     incomplete:this.skipped.size>0,choices:this.reasons.has('choice')?(this.scene.choices||[]).map(c=>({...c})):[],reasons:[...this.reasons],nominalDurationMs:this.path.slice(0,this.cursor+1).reduce((n,v)=>n+this.plan.scenes[v.sceneId].durationMs,0)});}
   emit(type,detail={}){this.revision++;try{this.onEvent(Object.freeze({type,sequence:++this.sequence,...this.inspect(),detail}));}catch{/* Host observers cannot break cleanup or playback. */}}
+  // The boundary clock is already paused. Rate-only observers must not
+  // resample it or invalidate the transition; other controls still can.
+  emitSceneBoundary(type,detail){
+    const previous=this.sceneBoundaryControl;
+    this.sceneBoundaryControl=this.controlEpoch;
+    try{this.emit(type,detail);}finally{this.sceneBoundaryControl=previous;}
+  }
   frame(){if(!this.destroyed)this.onFrame(this.inspect());}
   key(cue,visit=this.path[this.cursor]){return visit.visitId+'/'+cue.id;}
   firstBarrier(scene,time,visit){return scene.cues.find(c=>(c.kind==='action'||c.kind==='gate')&&c.atMs<=time&&!this.resolved.has(this.key(c,visit)));}
-  cancelPending(){this.epoch++;if(this.pending){this.pending.controller.abort();this.pending=null;}this.reasons.delete('barrier');}
+  cancelPending(){this.epoch++;this.barrierResumePending=false;if(this.pending){this.pending.controller.abort();this.pending=null;}this.reasons.delete('barrier');}
   play(){
     this.live();this.controlEpoch++;this.ready=false;
     if(this.reasons.has('complete')){this.seek({sceneId:this.plan.entryScene,timeMs:0});this.reasons.delete('complete');}
     this.reasons.delete('user');this.reasons.delete('hidden');
     if(this.reasons.has('step')){this.reasons.delete('step');this.enter(this.scene.next);}
-    if(this.running){this.clock.setTime(this.time);this.clock.start();this.emit('playback-started');this.tick();}
+    if(this.running){this.barrierResumePending=false;this.clock.setTime(this.time);this.clock.start();this.emit('playback-started');this.tick();}
     else this.emit('playback-blocked');return this.inspect();
   }
   pause(reason='user'){
@@ -44,7 +51,8 @@ export class Session {
     if(cue){this.time=cue.atMs;this.clock.pause();this.clock.setTime(this.time);this.enterBarrier(cue);this.frame();return;}
     this.time=next;this.frame();
     if(this.time>=this.scene.durationMs&&this.running&&controlEpoch===this.controlEpoch){
-      this.clock.pause();this.emit('scene-completed');
+      this.clock.pause();
+      this.emitSceneBoundary('scene-completed');
       if(this.destroyed||!this.running||controlEpoch!==this.controlEpoch)return;
       if(this.scene.choices){this.reasons.add('choice');this.emit('choice-required');}
       else if(this.scene.next){if(this.mode==='guide'){this.reasons.add('step');this.emit('step-required');}else{this.enter(this.scene.next);if(this.running)this.clock.start();}}
@@ -63,6 +71,7 @@ export class Session {
     this.pending={cue,controller};this.emit('gate-entered',{cueId:cue.id,kind:cue.kind});
     if(!this.barriers){this.emit('diagnostic',{diagnostic:new DirectorError('CAPABILITY_UNAVAILABLE','A host barrier adapter is required.').diagnostic});return;}
     const context={runId:this.runId,sceneId:this.scene.id,visitId:this.path[this.cursor].visitId,mode:this.mode,script:this.plan.script,revision:this.revision};
+    let continuationEpoch=epoch;
     Promise.resolve().then(()=>{requireValue(!controller.signal.aborted&&epoch===this.epoch,'CANCELLED','Operation was cancelled.');return this.barriers.enter(cue,context,controller.signal);}).then(result=>{
       if(this.destroyed||epoch!==this.epoch||controller.signal.aborted)return;
       const skipping=result?.skipScene===true;
@@ -70,13 +79,28 @@ export class Session {
       if(skipping)requireValue(cue.kind==='gate'&&cue.onTimeout==='skip-scene','INVALID_SKIP','This cue cannot skip a scene.');
       if(skipping)this.skipped.add(this.key(cue));
       this.resolved.add(this.key(cue));this.pending=null;this.reasons.delete('barrier');
+      // Completion observers own the first opportunity to pause or navigate.
+      // A rate change alone must not strand the clock; an explicit play or
+      // cancellation takes ownership of resumption instead.
       const control=this.controlEpoch;
-      this.emit(skipping?'condition-skipped':cue.kind==='gate'?'condition-satisfied':'action-completed',{cueId:cue.id});
-      if(this.destroyed||control!==this.controlEpoch)return;
-      if(skipping){if(this.scene.next)this.enter(this.scene.next);else{this.reasons.add('complete');this.emit('completed');}}
-      if(this.running){this.clock.setTime(this.time);this.clock.start();}this.frame();
+      this.barrierResumePending=!skipping;
+      if(skipping)this.emitSceneBoundary('condition-skipped',{cueId:cue.id});
+      else this.emit(cue.kind==='gate'?'condition-satisfied':'action-completed',{cueId:cue.id});
+      const resume=this.barrierResumePending;this.barrierResumePending=false;
+      if(this.destroyed||epoch!==this.epoch||(!resume&&control!==this.controlEpoch))return;
+      if(skipping){
+        // Entering the successor cancels the old epoch even on a clock failure.
+        // Only that successor, not a later observer-driven run, owns the error.
+        if(this.scene.next){continuationEpoch++;this.enter(this.scene.next);}
+        else{this.reasons.add('complete');this.emit('completed');}
+        if(this.destroyed||continuationEpoch!==this.epoch)return;
+      }
+      if(this.running){this.clock.setTime(this.time);this.clock.start();}
+      if(control===this.controlEpoch)this.frame();
     }).catch(error=>{
-      if(this.destroyed||epoch!==this.epoch||controller.signal.aborted)return;
+      if(this.destroyed||continuationEpoch!==this.epoch||controller.signal.aborted)return;
+      // A clock or frame failure after resolution is not a retryable host barrier.
+      if(!this.pending){this.fail(error);return;}
       this.pending.error=diagnostic(error).code;this.reasons.add('user');this.emit('diagnostic',{diagnostic:diagnostic(error)});this.frame();
     });
   }
@@ -105,7 +129,12 @@ export class Session {
     this.reasons.delete('choice');this.enter(choice.next);if(this.running)this.clock.start();this.emit('choice-selected');return this.inspect();
   }
   next(){this.live();this.controlEpoch++;requireValue(this.reasons.has('step'),'STEP_UNAVAILABLE','No scene boundary is waiting.');this.reasons.delete('step');this.enter(this.scene.next);if(this.running)this.clock.start();return this.inspect();}
-  setRate(rate){this.live();requireValue(Number.isFinite(rate)&&rate>=.25&&rate<=4,'INVALID_RATE','Playback rate must be between 0.25 and 4.');this.controlEpoch++;if(this.running)this.tick();this.clock.setRate(rate);this.clock.setTime(this.time);this.emit('rate-changed');}
+  setRate(rate){this.live();requireValue(Number.isFinite(rate)&&rate>=.25&&rate<=4,'INVALID_RATE','Playback rate must be between 0.25 and 4.');// Resampling a paused scene boundary from its observer could recursively
+    // complete the scene or override the explicit skip transition.
+    // An ordinary completion observer also runs with the clock paused.
+    // Do not sample past its barrier before the observer can interrupt.
+    if(this.sceneBoundaryControl!==this.controlEpoch&&!this.barrierResumePending){this.controlEpoch++;if(this.running)this.tick();}
+    this.clock.setRate(rate);this.clock.setTime(this.time);this.emit('rate-changed');}
   extendWait(){this.live();this.controlEpoch++;requireValue(this.pending?.cue.kind==='gate','GATE_UNAVAILABLE','Only a condition wait can be extended.');const cue=this.pending.cue;this.cancelPending();this.reasons.delete('user');this.enterBarrier(cue);}
   retryBarrier(){
     this.live();this.controlEpoch++;requireValue(this.pending?.error,'BARRIER_UNAVAILABLE','Only a failed host operation can be retried.');
