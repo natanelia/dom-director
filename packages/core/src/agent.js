@@ -32,12 +32,12 @@ function catalogData(input) {
   requireValue(data&&Array.isArray(data.actions)&&Array.isArray(data.conditions)&&data.actions.length<=100&&data.conditions.length<=100,
     'AGENT_OPTIONS','Capability catalogs must be bounded lists.');
   const actions=data.actions.map(a=>{
-    requireValue(validId(a.id)&&typeof a.label==='string'&&a.label.length>0&&a.label.length<=200&&['read','ephemeral','persistent'].includes(a.impact),
+    requireValue(a&&typeof a==='object'&&!Array.isArray(a)&&validId(a.id)&&typeof a.label==='string'&&a.label.length>0&&a.label.length<=200&&['read','ephemeral','persistent'].includes(a.impact),
       'AGENT_OPTIONS','Invalid action metadata.');
     return {id:a.id,label:a.label,impact:a.impact};
   });
   const conditions=data.conditions.map(c=>{
-    requireValue(validId(c.id)&&typeof c.label==='string'&&c.label.length>0&&c.label.length<=200&&['acknowledgment','ui','domain','server'].includes(c.evidence),
+    requireValue(c&&typeof c==='object'&&!Array.isArray(c)&&validId(c.id)&&typeof c.label==='string'&&c.label.length>0&&c.label.length<=200&&['acknowledgment','ui','domain','server'].includes(c.evidence),
       'AGENT_OPTIONS','Invalid condition metadata.');
     return {id:c.id,label:c.label,evidence:c.evidence};
   });
