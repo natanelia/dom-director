@@ -30,3 +30,8 @@ test('a natural end rejects a media timestamp behind the last trusted sample',as
   assert.equal(f.clock.error,'MEDIA_ENDED');assert.equal(f.clock.authority,'audio');assert.equal(f.clock.read(),1000);
   f.clock.destroy();
 });
+test('a short clip cannot hand off from a negative media timestamp',async()=>{
+  const f=fixture();f.clock.start();await Promise.resolve();
+  f.audio.duration=.05;f.audio.currentTime=-.01;f.audio.ended=true;f.audio.dispatchEvent(new Event('ended'));
+  assert.equal(f.clock.error,'MEDIA_ENDED');assert.equal(f.clock.read(),0);f.clock.destroy();
+});

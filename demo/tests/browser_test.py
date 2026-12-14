@@ -186,13 +186,46 @@ class BrowserTests(unittest.TestCase):
                 return Promise.resolve();
             };
         }""",fault)
+    def install_transport_trace(self,selector):
+        self.page.evaluate("""selector => {
+            const events=[];
+            const sample=()=> {
+                const button=document.querySelector(selector),stage=document.querySelector('#stage');
+                const seek=document.querySelector('#seek'),r=button?.getBoundingClientRect();
+                const hit=r&&document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);
+                return {at:performance.now(),status:stage?.dataset.status,state:stage?.dataset.state,
+                    scene:stage?.dataset.scene,time:seek?.value,label:button?.getAttribute('aria-label'),
+                    disabled:button?.disabled,hidden:document.hidden,
+                    hit:hit?.closest('button')?.id??null,
+                    rect:r?[r.x,r.y,r.width,r.height]:null};
+            };
+            const record=(kind,event)=> {
+                events.push({kind,target:event?.target?.id??null,trusted:event?.isTrusted??null,...sample()});
+                if(events.length>64)events.shift();
+            };
+            for(const name of ['pointerdown','pointerup','pointercancel','click','focusin','wheel','visibilitychange']) {
+                document.addEventListener(name,event=>{
+                    if(name==='visibilitychange'||event.target?.closest?.(selector)) {
+                        record(name,event);
+                        if(name==='click')queueMicrotask(()=>record('after-click'));
+                    }
+                },true);
+            }
+            window.__transportTrace=()=>({events:events.slice(),current:sample(),selector});
+        }""",selector)
+
     def test_all_play_buttons_start_at_real_time_without_audio(self):
         for selector in ['#hero-play','#stage-play','#play','#footer-play']:
             with self.subTest(selector=selector):
                 self.load_fixture(self.page)
                 self.page.evaluate("""() => {window.mediaPlayCalls=0;HTMLMediaElement.prototype.play=function(){window.mediaPlayCalls++;return Promise.resolve();};}""")
+                self.install_transport_trace(selector)
                 self.page.locator(selector).click();self.page.wait_for_timeout(400)
-                self.assert_progress()
+                try:
+                    self.assert_progress()
+                except AssertionError as error:
+                    trace=self.page.evaluate("() => window.__transportTrace?.() ?? null")
+                    raise AssertionError(f"{error}; transport trace: {json.dumps(trace,sort_keys=True)}") from error
                 self.assertEqual(self.page.locator('#shot-title').inner_text(),DATA['scenes'][0]['title'])
                 self.assertEqual(self.page.evaluate('window.mediaPlayCalls'),0)
     def test_early_audio_end_does_not_finish_tour(self):
