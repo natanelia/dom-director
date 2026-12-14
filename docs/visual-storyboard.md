@@ -43,6 +43,8 @@ rawJson.addEventListener('input', () => {
 
 This editor supports the compiler's bounded linear, text-captioned Watch subset, not a full multi-track or branching studio. No recording, generated voice, model provider, image upload, remote transport, analytics, autosave or storage is installed. Draft labels come only from approved catalog metadata; private values in the synthetic app are not exported. User-authored text is rendered as text, never markup. Downloading JSON is explicit and includes no review grant.
 
+Keyboard focus stays on the active editing control while it remains available. If a scene or history operation disables that control, focus returns to the selected scene; invalidation returns focus from unavailable editor controls to Edit current JSON without stealing focus from the host textarea.
+
 History is in memory only: at most 30 snapshots and 2 MiB of serialized history. Undo after a fresh edit drops the old redo branch. Reloading loses the local draft. Timers, download URLs and event handlers are released by `destroy`. The raw JSON editor remains the route for audio, actions, gates, branches, custom cue IDs and other advanced content. Physical-device and assistive-technology acceptance is still tracked in [issue #19](https://github.com/natanelia/dom-director/issues/19).
 
 ## Evidence
