@@ -187,6 +187,55 @@ class StoryboardTests(unittest.TestCase):
         self.review_load()
         self.assertFalse(self.page.evaluate('!!window.injected'))
 
+    def test_keyboard_focus_survives_scene_and_history_boundaries(self):
+        def activate(selector):
+            control = self.page.locator(selector)
+            control.focus()
+            self.page.keyboard.press('Enter')
+
+        def assert_focus(selector):
+            self.assertTrue(self.page.locator(selector).evaluate(
+                '(element) => element === document.activeElement'))
+
+        # Keep focus on a still-usable control; move to the current scene only
+        # when a structural action or history operation disables that control.
+        activate('#storyboard-down')
+        assert_focus('#storyboard-down')
+        activate('#storyboard-down')
+        self.assertTrue(self.page.locator('#storyboard-down').is_disabled())
+        assert_focus('#storyboard-scenes button[aria-current="step"]')
+        self.assertEqual(self.script()['scenes'][-1]['id'], 'scene0')
+
+        activate('#storyboard-undo')
+        assert_focus('#storyboard-undo')
+        activate('#storyboard-undo')
+        self.assertTrue(self.page.locator('#storyboard-undo').is_disabled())
+        assert_focus('#storyboard-scenes button[aria-current="step"]')
+
+        activate('#storyboard-remove')
+        assert_focus('#storyboard-remove')
+        activate('#storyboard-remove')
+        self.assertEqual(len(self.script()['scenes']), 1)
+        self.assertTrue(self.page.locator('#storyboard-remove').is_disabled())
+        assert_focus('#storyboard-scenes button[aria-current="step"]')
+
+    def test_host_invalidation_recovers_focus_from_removed_scene(self):
+        selected = self.page.locator('#storyboard-scenes button[aria-current="step"]')
+        selected.focus()
+        # A host may invalidate after replacing the JSON while focus is in the editor.
+        self.page.locator('#agent-script').dispatch_event('input')
+        self.assertEqual(self.page.locator('#storyboard-scenes button').count(), 0)
+        self.assertTrue(self.page.locator('#storyboard-import').evaluate(
+            '(element) => element === document.activeElement'))
+
+    def test_raw_json_invalidation_does_not_steal_host_focus(self):
+        raw = self.page.locator('#agent-script')
+        raw.focus()
+        raw.press('End')
+        raw.press('Space')
+        self.assertTrue(self.page.locator('#storyboard-apply').is_disabled())
+        self.assertTrue(raw.evaluate('(element) => element === document.activeElement'))
+
     def test_keyboard_mobile_and_history_bound(self):
         self.page.set_viewport_size({'width': 390, 'height': 844})
         self.page.emulate_media(reduced_motion='reduce')

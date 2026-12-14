@@ -24,7 +24,7 @@ export function mountStoryboard({root, editor, getTargets, write, onDirty}) {
   el('h3', 'Build the story, not the JSON.');
   el('p', 'Choose approved targets, shape each scene, then validate and review the generated script. Text captions only; no generated voice.').className = 'small';
   const toolbar = el('div'); toolbar.className = 'actions';
-  button('import', 'Edit current JSON', toolbar, () => importCurrent());
+  const importButton = button('import', 'Edit current JSON', toolbar, () => importCurrent());
   const downloadButton = button('download', 'Download JSON', toolbar, download);
   const undo = button('undo', 'Undo', toolbar, () => travel(-1));
   const redo = button('redo', 'Redo', toolbar, () => travel(1));
@@ -74,19 +74,28 @@ export function mountStoryboard({root, editor, getTargets, write, onDirty}) {
     position = history.length - 1; return true;
   }
   function render() {
+    const active = root.getRootNode().activeElement;
+    const hadSceneFocus = list.contains(active);
+    const hadEditorFocus = root.contains(active);
+    function restoreFocus(fallback) {
+      // Rebuilt scene buttons and newly disabled controls cannot retain keyboard focus.
+      // Do not move focus from a host control outside this editor.
+      if (hadEditorFocus && (hadSceneFocus || active.matches(':disabled'))) fallback.focus();
+    }
     fieldset.disabled = !board;
     downloadButton.disabled = !board || dirty;
     undo.disabled = !board || dirty || position <= 0;
     redo.disabled = !board || dirty || position >= history.length - 1;
-    if (!board) {list.replaceChildren(); return;}
+    if (!board) {list.replaceChildren(); restoreFocus(importButton); return;}
     if (!board.scenes.some(scene => scene.id === selected)) selected = board.scenes[0].id;
     const index = board.scenes.findIndex(scene => scene.id === selected), scene = board.scenes[index];
     list.replaceChildren();
+    let selectedButton;
     // Delegated click handling avoids retaining handlers for each history render.
     for (const [i, item] of board.scenes.entries()) {
       const row = el('li', undefined, list), choice = el('button', `${i + 1}. ${item.title} · ${item.durationMs / 1000}s`, row);
       choice.type = 'button'; choice.dataset.sceneId = item.id;
-      if (item.id === selected) choice.setAttribute('aria-current', 'step');
+      if (item.id === selected) {choice.setAttribute('aria-current', 'step'); selectedButton = choice;}
     }
     fields['tour-title'].value = board.title; fields.title.value = scene.title; fields.description.value = scene.description;
     fields.duration.value = String(scene.durationMs); fields.transition.value = String(scene.transitionMs);
@@ -97,6 +106,7 @@ export function mountStoryboard({root, editor, getTargets, write, onDirty}) {
     up.disabled = index === 0; down.disabled = index === board.scenes.length - 1;
     remove.disabled = board.scenes.length === 1; add.disabled = duplicate.disabled = board.scenes.length >= 50;
     note(`${board.scenes.length} scenes · ${board.scenes.reduce((total, item) => total + item.durationMs, 0) / 1000}s · no application actions`);
+    restoreFocus(selectedButton);
   }
   function importCurrent() {
     if (disposed) return false;
