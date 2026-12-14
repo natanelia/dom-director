@@ -228,6 +228,25 @@ class BrowserTests(unittest.TestCase):
                     raise AssertionError(f"{error}; transport trace: {json.dumps(trace,sort_keys=True)}") from error
                 self.assertEqual(self.page.locator('#shot-title').inner_text(),DATA['scenes'][0]['title'])
                 self.assertEqual(self.page.evaluate('window.mediaPlayCalls'),0)
+    def test_external_play_buttons_reveal_the_opening_shot_before_the_first_frame(self):
+        for selector in ['#hero-play','#footer-play']:
+            with self.subTest(selector=selector):
+                self.load_fixture(self.page)
+                self.page.evaluate("""selector => {
+                    // Registered after the player so this samples the real click
+                    // before a later animation frame can finish scrolling.
+                    document.querySelector(selector).addEventListener('click', () => {
+                        const stage = document.querySelector('#stage');
+                        const {top,bottom} = stage.getBoundingClientRect();
+                        window.openingShot = {top,bottom,height:innerHeight,state:stage.dataset.state};
+                    }, {once:true});
+                }""",selector)
+                self.page.locator(selector).click()
+                shot=self.page.evaluate('window.openingShot')
+                self.assertEqual(shot['state'],'playing',shot)
+                self.assertGreaterEqual(shot['top'],0,shot)
+                self.assertLessEqual(shot['bottom'],shot['height'],shot)
+
     def test_early_audio_end_does_not_finish_tour(self):
         self.page.locator('#sound').click();self.inject_media_fault('ended')
         self.page.locator('#stage-play').click();self.page.wait_for_timeout(400)

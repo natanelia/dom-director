@@ -1,20 +1,22 @@
 # 14 · Authoring, packaging, distribution, and export
 
-## One canonical representation
+## Current authoring paths
 
-Versioned JSON is the source of truth. A TypeScript builder, agent tool, visual editor, or recorder produces the same schema. Builders provide autocomplete and convenience but do not embed callbacks into serialized scripts. Host callbacks stay in the application integration.
+Use a **core Tour** for an interactive walkthrough. Versioned JSON defines scenes and cues. Author it directly, use the [TypeScript declarations](../packages/core/src/index.d.ts) to check a script, or compile a [compact storyboard](storyboard-authoring.md) into a linear Watch tour. Keep branches, gates, actions and other advanced features in the full Tour format. The compact importer rejects scripts it cannot round-trip without loss. Preserve stable scene and cue IDs across edits so translations and reviews still refer to the same steps.
 
-The simple authoring layer can accept scenes with a target, explanation, and duration and compile them to explicit cues. Advanced authors can inspect those cues. Round-tripping must preserve stable scene/cue IDs so translations, reviews, and analytics do not depend on array positions.
+Choose targets from the host's approved catalog, validate the script and review requested capabilities before playback. The host owns callbacks and permissions. The [runnable examples](../examples/README.md) show Watch, Try and Guide, including captions, learner-selected branches and conditions.
+
+Use a **Studio project** to edit a video-style timeline. In the [Studio workspace](studio-workspace.md), edit captions, voice takes, cursor paths and camera keyframes, preview the result and save a `.director` file. Studio uses its own rich project format. Open these files in Studio and keep them separate from the compact storyboard importer. The [local video renderer](video-export.md) exports a fixed sequence without live DOM interaction.
+
+Studio does not support interactive branch editing, automatic speech alignment or cloud collaboration. The [release-candidate report](release-candidate.md) describes the earlier core and SDK as of 6 November 2026. It predates Studio and video export.
 
 ## Proposed authoring workflow
 
-Start from a semantic target catalog and a learning objective. Choose the intended mode and fixture policy. Draft a storyboard. Prepare narration/transcript and locale-specific timings. Add camera, cursor, annotations, gates, and actions. Validate structural and semantic constraints. Review requested permissions. Preview with effects disabled. Run a fixture. Inspect motion, focus, privacy, and restoration. Publish a content-versioned package.
+A unified workflow could bring target selection, localization, permission review, isolated fixture runs and distribution into a single tool. Authors could preview with effects disabled, then check motion, focus, privacy and restoration in a fixture before publishing a versioned package.
 
-This is a future workflow. The repository currently supplies examples and validation tools, not a visual studio or runtime player.
+## Proposed broader visual authoring capabilities — P2
 
-## Visual studio — P2
-
-A separate tool offers a target picker, scene/branch graph, track timeline, narration/caption editor, safe-area preview, breakpoint/locale previews, permission audit, motion comparison, and dry-run diagnostics. Clicking a target in the studio creates a semantic reference, not a fragile pixel path. Camera keyframes are editable but constrained to supported geometry.
+Future tools could complement Studio's timeline and caption editor with a semantic target picker, an interactive scene and branch graph, safe-area and locale previews, a permission audit, motion comparison and dry-run diagnostics. A target picker should save a semantic reference so that a change in layout preserves the author's intent.
 
 A recording assistant may observe approved UI interactions and propose scenes. It must not record all form fields, network bodies, passwords, or private text by default. Local redaction precedes storage. Recorded click positions need semantic reconciliation and host confirmation before becoming actions. The author reviews the result before publishing.
 
@@ -54,4 +56,4 @@ The export feature should label what was captured, whether captions are burned i
 
 ## Distribution strategy
 
-Keep the minimal runtime dependency surface small. Publish only after core tests, license review, package-consumer tests, exports/types checks, and browser evidence. The current package is private and has no release workflow or npm token requirements. A docs/demo website may follow after a real vertical slice; an attractive landing page cannot substitute for runtime correctness.
+Keep the minimal runtime dependency surface small. Publish only after core tests, license review, package-consumer tests, exports/types checks, and browser evidence. The current package is private and has no release workflow or npm token requirements. The [public demo](../DEPLOYMENT.md) has its own build, browser checks and deployment workflow.

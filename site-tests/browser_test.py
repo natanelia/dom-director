@@ -1,10 +1,13 @@
 """End-to-end checks against the staged public SDK site, not the old prototype."""
-import os,json,threading,unittest,time,math
+import os,json,threading,unittest,time,math,sys
 from pathlib import Path
 from http.server import SimpleHTTPRequestHandler,ThreadingHTTPServer
 from functools import partial
 from playwright.sync_api import sync_playwright
 ROOT=Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'tools'))
+from dom_director_browser_trace import trace_transport
+
 class Quiet(SimpleHTTPRequestHandler):
     def log_message(self,*args):pass
 class PublicSDKTests(unittest.TestCase):
@@ -54,7 +57,11 @@ class PublicSDKTests(unittest.TestCase):
         for entry in ['#hero-play','#stage-play','#play','#footer-play']:
             self.page.goto(self.url+'?example=orbit');self.page.wait_for_function("document.querySelector('#stage').dataset.runtime==='sdk'")
             self.progress(entry)
-            self.page.locator('#play').click();before=self.position();self.page.wait_for_timeout(200);self.assertAlmostEqual(self.position(),before,delta=.03)
+            with trace_transport(self.page):
+                self.page.locator('#play').click()
+                before=self.position()
+                self.page.wait_for_timeout(200)
+                self.assertAlmostEqual(self.position(),before,delta=.03)
     def test_complete_watch_traverses_all_scenes_without_approving(self):
         self.page.locator('#stage-play').click()
         self.page.wait_for_function("document.querySelector('#stage').dataset.status==='completed'",timeout=70000)
