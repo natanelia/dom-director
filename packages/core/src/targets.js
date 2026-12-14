@@ -52,13 +52,18 @@ function numericGeometry(measurement,ids,scale){
     bounds:Object.fromEntries(ids.map(id=>[id,{space:measurement.bounds[id].space,rect:{...measurement.bounds[id].rect}}]))};
 }
 export function createGeometryCache(surface,registry){
-  let key='',snapshot=null,accepted=null,dirty=true,reads=0,elements=[],generation=0;
-  const win=surface.scene.ownerDocument.defaultView,resize=new win.ResizeObserver(()=>{dirty=true;});
-  const off=[surface.subscribe(()=>{dirty=true;}),registry.subscribe(()=>{dirty=true;})];
-  return {get reads(){return reads;},invalidate(){dirty=true;},
+  let key='',snapshot=null,accepted=null,reads=0,elements=[],generation=0;
+  let invalidation=0,measuredInvalidation=-1;
+  const invalidate=()=>{invalidation++;};
+  const win=surface.scene.ownerDocument.defaultView,resize=new win.ResizeObserver(invalidate);
+  const off=[surface.subscribe(invalidate),registry.subscribe(invalidate)];
+  return {get reads(){return reads;},invalidate,
     measure(ids){
       const ordered=[...new Set(ids)].sort(),next=ordered.join('\0'),dynamic=ordered.some(id=>registry.descriptor(id).dynamic===true);
-      if(!dirty&&!dynamic&&key===next&&snapshot&&elements.every(el=>el.isConnected))return snapshot;
+      if(measuredInvalidation===invalidation&&!dynamic&&key===next&&snapshot&&elements.every(el=>el.isConnected))return snapshot;
+      // Host callbacks can invalidate while measuring; only acknowledge the
+      // invalidation observed at the start of this successful measurement.
+      const measuringInvalidation=invalidation;
       const resolved=ordered.map(id=>registry.resolve(id)),dom=resolved.filter(t=>!t.virtual),base=surface.snapshot(dom.map(t=>t.element));reads+=dom.length;
       const nextElements=dom.map(t=>t.element);
       if(nextElements.length!==elements.length||nextElements.some((el,i)=>el!==elements[i])){
@@ -80,7 +85,7 @@ export function createGeometryCache(surface,registry){
       // back into the camera sampler on a logically unchanged measurement.
       for(const id of ordered)bounds[id]={...bounds[id],rect:{...accepted.bounds[id].rect}};
       snapshot={...measured,origin:{...accepted.origin},box:{...accepted.box},geometryRevision:generation};
-      key=next;dirty=false;return snapshot;
+      key=next;measuredInvalidation=measuringInvalidation;return snapshot;
     },destroy(){off.forEach(fn=>fn());resize.disconnect();elements=[];snapshot=null;accepted=null;key='';}
   };
 }

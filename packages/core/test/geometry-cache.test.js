@@ -65,3 +65,41 @@ test('authored target membership changes do not count as geometric movement',()=
   assert.deepEqual(Object.keys(empty.bounds),[]);
   cache.destroy();
 });
+
+for(const source of ['registry','cache']){
+  test(`${source} invalidation during measurement survives the current snapshot`,()=>{
+    const {registry,cache}=fixture();
+    let x=20,reads=0,changed=false;
+    registry.register('a',{label:'A',bounds:()=>{reads++;return {x,y:10,width:30,height:40,space:'scene'};}});
+    registry.register('z',{label:'Z',bounds:()=>{
+      if(!changed){changed=true;x=40;(source==='registry'?registry:cache).invalidate();}
+      return {x:100,y:10,width:30,height:40,space:'scene'};
+    }});
+    const first=cache.measure(['a','z']);
+    assert.equal(first.bounds.a.rect.x,20);
+    const next=cache.measure(['a','z']);
+    assert.equal(next.bounds.a.rect.x,40);
+    assert.equal(next.geometryRevision,first.geometryRevision+1);
+    assert.equal(cache.measure(['z','a']),next);
+    assert.equal(reads,2);
+    cache.destroy();
+  });
+}
+
+test('a failed refresh cannot make previously cached bounds valid again',()=>{
+  const {registry,cache}=fixture();
+  let visible=true,reads=0;
+  registry.register('static',{label:'Static',bounds:()=>{
+    reads++;return {x:20,y:10,width:30,height:40,space:'scene',visible};
+  }});
+  const first=cache.measure(['static']);
+  visible=false;registry.invalidate();
+  assert.throws(()=>cache.measure(['static']),e=>e.diagnostic.code==='TARGET_HIDDEN');
+  assert.throws(()=>cache.measure(['static']),e=>e.diagnostic.code==='TARGET_HIDDEN');
+  visible=true;
+  const next=cache.measure(['static']);
+  assert.equal(next.geometryRevision,first.geometryRevision);
+  assert.equal(cache.measure(['static']),next);
+  assert.equal(reads,4);
+  cache.destroy();
+});
