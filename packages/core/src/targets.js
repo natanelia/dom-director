@@ -6,9 +6,11 @@ export function createTargetRegistry(entries={}, {privateTargets=[]}={}){
   const targets=new Map(),listeners=new Set(),grants=new Set(privateTargets);let revision=0;
   const invalidate=()=>{revision++;for(const listener of [...listeners]){try{listener(revision);}catch{/* Observer isolation. */}}};
   function register(id,definition){
-    requireValue(ID.test(id)&&!targets.has(id),'TARGET_REGISTRATION','Target IDs must be valid and unique.');
+    requireValue(typeof id==='string'&&ID.test(id)&&!targets.has(id),'TARGET_REGISTRATION','Target IDs must be valid and unique.');
     const value=typeof definition==='function'?{resolve:definition,label:id}:definition;
     requireValue(value&&typeof value.label==='string'&&value.label.length>0&&value.label.length<=200&&
+      (value.resolve==null||typeof value.resolve==='function')&&
+      (value.bounds==null||typeof value.bounds==='function')&&
       (typeof value.resolve==='function'||typeof value.bounds==='function')&&
       ['public','private','secret'].includes(value.sensitivity||'public'),'TARGET_REGISTRATION','A target needs a label, sensitivity and a host resolver.');
     targets.set(id,Object.freeze({...value,sensitivity:value.sensitivity||'public'}));invalidate();
