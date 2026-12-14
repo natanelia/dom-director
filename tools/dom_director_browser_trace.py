@@ -3,12 +3,15 @@
 The probe is deliberately test-side: it observes trusted input, hit testing,
 and presentation state without changing the transport or playback clock.
 """
+from contextlib import contextmanager
 import json
 
 
 _INSTALL = """() => {
   const events = [];
+  const controller = new AbortController();
   let frames = 0;
+  let animation;
   const sample = () => {
     const button = document.querySelector('#play');
     const stage = document.querySelector('#stage');
@@ -40,24 +43,35 @@ _INSTALL = """() => {
     document.addEventListener(name, event => {
       record(name, event);
       if (name === 'click') queueMicrotask(() => record('after-click'));
-    }, true);
+    }, {capture: true, signal: controller.signal});
   }
   const observe = () => {
     if (++frames % 4 === 0) record('frame');
-    requestAnimationFrame(observe);
+    // Keep the input events even if a paused-state wait times out.
+    if (frames < 96) animation = requestAnimationFrame(observe);
   };
-  requestAnimationFrame(observe);
-  window.__directorTransportTrace = () => ({events: events.slice(), current: sample()});
+  animation = requestAnimationFrame(observe);
+  window.__directorTransportTrace = () => {
+    controller.abort();
+    cancelAnimationFrame(animation);
+    delete window.__directorTransportTrace;
+    return {events, current: sample()};
+  };
 }"""
 
 
-def install_transport_trace(page):
-    """Start a bounded, in-memory trace immediately before the real click."""
+@contextmanager
+def trace_transport(page):
+    """Attach bounded diagnostics to a failed interaction and release the probe."""
     page.evaluate(_INSTALL)
-
-
-def transport_trace(page):
-    """Return the trace for assertion diagnostics; never persist or transmit it."""
-    return json.dumps(page.evaluate(
-        "() => window.__directorTransportTrace?.() ?? null"
-    ), sort_keys=True)
+    try:
+        yield
+    except Exception as error:
+        try:
+            trace = page.evaluate("() => window.__directorTransportTrace?.()")
+            error.add_note("Transport trace: " + json.dumps(trace, sort_keys=True))
+        except Exception as trace_error:
+            error.add_note(f"Transport trace unavailable: {trace_error}")
+        raise
+    else:
+        page.evaluate("() => { window.__directorTransportTrace(); }")

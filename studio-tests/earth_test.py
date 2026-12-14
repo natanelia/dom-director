@@ -7,8 +7,11 @@ import json
 import math
 import os
 import unittest
-from browser_test import StudioTests
-from dom_director_browser_trace import install_transport_trace, transport_trace
+import sys
+from browser_test import ROOT, StudioTests
+
+sys.path.insert(0, str(ROOT / 'tools'))
+from dom_director_browser_trace import trace_transport
 
 
 PIXELS = """canvas => {
@@ -499,22 +502,16 @@ class EarthDemoTests(EarthAssertions, StudioTests):
         self.page.wait_for_timeout(180)
         self.assertNotEqual(self.pixels(), moving_pixels,
                             'The globe should turn through intermediate frames, not snap at the action.')
-        install_transport_trace(self.page)
-        self.page.locator('#play').click()
-        try:
+        with trace_transport(self.page):
+            self.page.locator('#play').click()
             self.page.wait_for_function("document.querySelector('#stage').dataset.status==='paused'")
-        except Exception as error:
-            raise AssertionError(
-                "The real Earth transport click did not reach paused state; "
-                f"trace={transport_trace(self.page)}"
-            ) from error
-        paused_pixels, paused_camera = self.pixels(), self.page.evaluate(camera)
-        paused_time, committed = self.page.locator('#seek').input_value(), self.earth_state()
-        self.page.wait_for_timeout(350)
-        self.assertEqual(self.pixels(), paused_pixels, 'A paused Director must freeze the globe too.')
-        self.assertEqual(self.page.evaluate(camera), paused_camera)
-        self.assertEqual(self.page.locator('#seek').input_value(), paused_time)
-        self.assertEqual(self.earth_state(), committed)
+            paused_pixels, paused_camera = self.pixels(), self.page.evaluate(camera)
+            paused_time, committed = self.page.locator('#seek').input_value(), self.earth_state()
+            self.page.wait_for_timeout(350)
+            self.assertEqual(self.pixels(), paused_pixels, 'A paused Director must freeze the globe too.')
+            self.assertEqual(self.page.evaluate(camera), paused_camera)
+            self.assertEqual(self.page.locator('#seek').input_value(), paused_time)
+            self.assertEqual(self.earth_state(), committed)
         self.page.screenshot(path=str(self.output / 'earth-demo-cinematic-closeup.png'), full_page=True)
         self.page.locator('#play').click()
         self.page.wait_for_function("Number(document.querySelector('#seek').value)>6.75")

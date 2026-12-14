@@ -31,5 +31,17 @@ const result=director.load(script);if(!result.ok)$('error').textContent=result.d
 const controls=mountControls(director,$('controls'));
 $('filters').onclick=()=>{$('filter-state').textContent=$('filter-state').textContent==='No filters applied.'?'Showing unresolved checkpoints.':'No filters applied.';};
 $('approve').onclick=()=>{if($('checked').checked){$('result').textContent='Checkpoint approved';$('approve').disabled=true;}};
-addEventListener('pagehide',()=>{controls.destroy();director.destroy();},{once:true});
+// Preserve the live guide when the browser puts this page in the back-forward cache.
+let destroyed = false;
+function destroy() {
+  if (destroyed) return;
+  destroyed = true;
+  removeEventListener('pagehide', handlePageHide);
+  controls.destroy();
+  director.destroy();
+}
+function handlePageHide(event) {
+  if (!event.persisted) destroy();
+}
+addEventListener('pagehide', handlePageHide);
 </script></html>
