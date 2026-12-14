@@ -57,6 +57,8 @@ Register stable semantic IDs through `createTargetRegistry`. A DOM resolver retu
 
 Secret targets cannot resolve. Private targets require an explicit `privateTargets` grant when constructing the registry. Missing, ambiguous, hidden and clipped targets fail explicitly. Reveal a clipped scroll target through a host-approved operation and retry. Native dialog/popover content requires an overlay in a compatible top-layer container; context or a large z-index cannot override that browser rule.
 
+On a managed surface a target may have its own positive uniform 2D scale. Keep the elements between that target and the scene at unit scale. For example, a scaled panel can be a target itself, but measuring a button inside that panel reports `UNSUPPORTED_TRANSFORM`. This applies even when the panel and button appear in the same snapshot. Each snapshot rechecks transforms and tests clipping separately for each target.
+
 The geometry cache measures before writes, distinguishes invalidation from changed coordinates, and suppresses subpixel DOMRect round-trip noise. The noise comparison retains accepted numeric geometry, so repeated small true movements accumulate rather than disappearing indefinitely.
 
 The director pauses active playback and defers rendering while its connected viewport has zero width or height. Once layout returns, a resize or other geometry invalidation redraws the paused presentation; an explicit `play()` resumes it. Disconnected surfaces and invalid targets in a nonempty viewport still fail their normal checks.
