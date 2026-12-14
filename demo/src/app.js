@@ -226,8 +226,16 @@
     // Leave the current camera exactly where it is so pointer hit-testing does not move under the user.
     render(true);displayControls();
   }
-  function scrollToDemo(){ $('experience').scrollIntoView({behavior:state.reduced?'auto':'smooth',block:'start'}); }
-  function startFromHero(){seek(0,false);scrollToDemo();void play();}
+  function scrollToDemo(behavior=state.reduced?'auto':'smooth'){
+    $('experience').scrollIntoView({behavior,block:'start'});
+  }
+  function startFromHero(){
+    seek(0,false);
+    // Reveal the opening shot before its clock starts. Smooth page scrolling
+    // can leave the player offscreen and delay animation frames in WebKit.
+    scrollToDemo('instant');
+    void play();
+  }
   function resetFixture(notify=true) {
     state.approved=false;$('review-check').checked=true;$('approve-route').disabled=false;
     $('approve-route').classList.remove('approved');$('approve-route').replaceChildren(document.createTextNode('Approve checkpoint '),Object.assign(document.createElement('span'),{textContent:'↗'}));
@@ -365,9 +373,15 @@
   }
   const exported={...data,narration:'Bundled placeholder audio. All start/duration values are milliseconds.'};
   $('script-json').textContent=JSON.stringify(exported,null,2);
-  function openDialog(id){pause();render(true);$(id).showModal();}
-  $('script-open').addEventListener('click',()=>openDialog('script-dialog'));
-  ['about-open','about-open-footer'].forEach(id=>$(id).addEventListener('click',()=>openDialog('about-dialog')));
+  function openDialog(id,opener){
+    pause();render(true);
+    // WebKit can leave a clicked button unfocused. Give the native dialog
+    // a return target for Escape and close without moving the viewport.
+    opener?.focus({preventScroll:true});
+    $(id).showModal();
+  }
+  $('script-open').addEventListener('click',event=>openDialog('script-dialog',event.currentTarget));
+  ['about-open','about-open-footer'].forEach(id=>$(id).addEventListener('click',event=>openDialog('about-dialog',event.currentTarget)));
   document.querySelectorAll('[data-close]').forEach(button=>button.addEventListener('click',()=>button.closest('dialog').close()));
   $('copy-cue').addEventListener('click',async()=>{
     try{if(!navigator.clipboard)throw new Error('Clipboard unavailable');await navigator.clipboard.writeText($('live-code').textContent);$('copy-cue').textContent='Copied ✓';setTimeout(()=>$('copy-cue').textContent='Copy ↗',1800);}
