@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DOM Director — choose your walkthrough</title>
+  <style>
+    :root{font:16px/1.5 system-ui;color:#17251a;background:#f5f7f4}
+    body{margin:24px}main{max-width:960px;margin:auto}
+    button{font:inherit;padding:9px 14px}button:focus-visible{outline:3px solid #235bb2;outline-offset:3px}
+    #viewport{position:relative;height:420px;overflow:hidden;border:1px solid #607560;border-radius:12px;background:white}
+    #scene{box-sizing:border-box;width:1100px;height:540px;padding:28px;display:grid;grid-template-columns:1fr 1fr;gap:24px;background:#fff}
+    article{padding:24px;border:1px solid #bacab6;border-radius:10px;background:#f9fbf8}
+    #overlay{position:fixed;inset:0;pointer-events:none}#controls{margin-top:12px}
+    #example-error{color:#a21d24;white-space:pre-wrap}#tour-status{min-height:1.5em}
+    .note{max-width:760px;color:#465647}
+    @media(max-width:620px){body{margin:12px}#viewport{height:360px}}
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Choose what to learn next</h1>
+    <p class="note">This walkthrough has two real paths. Let the opening scene finish, then choose the explanation that fits your task. Your choice changes the live DOM presentation; it does not run an application action.</p>
+    <div id="viewport">
+      <div id="scene">
+        <article id="overview" aria-labelledby="overview-title">
+          <h2 id="overview-title">Workspace overview</h2>
+          <p>Choose a learning path when you are ready.</p>
+          <p>Both explanations use the same running application surface.</p>
+        </article>
+        <article id="filters" aria-labelledby="filters-title">
+          <h2 id="filters-title">Basic filters</h2>
+          <p>Combine simple values to narrow a list.</p>
+          <label><input id="active-only" type="checkbox"> Show active items only</label>
+          <output id="filter-state">All items are visible.</output>
+        </article>
+        <article id="rules" aria-labelledby="rules-title">
+          <h2 id="rules-title">Advanced rules</h2>
+          <p>Combine conditions to describe a more precise query.</p>
+          <label><input id="match-all" type="checkbox" checked> Match every condition</label>
+          <output id="rule-state">All conditions must match.</output>
+        </article>
+      </div>
+    </div>
+    <div id="overlay" aria-hidden="true"></div>
+    <section aria-label="Walkthrough player">
+      <button id="start-guide" type="button" disabled>Start walkthrough</button>
+      <div id="controls"></div>
+      <p id="tour-status" role="status" aria-live="polite">Preparing walkthrough…</p>
+      <p id="example-error" role="alert"></p>
+    </section>
+    <p class="note">The Guide mode keeps progression explicit. Seeking cannot jump into a branch that has not been chosen. Stop returns to the opening scene; it does not undo application state.</p>
+  </main>
+  <script type="module">
+    import {createDirector, mountControls} from '../../packages/core/src/index.js';
+
+    const $ = id => document.getElementById(id);
+    const start = $('start-guide');
+    let director = null;
+    let controls = null;
+    let unsubscribe = () => {};
+    let destroyed = false;
+    const cleanups = [];
+    const on = (element, type, listener) => {
+      element.addEventListener(type, listener);
+      cleanups.push(() => element.removeEventListener(type, listener));
+    };
+
+    function render() {
+      if (!director || destroyed) return;
+      const state = director.inspect();
+      start.disabled = state.status !== 'ready';
+      $('tour-status').textContent = state.waitingFor?.instruction
+        || (state.choices.length ? 'Choose an explanation below.' : state.sceneId + ': ' + state.status);
+      $('tour-status').dataset.scene = state.sceneId;
+      $('tour-status').dataset.status = state.status;
+    }
+
+    function onPageHide(event) {
+      if (!event.persisted) destroy();
+    }
+
+    function destroy() {
+      if (destroyed) return;
+      destroyed = true;
+      removeEventListener('pagehide', onPageHide);
+      for (const cleanup of cleanups.splice(0)) cleanup();
+      unsubscribe();
+      controls?.destroy();
+      director?.destroy();
+    }
+
+    function startGuide() {
+      const result = director.play();
+      if (!result.ok) $('example-error').textContent = result.diagnostics.map(item => item.message).join('\n');
+      else start.disabled = true;
+      render();
+    }
+
+    addEventListener('pagehide', onPageHide);
+
+    try {
+      const response = await fetch('../branching.tour.json');
+      if (!response.ok) throw new Error('Could not load the branching tour (' + response.status + ').');
+      const script = await response.json();
+      if (destroyed) throw new Error('The page was closed before the tour finished loading.');
+
+      director = createDirector({
+        surface: {viewport: $('viewport'), scene: $('scene'), overlay: $('overlay')},
+        targets: {
+          'dashboard.overview': () => $('overview'),
+          'dashboard.filters': () => $('filters'),
+          'dashboard.rules': () => $('rules')
+        },
+        mode: 'guide'
+      });
+      const loaded = director.load(script);
+      if (!loaded.ok) throw new Error(loaded.diagnostics.map(item => item.message).join('\n'));
+
+      controls = mountControls(director, $('controls'));
+      unsubscribe = director.on(render);
+      on(start, 'click', startGuide);
+      on($('active-only'), 'change', event => {
+        $('filter-state').textContent = event.currentTarget.checked ? 'Only active items are visible.' : 'All items are visible.';
+      });
+      on($('match-all'), 'change', event => {
+        $('rule-state').textContent = event.currentTarget.checked ? 'All conditions must match.' : 'Any condition may match.';
+      });
+
+      start.disabled = false;
+      render();
+      window.domDirectorBranchingExample = {director, controls, destroy};
+    } catch (cause) {
+      $('example-error').textContent = cause instanceof Error ? cause.message : 'The walkthrough could not be prepared.';
+      destroy();
+    } finally {
+      document.documentElement.dataset.exampleReady = 'true';
+    }
+  </script>
+</body>
+</html>
