@@ -267,3 +267,20 @@ test('a parent signal that aborts before throwing cannot leak a rejected cancell
     process.removeListener('unhandledRejection',onUnhandled);
   }
 });
+
+test('a superseded foreground timer cannot skip a hidden gate',async()=>{
+  const c=condition();
+  const {h,timers,visible}=harness({authorize:()=>true,conditions:{ready:c.adapter}});
+  const result=h.enter({...gateCue,onTimeout:'skip-scene'},context());
+  await flush();
+  const stale=[...timers.values()][0].fn;
+  visible(false);
+  stale(); // The host had already queued the callback when the timer was cleared.
+  await flush();
+  assert.equal(c.listeners.size,1);
+  visible(true);
+  c.set(true);
+  assert.deepEqual(await result,{completed:true,evidence:'server'});
+  assert.equal(timers.size,0);
+  h.destroy();
+});

@@ -57,18 +57,22 @@ export function createGuidance({actions = {}, conditions = {}, authorize = () =>
     // cannot leave an operation in the active set without entering cleanup.
     let last = readDeadlineTime();
     const controller = new AbortController();active.add(controller);
-    let timer = null, unsubscribe = () => {}, remaining = timeoutMs, charging = false, closed = false;
+    let timer = null, timerEpoch = 0, unsubscribe = () => {}, remaining = timeoutMs, charging = false, closed = false;
     const abort = () => { if (!closed) controller.abort(failure('CANCELLED', 'The operation was cancelled.')); };
     const deadline = () => {
       if (closed || controller.signal.aborted) return;
       const current = readDeadlineTime();
       requireValue(current >= last, 'CLOCK_INVALID', 'Deadline time must be monotonic.');
       if (charging) remaining -= current - last;
-      last = current;if (timer !== null) clearTimer(timer);timer = null;
+      last = current;
+      // A queued callback can outlive clearTimer when the page becomes hidden.
+      const epoch = ++timerEpoch;
+      if (timer !== null) clearTimer(timer);
+      timer = null;
       charging = !foreground || activity.isActive() === true;
       if (remaining <= 0) controller.abort(failure('TIMEOUT', 'The host operation exceeded its deadline.'));
       else if (charging) timer = setTimer(() => {
-        if (!closed) controller.abort(failure('TIMEOUT', 'The host operation exceeded its deadline.'));
+        if (!closed && epoch === timerEpoch) controller.abort(failure('TIMEOUT', 'The host operation exceeded its deadline.'));
       }, remaining);
     };
     const changed = () => { try { deadline(); } catch (error) { controller.abort(error); } };
