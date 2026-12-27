@@ -24,3 +24,11 @@ Open `studio.html?draft=agent` to supply a goal and copy a small host-approved c
 ## Reproduce the checks
 
 Build into a new `site-dist/`. With the [pinned browser dependencies](../demo/requirements-browser.txt), run `site-tests/bay_browser_test.py`, `site-tests/browser_test.py` and `site-tests/storyboard_test.py` using Python and each supported `BROWSER_ENGINE` value. Also run the [Studio tests](../docs/studio-workspace.md) and [local publication verifier](../DEPLOYMENT.md). The [product review](../docs/product-reassessment.md) records the scope of the evidence.
+
+On Linux, headless Firefox can expose only the software fallback. CI repeats its WebGL probe with a virtual display and Mesa. This invocation requires a graphics context and fails if it is unavailable. It checks shader compilation, repeated draws, resource cleanup, resizing and context loss. It does not measure hardware GPU throughput.
+
+```sh
+BROWSER_ENGINE=firefox BAY_TEST_WINDOW=1 LIBGL_ALWAYS_SOFTWARE=1 \
+  xvfb-run -a -s '-screen 0 1280x720x24' python3 site-tests/bay_browser_test.py \
+    MarinaBayTests.test_real_webgl_postprocessing_shadow_cache_and_partial_setup_cleanup
+```

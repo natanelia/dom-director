@@ -53,3 +53,12 @@ jobs:
           python3 site-tests/browser_test.py
           python3 site-tests/bay_browser_test.py
           python3 site-tests/storyboard_test.py
+      - name: Exercise real shaders with a virtual display in Firefox
+        if: matrix.browser == 'firefox'
+        env:
+          BROWSER_ENGINE: firefox
+          BAY_TEST_WINDOW: '1'
+          LIBGL_ALWAYS_SOFTWARE: '1'
+        run: |
+          xvfb-run -a -s '-screen 0 1280x720x24' python3 site-tests/bay_browser_test.py \
+            MarinaBayTests.test_real_webgl_postprocessing_shadow_cache_and_partial_setup_cleanup

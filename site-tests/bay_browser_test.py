@@ -18,7 +18,8 @@ class MarinaBayTests(unittest.TestCase):
         cls.thread.start()
         cls.p = sync_playwright().start()
         cls.engine = os.environ.get('BROWSER_ENGINE', 'chromium')
-        cls.browser = getattr(cls.p, cls.engine).launch()
+        cls.windowed = os.environ.get('BAY_TEST_WINDOW') == '1'
+        cls.browser = getattr(cls.p, cls.engine).launch(headless=not cls.windowed)
         cls.url = f'http://127.0.0.1:{cls.server.server_port}/'
 
     @classmethod
@@ -68,6 +69,8 @@ class MarinaBayTests(unittest.TestCase):
         self.page.goto(self.url + 'LICENSE.txt')
         result = self.page.evaluate((ROOT / 'site-tests/bay_gpu.js').read_text())
         if not result['available']:
+            if self.windowed:
+                self.fail('The windowed graphics check requires WebGL 2.')
             self.skipTest('The launched browser does not expose WebGL 2.')
         self.assertEqual(result['faults'], 8)
         self.assertEqual(result['shadowPasses'], 4)
