@@ -1,3 +1,4 @@
+import {QUAY_SIZE as SHADOW_SIZE, QUAY_SPACING as SHADOW_SCALE, quayLighting} from './world.mjs';
 import {createGrade} from './grade.mjs';
 import {cameraBasis, smooth, sunlight} from './projection.mjs';
 
@@ -6,7 +7,6 @@ import {cameraBasis, smooth, sunlight} from './projection.mjs';
  * faces in perspective. A reciprocal-depth buffer keeps intersecting quays,
  * buildings and the moving boat in order even below bridge height.
  */
-const SHADOW_SIZE = 768, SHADOW_SCALE = 3;
 const MAP_CENTER = SHADOW_SIZE / 2, EXTENT = MAP_CENTER * SHADOW_SCALE;
 const clamp = x => Math.max(0, Math.min(1, x));
 const rgb = (r, g, b) => 0xff000000 | r | g << 8 | b << 16;
@@ -30,10 +30,10 @@ function lighting(hour) {
   const pick = (sunset, noon, evening) => mix(mix(color(sunset), color(noon), day), color(evening), night);
   return {
     day, dusk, night, sun,
-    top: pick('#3e548e', '#247cb9', '#040a1f'),
-    sky: pick('#ae7ea6', '#78bbe1', '#122440'),
+    top: pick('#364c85', '#247cb9', '#040a1f'),
+    sky: pick('#9a779d', '#78bbe1', '#122440'),
     horizon: pick('#ffbd85', '#ddedf2', '#364777'),
-    haze: pick('#e2999d', '#aed3e7', '#303867'),
+    haze: pick('#c89ea7', '#b5cfdf', '#3b436c'),
     near: pick('#124355', '#0d617d', '#04152a'),
     deep: pick('#061d35', '#093453', '#020b1a'),
     far: pick('#bd8296', '#7fbcda', '#324171'),
@@ -83,7 +83,8 @@ function shade(f, camera, light) {
   const {day, dusk, night, sun} = light;
   const key = clamp((sun[0] * f.nx + sun[1] * f.ny + sun[2] * f.nz) * sign);
   const distance = Math.sqrt(dx * dx + dz * dz);
-  const haze = f.ground ? 0 : smooth((distance - 170) / 2340) * .85;
+  // A lower-density layer above the quays keeps the tops readable in haze.
+  const haze = f.ground ? 0 : smooth((distance - 105) / 2830) * (.92 - .17 * clamp(f.y / 140));
   let tint = f.tint;
   if (f.kind === 'light' || f.kind === 'lit') {
     tint = mix(tint, rgb(255, 238, 192), f.kind === 'light' ? .26 : .05);
@@ -92,6 +93,7 @@ function shade(f, camera, light) {
     f.shade = mix(tint, light.wall, .72);
     f.grain = mix(tint, light.horizon, .24);
     f.haze = light.haze;
+    f.horizon = light.horizon;
   } else if (f.window) {
     // Fresnel tint and a directional highlight from the actual reflected
     // eye vector. This keeps curved towers readable during an orbit.
@@ -116,7 +118,7 @@ function shade(f, camera, light) {
   }
   f.base = mix(tint, light.haze, haze);
   if (f.window) {
-    const detail = (1 - smooth((distance - 790) / 1450)) * (1 - .24 * haze);
+    const detail = (1 - smooth((distance - 940) / 2350)) * (1 - .52 * haze);
     f.pattern = detail > .01;
     f.frame = mix(f.base, f.kind === 'glass' ? light.wall : f.tint, detail * (f.kind === 'glass' ? .57 : .58 - night * .3));
     f.shine = mix(f.base, light.horizon, detail * (.16 - .12 * night));
@@ -124,7 +126,9 @@ function shade(f, camera, light) {
     f.top = mix(f.base, light.sky, detail * (.8 - .4 * night));
     f.cool = mix(f.base, rgb(204, 232, 255), detail * (.09 + .47 * dusk + .79 * night));
     f.lamp = mix(f.base, light.lamp, detail * (.13 + dusk * .6 + night * .84) * (1 - .7 * haze));
-    f.lit = 3 + 20 * dusk + 43 * night;
+    f.dim = mix(f.base, f.lamp, .58);
+    f.lit = 3 + 27 * dusk + 59 * night;
+    f.bright = f.lit * .58;
   }
 }
 
@@ -217,9 +221,18 @@ function scanEdges(t, p, size, det) {
   t.lo = lo; t.hi = hi;
 }
 
+// Bilinear sampling keeps the light stationary on the pavement as the
+// camera glides over it. The field's outermost texels are always black.
+function pavementLight(map, x, y) {
+  const u = x - .5, v = y - .5;
+  const i = u | 0, j = v | 0, a = u - i, b = v - j;
+  const lo = j * SHADOW_SIZE + i, hi = lo + SHADOW_SIZE;
+  return (1-b) * (map[lo]*(1-a) + map[lo+1]*a) + b * (map[hi]*(1-a) + map[hi+1]*a);
+}
+
 function raster(f, t, p, size, mirror, field, focal) {
   const {width, left, right, depth, pixels} = t;
-  const {noise, rooms, shadows, cast, shadowPower} = field;
+  const {noise, rooms, shadows, cast, shadowPower, quay, power} = field;
   const x = p[0], y = p[1], a = p[5] - x, b = p[6] - y;
   let c, d, det = 0, i = 10;
   for (; i < size; i += 5) {
@@ -255,19 +268,29 @@ function raster(f, t, p, size, mirror, field, focal) {
         // Horizontal ground shares one distance per row, even where very
         // large shoreline triangles meet. The noise is fixed in world space.
         const inverse = Math.abs(zx) < 1e-12 ? 1 / z : 0;
-        const haze = Math.round(220 * smooth((focal / z - 230) / 2200));
+        // Soften the end of the outer bank into the same horizon as the
+        // adjacent water, including in a long view down the channel.
+        const range = focal / z;
+        const edge = smooth((range - 1900) / 1350);
+        const sky = edge ? mix(f.haze, f.horizon, edge) : f.haze;
+        const haze = Math.round((226 + 30*edge) * smooth((range - 170) / 2650));
         for (; index < limit; index++, z += zx, u += ux, v += vx) {
           if (z <= depth[index]) continue;
           depth[index] = z;
           const d = inverse || 1 / z, x = u * d, y = v * d;
           const n = noise[((y * .7 & 255) << 8) + (x * .7 & 255)];
-          let shade = 0;
+          let tint = n > 128 ? blend(f.base, f.grain, n - 128) : blend(f.base, f.shade, 128 - n);
           if (Math.abs(x) < EXTENT && Math.abs(y) < EXTENT) {
-            const texel = ((y / SHADOW_SCALE + MAP_CENTER) | 0) * SHADOW_SIZE + ((x / SHADOW_SCALE + MAP_CENTER) | 0);
-            shade = shadows[texel] + (cast[texel] * shadowPower >> 4);
+            const tx = x / SHADOW_SCALE + MAP_CENTER, ty = y / SHADOW_SCALE + MAP_CENTER;
+            const texel = (ty | 0) * SHADOW_SIZE + (tx | 0);
+            const shade = shadows[texel] + (cast[texel] * shadowPower >> 4);
+            if (shade) tint = blend(tint, f.shade, shade);
+            if (power && quay[texel]) {
+              const light = pavementLight(quay, tx, ty) * power;
+              tint = blend(tint, field.lamp, light | 0);
+            }
           }
-          const grain = n > 128 ? blend(f.base, f.grain, n - 128) : blend(f.base, f.shade, 128 - n);
-          pixels[index] = blend(shade ? blend(grain, f.shade, shade) : grain, f.haze, haze);
+          pixels[index] = haze ? blend(tint, sky, haze) : tint;
         }
         continue;
       }
@@ -278,11 +301,12 @@ function raster(f, t, p, size, mirror, field, focal) {
         const room = rooms[(floor & 63) * 64 + (col & 63)];
         const mullion = !mirror && z > .72 && (s - col < .12 || h - floor < .17);
         if (!mullion && room < f.lit) {
-          pixels[index] = room % 5 ? f.lamp : f.cool;
+          pixels[index] = room >= f.bright ? f.dim : room % 5 ? f.lamp : f.cool;
           continue;
         }
         const pane = mullion ? f.frame : room < 85 ? f.dark : room < 194 ? f.base : f.shine;
-        pixels[index] = blend(pane, f.top, Math.max(0, Math.min(138, f.heightBias + floor * f.heightScale)) | 0);
+        const reflectedSky = Math.min(138, f.heightBias + floor * f.heightScale) | 0;
+        pixels[index] = reflectedSky > 0 ? blend(pane, f.top, reflectedSky) : pane;
       }
     }
   }
@@ -576,21 +600,26 @@ export function createSoftware(canvas, {faces, high = false}) {
     rooms[i] = seed >>> 24; waves[i] = (seed & 65535) / 32768 - 1;
   }
   let field = {
-    rooms, waves, noise: weather(waves), shadows: contactShadows(city),
+    rooms, waves, noise: weather(waves), shadows: contactShadows(city), quay: quayLighting(faces),
     east: sunShadows(city, -1), west: sunShadows(city, 1),
     lamps: city.filter(face => face.kind === 'light'),
   };
+  // Opaque buildings can reject most of the ground beneath them in the
+  // depth test. Preserve order within each group and never sort per frame.
+  city.sort((a,b) => Number(a.ground)-Number(b.ground));
   let image, view, reflection, grade, destroyed = false;
   function draw(frame) {
     const {width, height} = canvas;
     if (destroyed || !width || !height) return;
     if (!view || width !== view.width || height !== view.height) {
       image = context.createImageData(width, height);
-      grade = createGrade(width, height);
+      grade = createGrade(width, height, high);
       view = target(width, height, new Uint32Array(image.data.buffer));
       reflection = target(Math.ceil(width / 3), Math.ceil(height / 3));
     }
     const basis = cameraBasis(frame), light = lighting(frame.hour);
+    field.power = .72 * light.night + .17 * light.dusk;
+    field.lamp = light.lamp;
     field.cast = light.sun[0] > 0 ? field.east : field.west;
     field.shadowPower = Math.round(Math.abs(light.sun[0]) * (1 - light.night) * 105);
     const camera = cameraFor(basis, width, height);

@@ -230,6 +230,21 @@ function skyline(g) {
       }
     }
   }
+  // Narrow clusters along the shore break up the distant horizontal band.
+  // Keep their silhouettes aligned at both detail levels through a fixed seed.
+  seed = 8365;
+  for (let i = 0; i < 18; i++) {
+    const z = -560 + i * 106 + roll() * 40;
+    const x = 1920 - 178 * Math.exp(-((z + 210)**2) / 67000) + 26 * Math.cos(i);
+    const h = 49 + 112 * roll()**2, w = 26 + 21 * roll();
+    const p = frame(x, z, .45 * (roll() - .5));
+    const c = palette[(i+3) % palette.length];
+    block(p, 0, 0, ground, h, w, 43, c, 'facade', '#a6afb2');
+    if (high) {
+      block(p, 0, 0, h, h+5.4, w*.61, 28, '#94a3ae', 'steel');
+      block(p, 16, -34, ground, h*(.7+.18*Math.sin(i)), 40, 24, c, 'glass', '#b1bbbf');
+    }
+  }
   for (let i = 0; i < 8; i++) {
     const p = frame(-817 + i * 176, -690, -.08);
     deck(p, 0, -7, 3, 174, 18, '#657079', 'road');
@@ -353,18 +368,67 @@ function gardensAndParks(g) {
       const h = 14 + Math.cos(i * 4.35 + x) * 4.5;
       const v = 7 * Math.sin(i * 2.2 + z), d = 11 + 4 * Math.cos(i + z);
       const centre = (a+b) / 2;
-      const tip = p(centre - 3,h+3.5,v), root = p(centre,2.8,v);
+      const tip = p(centre + 4*Math.sin(i+x),h+1.7,v), root = p(centre,2.8,v);
       const ring = Array.from({length: 5}, (_, j) => {
         const angle = TAU * j / 5 + Math.sin(i);
         const radius = (b-a) * .78;
-        return p(centre + radius * Math.cos(angle), h * .68 + Math.cos(i+j), v + d * Math.sin(angle));
+        return p(centre + radius * Math.cos(angle), h * .79 + Math.cos(i+j), v + d * Math.sin(angle));
       });
       for (let j = 0; j < ring.length; j++) {
-        const tint = ['#36715a','#528357','#5f9159','#477963'][(i+j)%4];
+        const tint = ['#477958','#528357','#538655','#477963'][(i+(j>>1))%4];
         const next = ring[(j+1)%ring.length];
         face([ring[j],next,tip],tint,'park');
         face([next,ring[j],root],'#345f4c','park');
       }
     }
   }
+}
+
+// One ground-space grid for the software shadows and for the light reflected
+// by pavement, seawalls and the lower storeys. Generate this field once from
+// the actual lamps and storefronts. No moving geometry goes into the bake.
+export const QUAY_SIZE = 768, QUAY_SPACING = 3;
+
+export function quayLighting(faces) {
+  const size = QUAY_SIZE;
+  const map = new Uint8Array(size * size);
+  const coord = v => v / QUAY_SPACING + (size - 1) / 2;
+  function pool(x, z, radius, power) {
+    const cx = coord(x), cz = coord(z), r = radius / QUAY_SPACING;
+    // Leave a dark border for clamp-to-edge sampling beyond the local grid.
+    const right = Math.min(size - 2, cx + r), bottom = Math.min(size - 2, cz + r);
+    for (let y = Math.max(1, Math.ceil(cz - r)); y <= bottom; y++) {
+      for (let i = Math.max(1, Math.ceil(cx - r)); i <= right; i++) {
+        const d2 = ((i-cx)**2 + (y-cz)**2) / (r*r);
+        if (d2 >= 1) continue;
+        const light = power * (1-d2)**2 / (1 + 2*d2);
+        const index = y * size + i;
+        map[index] = Math.max(map[index], light);
+      }
+    }
+  }
+  for (const {kind, points} of faces) {
+    if (kind === 'light') {
+      const a = points[0], b = points[2];
+      if (a[1] < 14) pool((a[0]+b[0])/2, (a[2]+b[2])/2, 16, 255);
+      continue;
+    }
+    const strip = kind === 'lit';
+    if (!strip && kind !== 'glass' && kind !== 'facade') continue;
+    // Lower edges of the facades and luminous rails are area lights.
+    const height = strip ? 14 : 7;
+    for (let i = 0; i < points.length; i++) {
+      const a = points[i], b = points[(i+1) % points.length];
+      if (a[1] > height || b[1] > height) continue;
+      const dx = b[0]-a[0], dz = b[2]-a[2], length = Math.hypot(dx,dz);
+      if (length < 4) continue;
+      const n = Math.ceil(length / (strip ? 7 : 12));
+      for (let j = 0; j < n; j++) {
+        const t = (j+.5) / n;
+        pool(a[0]+dx*t, a[2]+dz*t, strip ? 12 : 24, strip ? 81 : 97);
+      }
+      break;
+    }
+  }
+  return map;
 }

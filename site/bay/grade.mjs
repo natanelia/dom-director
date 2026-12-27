@@ -8,8 +8,10 @@ const code = t => {
 };
 
 // A display-space approximation of the GPU grade. Cache the channel curves
-// and edge falloff. The only per-frame image scratch is at quarter resolution.
-export function createGrade(width, height) {
+// and edge falloff. Diffusion runs at quarter size. Stills and video use one
+// additional scanline for contrast-adaptive antialiasing.
+export function createGrade(width, height, detailed = false) {
+  const above = detailed ? new Uint32Array(width) : null;
   const red = new Uint8Array(256), green = new Uint8Array(256), blue = new Uint8Array(256);
   const light = new Uint8Array(256);
   const w = Math.ceil(width/4), h = Math.ceil(height/4);
@@ -75,15 +77,43 @@ export function createGrade(width, height) {
   return (pixels, light) => {
     exposure(light);
     scatter(pixels);
+    if (above) softenEdges(pixels, width, height, above);
     for (let y = 0; y < height; y++) {
       const row = (y>>2)*w, line = y*width;
       for (let x = 0; x < width; x++) {
         const i = line+x, j = row+(x>>2), c = pixels[i];
         const r = red[c&255], g = green[(c>>8)&255], b = blue[(c>>16)&255];
         const lift = glow[j], gain = 256 - lift - vignette[j];
-        pixels[i] = 0xff000000 | (lift + ((r*gain)>>8)) |
-          (lift + ((g*gain)>>8))<<8 | (lift + ((b*gain)>>8))<<16;
+        // Accumulate red and blue together. Only the low eight fractional
+        // bits are discarded from either channel.
+        const rb = (((r | b<<16)*gain)>>>8)&0xff00ff;
+        pixels[i] = 0xff000000 | ((rb | (g*gain & 0xff00)) + lift*0x010101);
       }
     }
   };
+}
+
+// Keep the original neighbours while writing back to the same image. A
+// flat run or a gradient gets no blur. A thin high-contrast highlight mixes
+// with its four neighbours in proportion to how far it stands above them.
+function softenEdges(pixels, width, height, above) {
+  const luma = c => ((c&255)*3 + ((c>>8)&255)*4 + ((c>>16)&255)) >> 3;
+  above.set(pixels.subarray(0, width));
+  for (let y = 1; y < height-1; y++) {
+    let i = y*width, left = pixels[i++];
+    for (let x = 1; x < width-1; x++, i++) {
+      const n = above[x], c = pixels[i], r = pixels[i+1], s = pixels[i+width];
+      above[x] = c;
+      const contrast = Math.abs(4*luma(c) - luma(n) - luma(left) - luma(s) - luma(r));
+      if (contrast > 68) {
+        const k = Math.min(24, (contrast-68)>>3);
+        const m = 256 - 4*k;
+        const rb = ((n&0xff00ff)+(s&0xff00ff)+(left&0xff00ff)+(r&0xff00ff))*k;
+        const g = ((n&0xff00)+(s&0xff00)+(left&0xff00)+(r&0xff00))*k;
+        pixels[i] = 0xff000000 | ((((c&0xff00ff)*m + rb)>>>8)&0xff00ff) |
+          ((((c&0xff00)*m + g)>>>8)&0xff00);
+      }
+      left = c;
+    }
+  }
 }

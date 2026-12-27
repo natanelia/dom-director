@@ -29,6 +29,14 @@ const frame = `
 uniform vec3 uEye, uRight, uUp, uForward;
 uniform vec3 uSun, uHorizon, uZenith;
 uniform float uAspect, uLens, uNight, uDusk, uTime;
+uniform sampler2D uQuay;
+uniform float uQuayScale;
+vec3 spill(vec2 p) {
+  float intensity = uNight + .24*uDusk;
+  if (intensity <= 0.) return vec3(0.);
+  float pool = textureLod(uQuay, p * uQuayScale + .5, 0.).r;
+  return vec3(.65,.39,.143) * (pool * intensity);
+}
 float hash(vec2 p) {
   vec3 p3 = fract(p.xyx * vec3(.1031, .1030, .0973));
   p3 += dot(p3, p3.yzx + 33.33);
@@ -135,6 +143,7 @@ vec3 water(vec3 ray, float distanceToWater, vec2 at, float footprint) {
   color = color*(1.-amount*reflection.a) + amount*reflected;
   float shadow = occlusion(fromLight(vec3(at.x,0.,at.y)));
   color *= 1.-vec3(.18,.14,.095)*shadow*(1.-uNight);
+  if (distanceToWater < 1800.) color += spill(at) * (.23+.17*crest);
   float specular = max(0.,dot(reflectedRay,uSun));
   float glint = smoothstep(.68, .85, .6*a+.4*b)*pow(specular,26.0);
   color += (1.-shadow)*(1.-uNight)*vec3(1.,.82,.5) * (.18*pow(specular,19.) + glint*farFade);
@@ -234,7 +243,8 @@ vec3 facade(vec3 base, vec3 n, vec3 view, bool glass) {
   vec3 lamp = mix(vec3(.97,.57,.34),vec3(1.,.92,.73),smoothstep(.60,.99,seed));
   lamp = mix(lamp,vec3(.75,.9,1.), step(.91,strip));
   float power = clamp(.034 + .55*uDusk + .97*uNight,0.,1.);
-  window = mix(window,lamp,illuminated*power);
+  float blinds = .61 + .39*smoothstep(.52,.82,seed);
+  window = mix(window,lamp,illuminated*power*blinds);
   vec3 rim = glass ? base*.66+.05 : base;
   float cluster = hash(floor(grid*vec2(.3,.5)));
   vec3 distant = mean*(.86+.26*cluster) + vec3(.96,.68,.42)*power*.40*smoothstep(.58,.94,cluster);
@@ -275,15 +285,25 @@ void main() {
     float wave = noise(vPoint.xz*vec2(.74,1.4)+vec2(.22,-.54)*uTime);
     color = mix(color,vec3(.09,.86,.9),.44+.16*wave);
   }
+  if (vPoint.y < 18. && material!=2 && material!=5) {
+    vec3 wash = spill(vPoint.xz)*(1.-smoothstep(3.,18.,vPoint.y));
+    color += wash * (.31+.77*vBase) * (1.-.44*color);
+  }
   // Preserve pale roof and cladding detail through the brightest hours.
   vec3 shoulder = max(vec3(0.),color-.79);
   if (material!=2 && material!=5) color = min(color,vec3(.79)) + shoulder/(1.+3.4*shoulder);
   vec3 path = uEye-vPoint;
   // The humid layer over the water thins toward the tops of the towers.
-  float density = 1.11-.35*height;
-  float haze = 1.-exp(-density*dot(path,path)/(1900.*1900.));
+  float density = 1.03-.47*height;
+  float haze = 1.-exp(-density*dot(path,path)/(2110.*2110.));
   vec3 atmosphere = mix(uHorizon,uZenith,.215+.105*height);
+  atmosphere += vec3(-.097,-.022,.077)*uDusk*(1.-uNight);
   float forward = max(0.,dot(-view,uSun));
   atmosphere += vec3(.29,.17,.085)*(1.-uNight)*pow(forward,4.);
-  frag = vec4(mix(color,atmosphere,haze),1.);
+  // Let the ground disappear into the water horizon before the outer
+  // model boundary. Keep the high-rise silhouettes against the sky.
+  float fade = smoothstep(2100.*2100.,3380.*3380.,dot(path,path)) * (1.-smoothstep(3.,95.,vPoint.y));
+  color = mix(color,atmosphere,haze);
+  if (fade > 0.) color = mix(color,sky(-view),fade);
+  frag = vec4(color,1.);
 }`;

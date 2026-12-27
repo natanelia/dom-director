@@ -3,6 +3,7 @@ import test from 'node:test';
 import {boatWake, raceFaces} from '../site/bay/entities.mjs';
 import {sampleShot} from '../site/bay/shots.mjs';
 import {boatCamera} from '../site/bay/simulation.mjs';
+import {createGrade} from '../site/bay/grade.mjs';
 import {createSoftware} from '../site/bay/software.mjs';
 import {buildWorld} from '../site/bay/world.mjs';
 import {cameraBasis, projectPoint} from '../site/bay/projection.mjs';
@@ -126,4 +127,34 @@ test('color and glow after a nearby seek depend only on the requested time', () 
   }
   sky.destroy();
   other.destroy();
+});
+
+test('the detailed grade softens subpixel edges without blurring a flat or reusing old pixels', () => {
+  const width = 11, height = 9, center = 4*width+5;
+  const interactive = createGrade(width,height), detailed = createGrade(width,height,true);
+  const light = {dusk:.3,night:.7};
+  const flat = new Uint32Array(width*height).fill(0xff312f2a);
+  const render = (pass, input) => {
+    const result = input.slice();
+    pass(result, light);
+    return result;
+  };
+  assert.deepEqual(render(detailed,flat),render(interactive,flat));
+  const impulse = flat.slice();
+  impulse[center] = 0xffa6e7ff;
+  const raw = render(interactive,impulse);
+  const soft = render(detailed,impulse);
+  assert.ok((soft[center]&255) < (raw[center]&255));
+  for (const d of [-1,1,-width,width]) {
+    assert.ok((soft[center+d]&255) > (raw[center+d]&255));
+    assert.equal(soft[center+d] >>> 24,255);
+  }
+  assert.equal(soft[center+2],raw[center+2]);
+  assert.deepEqual(render(detailed,flat),render(interactive,flat));
+  assert.deepEqual(render(detailed,impulse),soft);
+  for (const n of [1,2,3]) {
+    const pixels = new Uint32Array(n*n).fill(0xff998877);
+    createGrade(n,n,true)(pixels,light);
+    assert.ok(pixels.every(p => p>>>24 === 255));
+  }
 });

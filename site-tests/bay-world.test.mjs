@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {BASIN, COURSE, LANDMARKS} from '../site/bay/map.mjs';
-import {buildWorld} from '../site/bay/world.mjs';
+import {buildWorld, QUAY_SIZE, QUAY_SPACING, quayLighting} from '../site/bay/world.mjs';
 
 const materials = new Set(['solid','glass','lit','park','road','light','roof','facade','steel','pool']);
 const subtract = (a, b) => a.map((v, i) => v - b[i]);
@@ -139,3 +139,26 @@ for (const detail of ['low', 'high']) {
     assert.ok(pool && pool.points.some(p => Math.hypot(...subtract(p, pool.points[0])) >= 145));
   });
 }
+
+test('light pools follow low fixtures, preserve a dark border and ignore high beacons', () => {
+  const x = 43.5, z = -22.5;
+  const lamp = y => ({kind: 'light', points: [[x-1,y,z], [x-1,y+1,z], [x+1,y+1,z], [x+1,y,z]]});
+  const lit = {kind:'lit', points:[[8,3,35], [8,3.5,35], [80,3.5,35], [80,3,35]]};
+  const map = quayLighting([lamp(7),lit]);
+  const cell = v => Math.floor(QUAY_SIZE/2 + v/QUAY_SPACING);
+  const at = (x,z) => map[cell(z)*QUAY_SIZE + cell(x)];
+  assert.equal(map.length, QUAY_SIZE ** 2);
+  assert.equal(at(x,z),255);
+  assert.ok(at(x+3,z)>at(x+9,z) && at(x+9,z)>at(x+15,z));
+  assert.equal(at(x+3,z), at(x-3,z));
+  assert.equal(at(x+18,z),0);
+  for (let d=15; d<75; d+=3) assert.ok(at(d,35)>0);
+  assert.deepEqual(map, quayLighting([lit,lamp(7),lamp(100)]));
+  assert.equal(quayLighting([lamp(100)]).some(Boolean),false);
+  const border = lamp(7);
+  for (const point of border.points) point[2] = -QUAY_SPACING*QUAY_SIZE/2;
+  const edge = quayLighting([border]);
+  assert.ok(edge.some(Boolean));
+  assert.equal(edge.slice(0,QUAY_SIZE).some(Boolean),false);
+  assert.equal(edge.slice(-QUAY_SIZE).some(Boolean),false);
+});

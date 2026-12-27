@@ -30,6 +30,11 @@ async () => {
         if(name==='bindFramebuffer')current=args[1];
         if(name==='drawArrays'&&current===primary)binds.push(args[2]);
         if(name==='texStorage2D')shadowScales.push([args[3],args[4]]);
+        if(!fault && name==='texImage2D' && args[2]===target.R8) {
+          counts.quay=(counts.quay||0)+1;
+          assert(args[8] instanceof Uint8Array && args[8].length===args[3]*args[4], 'Invalid light field');
+          assert(args[8].some(x=>x>185), 'Missing waterfront lighting');
+        }
         if(name==='readPixels')throw Error('Renderer unexpectedly read back pixels');
         return result;
       };
@@ -37,11 +42,11 @@ async () => {
     return {active,counts,gl,binds,shadowScales};
   }
   let faults=0;
-  for(const [fault,hit] of [['createProgram',2],['createShader',4],['createVertexArray',2],['createTexture',1],['createTexture',2],['checkFramebufferStatus',1],['createRenderbuffer',1],['createProgram',4]]) {
-    const {gl,active}=instrument(fault,hit);
+  for(const [fault,hit] of [['createProgram',2],['createShader',4],['createVertexArray',2],['createTexture',1],['createTexture',2],['createTexture',3],['checkFramebufferStatus',1],['createRenderbuffer',1],['createProgram',4]]) {
+    const {gl,active,counts}=instrument(fault,hit);
     let failed=false;
     try{ createGPU(cv,gl,{faces:[]}); }catch {failed=true;}
-    assert(failed,fault+' #'+hit+' was not reached');
+    assert(failed && counts[fault]===hit,fault+' #'+hit+' was not reached');
     assert(active.size===0,fault+' leak '+[...active.values()]);
     check('injected '+fault);faults++;
   }
@@ -67,6 +72,7 @@ async () => {
   renderer.draw({...shot,wake:boatWake(run)});check('boost replay');
   assert(cv.toDataURL()===wake,'foam must depend on the shot alone');
   assert(active.size===start,'resized frame leaked resources');
+  assert(counts.quay===1,'Light field must survive time changes and resizes');
   assert(binds.length===4,'camera resize invalidated shadows');
   renderer.destroy();renderer.destroy();check('teardown');
   assert(active.size===0,'normal cleanup leak '+[...active.values()]);

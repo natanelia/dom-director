@@ -1,4 +1,5 @@
 import {cameraBasis, sunlight} from './projection.mjs';
+import {QUAY_SIZE, QUAY_SPACING, quayLighting} from './world.mjs';
 import {createPost} from './post.mjs';
 import {meshVertex, meshFragment, skyVertex, waterFragment, shadowVertex, shadowFragment} from './shaders.mjs';
 
@@ -217,6 +218,12 @@ export function createGPU(canvas, gl, world) {
     entities = geometry(gl,own,[]);
     shadows = createShadows(gl,own,compile(shadowVertex,shadowFragment));
     reflection = createReflection(gl,own);
+    // R8 is enough for a static field of bounced light. Keep it bound to
+    // its own unit across reflection, water, the city and the post passes.
+    gl.activeTexture(gl.TEXTURE4);
+    linearTexture(gl,own);
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.R8,QUAY_SIZE,QUAY_SIZE,0,gl.RED,gl.UNSIGNED_BYTE,quayLighting(world.faces));
+    gl.activeTexture(gl.TEXTURE0);
     post = createPost(gl,program);
     cleanup.push(() => post.destroy());
   } catch (error) {
@@ -251,6 +258,8 @@ export function createGPU(canvas, gl, world) {
       gl.uniform1f(u.uTime,frame.time);
       gl.uniform2fv(u.uLight,light);
       gl.uniform1i(u.uShadow,1);
+      gl.uniform1i(u.uQuay,4);
+      gl.uniform1f(u.uQuayScale,1/(QUAY_SIZE*QUAY_SPACING));
     }
     use(mesh);
     reflection.begin(width,height);
