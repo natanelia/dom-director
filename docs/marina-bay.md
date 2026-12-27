@@ -22,7 +22,7 @@ In the boat, follow the arrow and pass through the illuminated gates in order. C
 ## Direction, state and accessibility
 
 - **Watch** samples a camera path or boat pose from scene time. Selecting chapters, dragging the seek bar or restoring a visual checkpoint cannot dispatch an application action. When you take the controls, the film and its voice pause. Play returns to the directed view.
-- **Try it** uses a separate in-memory fixture. Real inputs and observed results earn skills. The tour waits for required skills and blocks forward seeks across unfinished ones. Reset clears practice progress.
+- **Try it** uses a separate in-memory fixture. Real inputs and observed results earn skills. For example, the boat starts in line with the first gate. Passing through it on cruise earns course progress. The steering lesson still waits for a left or right input. The tour blocks forward seeks across unfinished skills. Reset clears practice progress.
 - **Guide me** also waits at each scene boundary. Choose **Next scene** to continue. An interrupted user gesture never authorizes a persistent action.
 - **CC** and voice are independent. The transcript also works when the browser blocks sound. Each prepared take has two caption intervals and an editable script. Motion off holds one framing per scene while preserving deliberate camera and boat input.
 - The camera, map, boat and films share local coordinates. The simulation uses fixed 1/120-second substeps, limits catch-up and stops its input loop on blur, a hidden page, exit or teardown. Film time never advances the practice simulation.

@@ -257,6 +257,27 @@ class MarinaBayTests(unittest.TestCase):
         page.locator('#hero-play').click()
         page.wait_for_function("document.querySelector('#stage').dataset.mode==='watch' && +document.querySelector('#seek').value>.2")
 
+    def test_steering_practice_requires_directional_input_even_after_crossing_a_gate(self):
+        page = self.page
+        self.visit('run')
+        page.locator('#practice-start').click()
+        page.wait_for_function("document.querySelector('#stage').dataset.state === 'waiting'")
+        progress = page.locator('#earth-progress')
+        self.control('cruise').click()
+        page.wait_for_function("document.querySelector('[data-display=gate]').textContent === 'Gate 2/9'")
+        self.control('cruise').click()
+        self.assertIn('1 / 6', progress.inner_text())
+        view = page.locator('.bay-viewport')
+        box = view.bounding_box()
+        x, y = box['x'] + box['width'] / 2, box['y'] + box['height'] / 2
+        page.mouse.move(x, y)
+        page.mouse.down()
+        page.mouse.move(x, y + 30)
+        self.assertIn('1 / 6', progress.inner_text())
+        page.mouse.move(x + 30, y + 30)
+        page.mouse.up()
+        self.assertIn('2 / 6', progress.inner_text())
+
     def test_guide_pauses_at_boundary_even_after_success_and_waits_for_next(self):
         page = self.page
         self.visit('run')

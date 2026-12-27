@@ -55,7 +55,7 @@ export function bindInputs({root, ui, racing, enabled, take, press, change, on, 
     // A mouse-only drag can release outside the original button. In that
     // case there is no following click to clear its compatibility guard.
     if (name && !controls[name].contains(event.target)) activated.delete(name);
-    held.delete(mouse);
+    release(mouse);
   });
   on(window, 'blur', stop);
   on(document, 'visibilitychange', () => { if (document.hidden) stop(); });
@@ -116,15 +116,15 @@ export function bindInputs({root, ui, racing, enabled, take, press, change, on, 
     const [a,b] = fingers.values();
     return b && Math.hypot(a.x-b.x, a.y-b.y);
   };
-  on(viewport, 'pointerdown', event => {
+  function beginDrag(event, id) {
     if (!active() || !event.isTrusted || event.button !== 0 || fingers.size >= 2) return;
     take();
     viewport.focus({preventScroll: true});
-    viewport.setPointerCapture(event.pointerId);
-    fingers.set(event.pointerId, {x:event.clientX, y:event.clientY, origin:event.clientX});
-  });
-  on(viewport, 'pointermove', event => {
-    const p = fingers.get(event.pointerId);
+    if (id !== mouse) viewport.setPointerCapture(id);
+    fingers.set(id, {x:event.clientX, y:event.clientY, origin:event.clientX});
+  }
+  function moveDrag(event, id) {
+    const p = fingers.get(id);
     if (!active() || !event.isTrusted || !p) return;
     const dx = event.clientX - p.x, dy = event.clientY - p.y, before = gap();
     if (!dx && !dy) return;
@@ -132,18 +132,32 @@ export function bindInputs({root, ui, racing, enabled, take, press, change, on, 
     p.y = event.clientY;
     if (racing) {
       wheel = clamp((p.x - p.origin) / 80, -1, 1);
-      press(wheel > 0 ? 'right' : 'left');
+      if (wheel) press(wheel > 0 ? 'right' : 'left');
     } else if (fingers.size === 2) {
       const after = gap();
       if (before && after) change('drag', {zoom: Math.log(before / after)});
     } else {
       change('drag', {yaw: -dx * .006, tilt: dy * .004});
     }
-  });
-  function release(event) {
-    held.delete(event.pointerId);
-    if (fingers.delete(event.pointerId)) wheel = 0;
   }
-  for (const type of ['pointerup','pointercancel','lostpointercapture']) on(window, type, release);
+  function release(id) {
+    held.delete(id);
+    if (fingers.delete(id)) wheel = 0;
+  }
+  on(viewport, 'pointerdown', event => beginDrag(event, event.pointerId));
+  on(viewport, 'pointermove', event => moveDrag(event, event.pointerId));
+  for (const type of ['pointerup','pointercancel','lostpointercapture']) {
+    on(window, type, event => release(event.pointerId));
+  }
+  // A compatibility mousedown follows pointerdown. Only start a mouse drag
+  // when there is no captured pointer, including on hybrid touch displays.
+  on(viewport, 'mousedown', event => {
+    if (!fingers.size) beginDrag(event, mouse);
+  });
+  on(window, 'mousemove', event => {
+    if (!fingers.has(mouse)) return;
+    if (event.buttons & 1) moveDrag(event, mouse);
+    else release(mouse);
+  });
   return {values, stop, driving: () => held.size > 0 || !!wheel};
 }

@@ -19,7 +19,9 @@ function evidence(name, state) {
     case 'cruise': return 'throttle';
     case 'view': return state.bow && 'view';
     case 'assist': return state.assist && 'assist';
-    case 'gate': return 'steer';
+    // The starting heading already points at gate one. Cruising through it
+    // proves progress on the course, but cannot demonstrate steering.
+    case 'gate': return false;
     default: return name;
   }
 }
