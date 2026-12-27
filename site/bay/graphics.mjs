@@ -1,7 +1,7 @@
 import {createGPU} from './gpu.mjs';
 import {createSoftware} from './software.mjs';
 import {buildWorld} from './world.mjs';
-import {raceFaces} from './entities.mjs';
+import {boatWake, raceFaces} from './entities.mjs';
 import {boatCamera, skyCamera} from './simulation.mjs';
 import {clamp} from './projection.mjs';
 
@@ -126,7 +126,7 @@ export function createGraphics(viewport, kind, {quality = 'auto'} = {}) {
     const camera = racing ? boatCamera(state, state.bowAmount) : skyCamera(state);
     const view = cover ? openingView(camera, racing, width / height) : framing(camera, width / height);
     const frame = {...view, hour: cover ? (racing ? 19.22 : 18.94) : state.hour, time: state.time ?? 0,
-      moving: racing ? raceFaces(state) : []};
+      moving: racing ? raceFaces(state) : [], wake: racing ? boatWake(state) : null};
     if (drawingGPU) {
       if (playing && !cover) measureDelay();
       else {
@@ -183,7 +183,7 @@ export function addPreview(parent, kind, state, sceneId) {
     const {canvas, renderer} = previewSurface();
     const camera = kind === 'sky' ? skyCamera(state) : boatCamera(state, state.bowAmount);
     renderer.draw({...camera, hour:state.hour, time:state.time ?? 0,
-      moving:kind === 'run' ? raceFaces(state) : []});
+      moving:kind === 'run' ? raceFaces(state) : [], wake:kind === 'run' ? boatWake(state) : null});
     preview = document.createElement('canvas');
     preview.width = canvas.width;
     preview.height = canvas.height;

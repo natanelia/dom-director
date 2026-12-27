@@ -15,7 +15,7 @@ uniform float uEvening;
 vec3 glow(vec2 at) {
   vec3 c = texture(uImage,at).rgb;
   float power = dot(c,LUMA) * .66 + max(max(c.r,c.g),c.b) * .34;
-  float lift = smoothstep(.69 - uEvening * .19, .98, power);
+  float lift = smoothstep(.75 - uEvening * .23, .985, power);
   return c * c * lift;
 }
 void main() {
@@ -43,20 +43,21 @@ void main() {
   vec3 c = texture(uImage, uv).rgb;
   vec3 glow = texture(uLight, uv).rgb;
   float y = dot(c,LUMA);
-  // Keep the cool fill in shaded glass and the warm sun on the stone separate.
-  float toe = 1. - smoothstep(.06,.56,y);
-  float shoulder = smoothstep(.49,.96,y);
-  vec3 cool = vec3(-.019,.003,.019) * toe * (1. - .6*uNight);
-  vec3 gold = vec3(.035,.012,-.019) * shoulder * uDusk;
-  c = max(vec3(0.),c + cool + gold);
-  c = mix(vec3(dot(c,LUMA)),c,1.08 - .06*uNight);
-  vec3 curve = smoothstep(vec3(0.),vec3(1.),c);
-  c = mix(c, curve, .39 - .13*uNight) * 1.026 + .008;
-  // Scatter into the nearby shadows without blowing out white walls or sky.
-  vec3 haze = vec3(1.0,.96,.91) * glow * (.14 + .18*uDusk + .40*uNight);
+  // Shape contrast in luminance. Per-channel S-curves oversaturate golden
+  // reflections and turn the brightest roofs flat white.
+  float toe = 1. - smoothstep(.04,.5,y);
+  float shoulder = smoothstep(.57,.97,y);
+  c += vec3(-.012,.002,.016) * toe * (1.-.65*uNight);
+  c += vec3(.021,.007,-.012) * shoulder * uDusk;
+  c = mix(vec3(dot(c,LUMA)),c,1.033-.028*uNight);
+  c += (smoothstep(.015,1.,y)-y)*(.34-.145*uNight)+.011;
+  vec3 bright = max(c-.68,vec3(0.));
+  c -= bright*bright*(.52-.28*uNight);
+  // Scatter only into nearby shadows, with the strongest halo at night.
+  vec3 haze = vec3(1.,.96,.91) * glow * (.13+.16*uDusk+.53*uNight);
   c += haze * (1. - min(c,vec3(1.)));
   float radius = dot(vScreen,vScreen) * .5;
-  c *= 1. - .135 * radius * radius;
+  c *= 1. - .108 * radius * radius;
   // Stable, sub-code-value dither avoids both gradient bands and temporal noise.
   float noise = fract(52.982 * fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
   frag = vec4(c + (noise-.5)/255.,1.);

@@ -48,3 +48,11 @@ The [Afterlight engineering guide](https://developers.openai.com/blog/building-a
 - The app caps the pixel count separately for interactive views, covers and capture. There is no assumption that WebGL implies hardware acceleration. The [renderer probes](../site-tests/bay_gpu.js) exercise resource cleanup, real shaders, resize and repeated views. [Model tests](../site-tests/bay-model.test.mjs) check camera continuity, shot retiming, fixed-step dynamics, gate ordering and recovery around the waterfront.
 
 See [asset provenance](../THIRD_PARTY_NOTICES.md) and [delivery evidence](product-reassessment.md) for the build inventory and checks.
+
+## What the two rendering paths share
+
+The moving boat, course, buildings and cameras use local metres. The boat supplies its position, forward direction and speed to the water. The renderer computes the bow wave and two propeller trails where the camera rays meet the water. Turning the camera, taking the controls and seeking in Studio all use the same scene clock for that sample. No trail of previous frames needs to be retained. At rest, the boat generates no foam.
+
+Glass, shadow, distance haze and water are evaluated before the color pass. Both paths leave highlight headroom for the pale roof, mix light into nearby darker areas and keep the corners slightly darker. The detailed software path for settled covers and export also compares nearby depths to add shading where surfaces meet. Flat inclines and large depth discontinuities are excluded. The interactive software path skips this extra calculation. The [benchmark](../performance/README.md) reports software draw, scheduling and isolated color-pass times separately.
+
+The [source inventory](../DEPLOYMENT.md) and [synthetic narration inventory](../THIRD_PARTY_NOTICES.md) list what enters the static build. None of the games requires a map key, external model, remote texture or third-party renderer.

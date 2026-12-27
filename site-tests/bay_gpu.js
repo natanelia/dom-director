@@ -7,7 +7,9 @@ async () => {
   cv.height = 180;
 
   const {createGPU}=await import('./bay/gpu.mjs'), {buildWorld}=await import('./bay/world.mjs');
-  const {skyCamera,skyView}=await import('./bay/simulation.mjs');
+  const {skyCamera,skyView,boatCamera}=await import('./bay/simulation.mjs');
+  const {boatWake,raceFaces}=await import('./bay/entities.mjs');
+  const {sampleShot}=await import('./bay/shots.mjs');
   const context = cv.getContext('webgl2',{alpha:false,antialias:true,preserveDrawingBuffer:true});
   if (!context) return {available: false};
   const assert=(cond,msg)=>{if(!cond)throw Error(msg)};
@@ -56,6 +58,14 @@ async () => {
   cv.width=320;cv.height=180;render(18.6);
   const deterministic=initial===cv.toDataURL();
   assert(deterministic,'same-time draw changed after seek and resize');
+  const run=sampleShot('run','bay.run.boost',3000,7000);
+  const shot={...boatCamera(run),moving:raceFaces(run),hour:run.hour,time:run.time};
+  renderer.draw({...shot,wake:boatWake(run)});check('boost');
+  const wake=cv.toDataURL();
+  renderer.draw(shot);check('no wake');
+  assert(cv.toDataURL()!==wake,'missing wake or stale boat uniforms');
+  renderer.draw({...shot,wake:boatWake(run)});check('boost replay');
+  assert(cv.toDataURL()===wake,'foam must depend on the shot alone');
   assert(active.size===start,'resized frame leaked resources');
   assert(binds.length===4,'camera resize invalidated shadows');
   renderer.destroy();renderer.destroy();check('teardown');

@@ -183,6 +183,27 @@ class MarinaBayTests(unittest.TestCase):
         page.locator('#play').click()
         page.wait_for_function("s=>+document.querySelector('#seek').value>s+.15", arg=pos)
 
+    def test_transport_takeover_releases_the_shot_before_motion_preferences_change(self):
+        page = self.page
+        for kind, time in [('sky', 30.1), ('run', 16.7)]:
+            with self.subTest(kind=kind):
+                self.visit(kind)
+                page.locator('#hero-play').click()
+                self.seek(time)
+                page.locator('#takeover').press('Enter')
+                self.assertEqual(page.locator('#stage').get_attribute('data-manual'), 'true')
+                self.assertEqual(page.locator('#scene').get_attribute('data-shot'), '')
+                field = self.control('night') if kind == 'sky' else page.locator('[data-display=clock]')
+                value = lambda: field.evaluate('node => node.value ?? node.textContent')
+                before = value()
+                page.locator('#motion-toggle').press('Enter')
+                self.assertEqual(page.locator('#stage').get_attribute('data-reduced-motion'), 'true')
+                self.assertEqual(value(), before)
+                self.assertAlmostEqual(self.position(), time, delta=.02)
+                page.locator('#play').press('Enter')
+                page.wait_for_function("document.querySelector('#scene').dataset.shot !== ''")
+                self.assertEqual(page.locator('#stage').get_attribute('data-manual'), 'false')
+
     def test_try_observes_real_actions_and_keeps_its_separate_fixture(self):
         page = self.page
         self.visit('sky')

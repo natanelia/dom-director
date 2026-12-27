@@ -244,7 +244,7 @@ export function buildWorld({detail = 'high'} = {}) {
   streets(g);
   gardensAndParks(g);
   landmarks(g);
-  return {faces: g.faces};
+  return {faces: g.faces, high: g.high};
 }
 
 // The sweep of the roads and a few distinct street frontages give the city

@@ -1,7 +1,11 @@
 import {clamp, smooth} from './projection.mjs';
 
 const edge = t => t * t;
-const code = t => Math.round(255 * clamp(t, 0, 1));
+// Leave headroom for diffusion where the sun catches a pale surface.
+const code = t => {
+  const highlight = Math.max(0, t - .81);
+  return Math.round(255 * clamp(Math.min(.81, t) + highlight / (1 + 2.4 * highlight), 0, 1));
+};
 
 // A display-space approximation of the GPU grade. Cache the channel curves
 // and edge falloff. The only per-frame image scratch is at quarter resolution.
@@ -28,7 +32,7 @@ export function createGrade(width, height) {
     const strength = .12 + dusk * .20 + night * .45;
     for (let i = 0; i < 256; i++) {
       const c = i/255;
-      const base = c + (smooth(c) - c) * (.36 - .13*night) + .012;
+      const base = c + (smooth(c) - c) * (.29 - .09*night) + .012;
       const toe = (1 - smooth((c-.06)/.50)) * (1 - .6*night);
       const shoulder = smooth((c-.49)/.47) * dusk;
       red[i] = code(base - .019*toe + .035*shoulder);

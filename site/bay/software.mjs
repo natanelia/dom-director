@@ -100,9 +100,9 @@ function shade(f, camera, light) {
     const fresnel = (1 - Math.abs(dot)) ** 3;
     const sunRay = 2 * dot * key * sign - (dx * sun[0] + dy * sun[1] + dz * sun[2]) * inv;
     const glint = key > 0 ? clamp(sunRay) ** 24 * (1 - night) : 0;
-    tint = mix(tint, light.glass, .55 + night * .33);
+    tint = mix(tint, light.glass, .47 + night * .41);
     tint = mix(tint, light.sky, (.08 + .21 * key + .37 * fresnel) * (1 - night));
-    tint = mix(tint, light.glint, .54 * glint);
+    tint = mix(tint, light.glint, .37 * glint);
     // Rows above the eye catch more sky. Lower floors reflect the quay.
     f.heightScale = 190 / Math.max(100, distance);
     f.heightBias = 36 - camera.y * f.heightScale;
@@ -116,7 +116,7 @@ function shade(f, camera, light) {
   }
   f.base = mix(tint, light.haze, haze);
   if (f.window) {
-    const detail = 1 - smooth((distance - 760) / 990);
+    const detail = (1 - smooth((distance - 790) / 1450)) * (1 - .24 * haze);
     f.pattern = detail > .01;
     f.frame = mix(f.base, f.kind === 'glass' ? light.wall : f.tint, detail * (f.kind === 'glass' ? .57 : .58 - night * .3));
     f.shine = mix(f.base, light.horizon, detail * (.16 - .12 * night));
@@ -124,7 +124,7 @@ function shade(f, camera, light) {
     f.top = mix(f.base, light.sky, detail * (.8 - .4 * night));
     f.cool = mix(f.base, rgb(204, 232, 255), detail * (.09 + .47 * dusk + .79 * night));
     f.lamp = mix(f.base, light.lamp, detail * (.13 + dusk * .6 + night * .84) * (1 - .7 * haze));
-    f.lit = 6 + 21 * dusk + 40 * night;
+    f.lit = 3 + 20 * dusk + 43 * night;
   }
 }
 
@@ -371,7 +371,37 @@ function weather(samples) {
   return field;
 }
 
-function background(t, reflection, camera, light, time, {waves, noise}) {
+// The wake is on the water plane. Work in metres along the boat's local
+// axes so the crest meets the hull as the chase camera moves to the bow.
+function washRow(wake, camera, distance, elevation, width, time) {
+  const [x,z,s,c] = wake.pose;
+  const dx = camera.x - x + (camera.fx + camera.ux * elevation) * distance;
+  const dz = camera.z - z + (camera.fz + camera.uz * elevation) * distance;
+  const trail = -s * dx - c * dz;
+  if (trail < -1 || trail > 32) return null;
+  const metres = distance / camera.focal;
+  return {
+    trail, intensity:wake.power * smooth((trail+1)*.46) * (1-smooth((trail-5)/27)),
+    flow:trail - time * 7.4, offset:s * dz - c * dx - metres * width * .5, metres,
+  };
+}
+
+function foamAt(wash, x, wave, noise, waves) {
+  const {trail, offset, metres, intensity, flow} = wash;
+  const cross = offset + metres * x, side = Math.abs(cross);
+  if (side > 2.8 + trail * .55) return 0;
+  const aft = Math.max(0, trail - 4.6);
+  const swirl = (noise[((flow*19 & 255) << 8) + (cross*31 & 255)] - 128) / 113;
+  const variation = waves[((flow*13 & 63) << 6) + (cross*22 & 63)];
+  // Displacement of the V-shaped bow wave, plus spreading propeller wash.
+  const turbulent = side + wave * .18 + swirl * .64 + variation * .12;
+  const ridge = clamp(1 - Math.abs(turbulent - 1.3 - .25 * trail) / (.36 + .085 * trail));
+  const thrust = clamp(1 - Math.abs(turbulent - .79) / (.36 + .36 * aft)) * clamp(4 * aft);
+  const sheet = clamp((1.5 + .2 * aft - side) * 1.5) * clamp(aft * .8);
+  return intensity * clamp((ridge * .9 + thrust * .68 + sheet * .32) * (.84 + .37 * variation + swirl * .66));
+}
+
+function background(t, reflection, camera, light, time, {waves, noise}, wake) {
   const {width, height, pixels, depth} = t;
   const {fx, fy, fz, rx, rz, ux, uy, uz, focal} = camera;
   const [sx, sy, sz] = light.sun;
@@ -384,6 +414,7 @@ function background(t, reflection, camera, light, time, {waves, noise}) {
   const wr = reflection.width, hr = reflection.height, stepX = wr / width, pan = Math.atan2(fz, fx);
   // Blur the reflected window grid down the water before rippling it.
   // Empty texels use zero to let the open-water sky gradient show through.
+  const froth = mix(rgb(211, 248, 241), rgb(104, 176, 188), light.night);
   const reflected = reflection.pixels;
   for (let i = wr; i < reflected.length - wr; i++) {
     if (reflected[i] && reflected[i - wr] && reflected[i + wr]) {
@@ -424,9 +455,10 @@ function background(t, reflection, camera, light, time, {waves, noise}) {
     }
     const waterDepth = -up * focal / camera.y;
     const incidence = smooth(-up * 2.5);
-    const distance = -camera.y / up, fog = smooth((distance - 1000) / 3300);
+    const distance = -camera.y / up, fog = smooth((distance - 880) / 2860);
     const water = mix(mix(light.far, light.near, .21 + .79 * incidence), light.horizon, fog);
     const opacity = Math.round(174 - 55 * incidence);
+    const wash = wake && distance < 60 && washRow(wake, camera, distance, elevation, width, time);
     // Intersect this row of camera rays with the world water plane. Broad
     // swells follow the bay as the boat advances. The fine ripples break
     // up sharp silhouettes without resolving tiny waves in the distance.
@@ -438,7 +470,7 @@ function background(t, reflection, camera, light, time, {waves, noise}) {
     const offset = Math.sin(y * 29.2 + time) * 2 + pan * 256 / Math.PI;
     const drift = Math.sin(y * .73 - time * 1.4) * 1.2;
     const shine = strength * (1 - fog) / (1 + 24 * (up + sy) ** 2);
-    const amplitude = (1 - fog) * (1 - .66 * smooth((distance - 265) / 1050));
+    const amplitude = (1 - fog) * (1 - .83 * smooth((distance - 250) / 860));
     let previous = 0;
     for (let x = 0; x < width; x += 2, u += 2 * dx, v += 2 * dz) {
       const i = start + x;
@@ -448,7 +480,7 @@ function background(t, reflection, camera, light, time, {waves, noise}) {
       const j = x * .095 + offset, k = Math.floor(j);
       const fine = waves[waveRow + (k & 63)] * (1 - j + k) + waves[waveRow + ((k + 1) & 63)] * (j - k);
       const swell = noise[((v & 255) << 8) + (u & 255)] - 128;
-      const wave = .74 * fine + .006 * swell;
+      const wave = .65 * fine + .006 * swell;
       const ry = Math.max(0, Math.min(hr - 1, row + Math.round(wave * 3.8 + drift)));
       const column = Math.max(0, Math.min(wr - 1, Math.floor(x * stepX + wave * 1.8 + drift)));
       const reflectionTint = reflected[ry * wr + column];
@@ -460,10 +492,37 @@ function background(t, reflection, camera, light, time, {waves, noise}) {
         const spec = shine / (1 + dx * dx * 95);
         tint = blend(tint, light.glint, (spec * (wave > .52 ? 226 : 63 + wave * 37)) | 0);
       }
+      if (wash) {
+        const opacity = foamAt(wash, x + 1, wave, noise, waves);
+        tint = blend(tint, froth, Math.round(240 * opacity));
+      }
       // Interpolate the half-width wave field, preserving the hull contour.
       if (first) pixels[i] = previous ? blend(previous, tint, 128) : tint;
       if (second) pixels[i + 1] = tint;
       previous = tint;
+    }
+  }
+}
+
+// On stills and exported frames, darken close concave edges. Inverse depth
+// is linear over flat faces so opposite taps cancel inclines. Reject large
+// discontinuities to avoid halos where a roof crosses the distant skyline.
+function recesses({width, height, depth, pixels}, focal) {
+  const radius = Math.max(2, Math.round(height / 164));
+  const offset = width * radius;
+  function pair(left, right, center, range) {
+    if (Math.abs(left-center) > range || Math.abs(right-center) > range) return 0;
+    return Math.max(0, left + right - center * 2);
+  }
+  for (let y = radius; y < height - radius; y++) {
+    const end = (y+1)*width - radius;
+    for (let i = y*width + radius; i < end; i++) {
+      const z = depth[i];
+      if (!z) continue;
+      const range = Math.min(.25*z, z*z*25/focal);
+      const gap = pair(depth[i-radius], depth[i+radius], z, range) +
+        pair(depth[i-offset], depth[i+offset], z, range);
+      if (gap > .012*range) pixels[i] = blend(pixels[i], 0xff211409, Math.min(44, gap*91/range) | 0);
     }
   }
 }
@@ -505,10 +564,10 @@ function nightLights(t, camera, light, {waves, lamps}) {
   }
 }
 
-export function createSoftware(canvas, world) {
+export function createSoftware(canvas, {faces, high = false}) {
   const context = canvas.getContext('2d', {alpha: false});
   if (!context) throw new Error('A 2D canvas is required to draw the bay.');
-  const city = world.faces.map(f => prepare(f)), moving = [];
+  const city = faces.map(f => prepare(f)), moving = [];
   const temp = new Float64Array(12 * 5), screen = new Float64Array(14 * 5);
   const rooms = new Uint8Array(4096), waves = new Float32Array(4096);
   let seed = 1341;
@@ -552,7 +611,8 @@ export function createSoftware(canvas, world) {
       if (!n) shade(face, camera, light);
       raster(face, reflection, screen, m, true, field, mirror.focal);
     }
-    background(view, reflection, camera, light, frame.time, field);
+    background(view, reflection, camera, light, frame.time, field, frame.wake);
+    if (high) recesses(view, camera.focal);
     nightLights(view, camera, light, field);
     grade(view.pixels, light);
     context.putImageData(image, 0, 0);

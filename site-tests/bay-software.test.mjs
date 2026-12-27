@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {raceFaces} from '../site/bay/entities.mjs';
+import {boatWake, raceFaces} from '../site/bay/entities.mjs';
 import {sampleShot} from '../site/bay/shots.mjs';
 import {boatCamera} from '../site/bay/simulation.mjs';
 import {createSoftware} from '../site/bay/software.mjs';
@@ -97,11 +97,15 @@ test('a scripted race seek reconstructs the boat, gates and reflections from the
   const stage = fixture(buildWorld({detail: 'low'}).faces);
   const shot = (name, time) => {
     const run = sampleShot('run', 'bay.run.' + name, time, 7000);
-    return {...boatCamera(run, run.bowAmount), hour: run.hour, time: run.time, moving: raceFaces(run)};
+    return {...boatCamera(run, run.bowAmount), hour: run.hour, time: run.time,
+      moving: raceFaces(run), wake: boatWake(run)};
   };
   const boost = shot('boost', 2500);
   stage.draw(boost);
   const first = stage.canvas.pixels;
+  assert.equal(shot('throttle', 0).wake, null);
+  stage.draw({...boost, wake: null});
+  assert.notDeepEqual(stage.canvas.pixels, first);
   stage.draw({...boost, moving: []});
   assert.notDeepEqual(stage.canvas.pixels, first);
   stage.draw(shot('view', 4000));

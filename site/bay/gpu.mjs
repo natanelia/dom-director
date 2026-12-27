@@ -266,6 +266,8 @@ export function createGPU(canvas, gl, world) {
     gl.bindVertexArray(null);
     use(background);
     gl.uniform1i(background.uniforms.uReflection,0);
+    gl.uniform1f(background.uniforms.uPower, frame.wake?.power ?? 0);
+    if (frame.wake) gl.uniform4fv(background.uniforms.uBoat, frame.wake.pose);
     gl.drawArrays(gl.TRIANGLES,0,3);
     gl.enable(gl.DEPTH_TEST);
     gl.useProgram(mesh.program);

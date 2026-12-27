@@ -50,7 +50,13 @@ export function bindInputs({root, ui, racing, enabled, take, press, change, on, 
     if (event.isTrusted && !event.repeat) down(event.code, name);
   });
   on(window, 'keyup', event => held.delete(event.code));
-  on(window, 'mouseup', () => held.delete(mouse));
+  on(window, 'mouseup', event => {
+    const name = held.get(mouse);
+    // A mouse-only drag can release outside the original button. In that
+    // case there is no following click to clear its compatibility guard.
+    if (name && !controls[name].contains(event.target)) activated.delete(name);
+    held.delete(mouse);
+  });
   on(window, 'blur', stop);
   on(document, 'visibilitychange', () => { if (document.hidden) stop(); });
   on(root, 'focusout', event => {
@@ -84,7 +90,7 @@ export function bindInputs({root, ui, racing, enabled, take, press, change, on, 
       // Keyboard activation and switch access can make a short, discrete move.
       take();
       if (hold) held.set('single', name);
-      press(name);
+      press(name, true);
       held.delete('single');
     });
   }

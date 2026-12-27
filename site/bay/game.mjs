@@ -44,8 +44,7 @@ export function createBayApp({root, kind, interactive = true, quality = 'auto', 
     }
   }
 
-  function take() {
-    onTakeControl();
+  function releaseShot() {
     if (lastShot) {
       // A partial demo lap counts as practice. Never transfer a demonstrated
       // record, an automatic throttle or a preview-only camera interpolation.
@@ -56,6 +55,10 @@ export function createBayApp({root, kind, interactive = true, quality = 'auto', 
       lastShot = null;
       root.dataset.shot = '';
     }
+  }
+  function take() {
+    onTakeControl();
+    releaseShot();
   }
 
   function step(dt) {
@@ -86,7 +89,7 @@ export function createBayApp({root, kind, interactive = true, quality = 'auto', 
     if (active()) frame = requestAnimationFrame(tick);
   }
 
-  function press(name) {
+  function press(name, single = false) {
     switch (name) {
       case 'map':
         ui.mini.hidden = !ui.mini.hidden;
@@ -112,7 +115,7 @@ export function createBayApp({root, kind, interactive = true, quality = 'auto', 
         if (name === 'brake') cruise = false;
         // A key press or switch-device activation must move even if released
         // before the next animation frame. Repeats use elapsed time only.
-        if (!frame) step(racing ? .075 : .135);
+        if (!frame || single) step(racing ? .075 : .135);
     }
     paint();
     announce(name);
@@ -152,7 +155,8 @@ export function createBayApp({root, kind, interactive = true, quality = 'auto', 
     if (enabled === value || disposed) return;
     enabled = value;
     root.dataset.interactive = String(enabled);
-    if (!enabled) {
+    if (enabled) releaseShot();
+    else {
       inputs.stop();
       ui.help.close();
       if (document.fullscreenElement === root) document.exitFullscreen().catch(() => {});
@@ -182,7 +186,7 @@ export function createBayApp({root, kind, interactive = true, quality = 'auto', 
   setInteractive(interactive);
   setCover(cover);
   return {
-    targets: ui.targets, setInteractive, showShot, setCover,
+    targets: ui.targets, setInteractive, showShot, setCover, releaseShot,
     setReducedMotion(value) {
       if (reduced === value) return;
       reduced = value;

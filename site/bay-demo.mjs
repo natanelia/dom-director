@@ -88,6 +88,9 @@ export function mountBayDemo(kind) {
     if (!director || disposed || manual || mode() !== 'watch') return;
     enter();
     manual = true;
+    // A handoff from the transport is just as final as an in-scene gesture.
+    // Motion preferences must no longer resample the directed camera.
+    game.releaseShot();
     result(director.pause());
     render(true);
   }
