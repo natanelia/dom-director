@@ -2,9 +2,9 @@ name: Performance and cleanup
 on:
   push:
     branches: [main]
-    paths: ['packages/core/**', 'performance/**', 'tools/build_runtime.py', '.github/workflows/performance-checks.yml']
+    paths: ['packages/core/**', 'performance/**', 'site/bay/**', 'tools/build_runtime.py', '.github/workflows/performance-checks.yml']
   pull_request:
-    paths: ['packages/core/**', 'performance/**', 'tools/build_runtime.py', '.github/workflows/performance-checks.yml']
+    paths: ['packages/core/**', 'performance/**', 'site/bay/**', 'tools/build_runtime.py', '.github/workflows/performance-checks.yml']
 permissions:
   contents: read
 concurrency:
@@ -29,6 +29,8 @@ jobs:
         run: bash tools/install_test_browser.sh
       - name: Measure matched workloads and 100 lifecycle cycles
         run: python3 -u performance/run.py
+      - name: Measure interactive software draw, scheduling and post-processing
+        run: python3 -u performance/run.py --bay
       - name: Compare surface preflight with PR base
         if: github.event_name == 'pull_request'
         env:
@@ -46,6 +48,7 @@ jobs:
           name: performance-results
           path: |
             performance-results/results.json
+            performance-results/marina-bay.json
             performance-results/preflight.json
           if-no-files-found: warn
           retention-days: 7

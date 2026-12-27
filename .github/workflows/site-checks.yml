@@ -31,6 +31,8 @@ jobs:
           ln -s ../../packages/core node_modules/@dom-director/core
           node --check site/app.mjs
           node --check site/app-entry.mjs
+          node --check site/bay-demo.mjs
+          node --check site/player-view.mjs
           node --check site/earth-demo.mjs
           node --check site/earth.mjs
           node --check site/agent.mjs
