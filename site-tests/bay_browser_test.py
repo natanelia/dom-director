@@ -3,17 +3,16 @@ import json
 import os
 import threading
 import unittest
-from functools import partial
-from http.server import ThreadingHTTPServer
 
 from playwright.sync_api import sync_playwright
-from browser_test import Quiet, ROOT
+from browser_test import ROOT
+from preview_site import preview_server
 
 
 class MarinaBayTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.server = ThreadingHTTPServer(('127.0.0.1', 0), partial(Quiet, directory=str(ROOT / 'site-dist')))
+        cls.server = preview_server(ROOT / 'site-dist')
         cls.thread = threading.Thread(target=cls.server.serve_forever, daemon=True)
         cls.thread.start()
         cls.p = sync_playwright().start()
@@ -335,6 +334,19 @@ class MarinaBayTests(unittest.TestCase):
                 page.locator('#exit-tour').tap()
                 page.locator('#try-action').wait_for()
                 self.assertFalse(page.evaluate('document.documentElement.scrollWidth>innerWidth'))
+
+    def test_seek_into_unloaded_chapters_keeps_the_media_clock(self):
+        page = self.page
+        self.visit('sky')
+        page.locator('#chapter-audio').click()
+        page.wait_for_function("+document.querySelector('#seek').value > .25")
+        for target in (12.25, 15.5):
+            with self.subTest(target=target):
+                self.seek(target)
+                page.locator('#play').click()
+                page.wait_for_function("t => +document.querySelector('#seek').value > t + .4", arg=target)
+                self.assertEqual(page.locator('#stage').get_attribute('data-clock'), 'audio')
+                self.assertEqual(page.locator('#player-state').inner_text(), 'Playing with narration')
 
     def test_optional_voice_and_caption_clocks_survive_chapter_change_and_takeover(self):
         page = self.page

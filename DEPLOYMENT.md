@@ -9,8 +9,12 @@ Install FFmpeg as a build tool, then from a source checkout:
 ```sh
 python3 tools/build_runtime.py
 GITHUB_SHA=$(git rev-parse HEAD) python3 tools/build_site.py
-python3 -m http.server 8080 --directory site-dist
+python3 tools/preview_site.py
 ```
+
+Open `http://127.0.0.1:8080/` and press Ctrl+C in the terminal to stop. Use `--port 0` to choose a free port. This optional local server reads the staged files into memory once, checks each against `_build.json`, and serves that snapshot on loopback. Restart it to pick up a new build. Other hosts should serve MP3 byte ranges so browsers can seek directly into an unloaded take. Without ranges the player may continue silently after a seek.
+
+Use a trusted build directory. The manifest detects changed bytes and cannot authenticate who made a build. The local preview permits up to 1,024 listed files and a 128 KiB manifest within a combined 32 MiB snapshot, with 32 concurrent workers and a ten-second socket inactivity timeout. These are preview limits only.
 
 `site-dist` must not exist before the build. Remove only your own previous generated output or select another new output path. The builder stages first-party SDK modules, authored pages, canonical script, prepared narration, the original prototype and the license. It never uploads the repository tree, test dependencies, credentials or release keys.
 

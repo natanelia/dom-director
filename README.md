@@ -29,7 +29,7 @@ python3 tools/build_runtime.py
 python3 -m http.server 8080
 ```
 
-Open `http://localhost:8080/examples/browser/` for the small SDK example. The shared three-mode scenario lives under `examples/`; the richer public-site sources live under `site/`. To build Studio and the public experience, install FFmpeg, run `python3 tools/build_site.py`, then serve `site-dist/` and open `studio.html`. The builder refuses to overwrite an existing output directory. See [deployment](DEPLOYMENT.md) and [local package installation](PUBLISHING.md).
+Open `http://localhost:8080/examples/browser/` for the small SDK example. The shared three-mode scenario lives under `examples/`. The full player and Studio live under `site/`. For the narrated experience, stop the example server, install FFmpeg, run `python3 tools/build_site.py` and start `python3 tools/preview_site.py`. Open `http://127.0.0.1:8080/` for the player or `/studio.html` for the editor. The builder requires a new output directory. See [deployment](DEPLOYMENT.md) and [local package installation](PUBLISHING.md).
 
 ## A camera without a new application
 

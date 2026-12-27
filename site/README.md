@@ -1,6 +1,6 @@
 # Playable product demos
 
-Serve a fresh [allowlisted build](../DEPLOYMENT.md) from an HTTP origin. Open the root to see Skyline flight. Choose Bay Run for the boat. Both exercise the same core playback and guidance API that an integrating team uses. The [Marina Bay guide](../docs/marina-bay.md) covers controls, shot direction, asset sources and rendering limits.
+Run `python3 tools/preview_site.py` from the repository root after making a fresh [allowlisted build](../DEPLOYMENT.md). Open the printed URL to see Skyline flight. Choose Bay Run for the boat. Both exercise the same core playback and guidance API that an integrating team uses. The [Marina Bay guide](../docs/marina-bay.md) covers controls, shot direction, asset sources and rendering limits.
 
 | Host | Player | Editor |
 | --- | --- | --- |
