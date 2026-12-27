@@ -1,6 +1,28 @@
 import {TimelineClock} from './clock.js';
 import {requireValue} from './errors.js';
 
+// A host may deliberately reuse one Audio across scene and director lifetimes.
+// Only the most recent play attempt may clean up its eventual fulfillment.
+const playOwners=new WeakMap();
+
+// Some HTTP hosts deliver a complete take without supporting byte ranges.
+// Chromium then reports [0,0] and clamps even a same-position seek to zero.
+// A barrier can stop between presentation frames. Stay within the existing
+// clock tolerance or apply the host's failure policy before playing any audio.
+function positionTake(media, timeMs) {
+  const ranges = media.seekable;
+  if (timeMs > 0 && media.readyState >= 2 && ranges) {
+    const end = ranges.length ? ranges.end(ranges.length - 1) : 0;
+    const aligned = Math.abs(media.currentTime * 1000 - timeMs) <= 100;
+    if (end === 0) return aligned;
+    // A progressive stream may expose only the bytes already played. A seek
+    // at that moving edge can stall the decoder while the audio runs ahead.
+    if (aligned && end <= media.currentTime + .1) return true;
+  }
+  media.currentTime = timeMs / 1000;
+  return true;
+}
+
 /** A scene-local clock. Assets are resolved only by an explicit host grant. */
 export class NarrationClock {
   constructor({now,resolveAsset,createAudio,onChange=()=>{},enabled=false,onFailure='pause',
@@ -65,11 +87,13 @@ export class NarrationClock {
     const epoch=++this.epoch;
     try{
       this.ensureMedia();const media=this.media;
-      media.currentTime=this.last/1000;media.playbackRate=this.rate;media.volume=this.volume;
+      if (!positionTake(media, this.last)) { this.fault('MEDIA_SEEK_UNAVAILABLE'); return; }
+      media.playbackRate=this.rate;media.volume=this.volume;
       this.timer=this.setTimer(()=>{if(this.running&&epoch===this.epoch)this.fault('MEDIA_START_TIMEOUT');},this.timeoutMs);
       // Call play synchronously in the caller's input handler, not after an await.
+      const owner=Symbol('media play');playOwners.set(media,owner);
       Promise.resolve(media.play()).then(()=>{
-        if(this.dead||epoch!==this.epoch){if(this.media!==media||!this.running||this.authority!=='audio')media.pause();return;}
+        if(this.dead||epoch!==this.epoch){if(playOwners.get(media)===owner)media.pause();return;}
         this.clearTimeout();this.buffering=media.readyState<3;this.progressWall=this.now();this.notify('narration-playing');
       },()=>{if(!this.dead&&epoch===this.epoch)this.fault('MEDIA_PLAY_REJECTED');});
     }catch{if(epoch===this.epoch)this.fault('MEDIA_UNAVAILABLE');}

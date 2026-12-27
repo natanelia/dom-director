@@ -20,9 +20,65 @@ test('buffering freezes and reanchors without catch-up',async()=>{const f=fixtur
 test('early ended cannot complete scene; stale ended after pause is ignored',async()=>{const f=fixture({enabled:true});f.clock.start();await flush();f.audio.ended=true;f.audio.dispatchEvent(new Event('ended'));assert.equal(f.clock.read(),0);assert.equal(f.clock.error,'MEDIA_ENDED');f.clock.setEnabled(false);f.clock.pause();f.audio.dispatchEvent(new Event('ended'));assert.equal(f.clock.error,null);});
 test('rejected play and stalled starts have bounded recovery',async()=>{const f=fixture({enabled:true});f.audio.play=()=>Promise.reject(new Error('denied'));f.clock.start();await flush();assert.equal(f.clock.error,'MEDIA_PLAY_REJECTED');assert.equal(f.timers.size,0);const pending=fixture({enabled:true});pending.audio.play=()=>new Promise(()=>{});pending.clock.start();[...pending.timers.values()][0]();assert.equal(pending.clock.error,'MEDIA_START_TIMEOUT');});
 test('late play resolution cannot revive a paused or destroyed clock',async()=>{const f=fixture({enabled:true});let resolve;f.audio.play=()=>new Promise(r=>resolve=r);f.clock.start();f.clock.pause();resolve();await flush();assert.equal(f.audio.paused,true);assert.equal(f.clock.running,false);assert.equal(f.timers.size,0);f.clock.destroy();f.clock.destroy();assert.equal(f.audio.src,'');});
+test('a destroyed clock cannot pause shared media reclaimed by its replacement',async()=>{
+  const audio=new Audio();let calls=0,resolveOld,resolveNew;
+  audio.play=()=>{audio.paused=false;return new Promise(resolve=>{if(calls++===0)resolveOld=resolve;else resolveNew=resolve;});};
+  const createClock=()=>{const timers=new Map();let timer=0;const clock=new NarrationClock({
+    now:()=>0,enabled:true,resolveAsset:()=> 'https://example.test/voice.wav',createAudio:()=>audio,
+    setTimer:fn=>{timers.set(++timer,fn);return timer;},clearTimer:id=>timers.delete(id),
+  });clock.setScene(scene);return clock;};
+  const oldClock=createClock();oldClock.start();oldClock.destroy();
+  const replacement=createClock();replacement.start();assert.equal(audio.paused,false);
+  resolveOld();await flush();assert.equal(audio.paused,false);
+  resolveNew();await flush();replacement.destroy();
+});
 test('rate and explicit seek reanchor without accumulating time',async()=>{const f=fixture();f.clock.start();f.advance(100);f.clock.setRate(2);f.advance(100);assert.equal(f.clock.read(),300);f.clock.setTime(2000);f.advance(100);assert.equal(f.clock.read(),2200);f.clock.setScene({id:'next'});assert.equal(f.clock.read(),0);assert.equal(f.clock.running,false);});
 test('quiet decoder stall does not leave an infinite unresolved wait',async()=>{const f=fixture({enabled:true,stallMs:200});f.clock.start();await flush();f.advance(201);assert.equal(f.clock.read(),0);assert.equal(f.clock.error,'MEDIA_STALLED');});
 test('only the host resolver can supply audio and unsafe schemes fail closed',async()=>{const f=fixture({enabled:true,resolveAsset:()=> 'javascript:alert(1)'});f.clock.start();await flush();assert.equal(f.created(),0);assert.equal(f.clock.error,'MEDIA_UNAVAILABLE');});
 test('scene transition detaches old media callbacks',async()=>{const f=fixture({enabled:true});f.clock.start();await flush();f.clock.setScene({id:'silent'});f.clock.start();f.audio.ended=true;f.audio.dispatchEvent(new Event('ended'));f.advance(100);assert.equal(f.clock.read(),100);assert.equal(f.clock.error,null);});
 test('volume validation and playback sample storage are bounded',async()=>{const f=fixture({enabled:true});assert.throws(()=>f.clock.setVolume(2));f.clock.setVolume(.3);f.clock.start();await flush();assert.equal(f.audio.volume,.3);for(let i=0;i<1000;i++)f.clock.observePresentation(0);assert.equal(f.clock.inspect().samples,512);});
 test('WebVTT export escapes markup, arrows, and multiline cue injection',()=>{const vtt=captionsToVTT([{startMs:0,endMs:1234,text:'<b>A</b>\n\n00:00:00.000 --> 09:00:00.000'}]);assert.match(vtt,/00:00:00.000 --> 00:00:01.234/);assert.ok(!vtt.includes('<b>'));assert.equal(vtt.match(/-->/gu).length,1);assert.throws(()=>captionsToVTT([{startMs:1,endMs:0,text:'bad'}]));});
+
+test('a fully buffered nonseekable take resumes in place at a nearby action barrier', async () => {
+  const f = fixture({enabled:true, onFailure:'text'});
+  let seconds = 0;
+  f.audio.seekable = {length:1, start:()=>0, end:()=>0};
+  // Chromium clamps every seek to zero when an HTTP host lacks byte ranges.
+  Object.defineProperty(f.audio, 'currentTime', {get:()=>seconds, set:()=>{seconds=0;}});
+  f.clock.start(); await flush();
+  f.advance(1820); seconds=1.82;
+  f.clock.pause();
+  f.clock.setTime(1800);
+  f.clock.start(); await flush();
+  assert.equal(f.clock.read(),1820);
+  assert.equal(f.clock.inspect().authority,'audio');
+  f.clock.pause(); f.clock.start(); await flush();
+  assert.equal(f.clock.read(),1820);
+  assert.equal(f.clock.inspect().authority,'audio');
+  f.clock.pause(); f.clock.setTime(3500); f.clock.start(); await flush();
+  assert.equal(f.clock.read(),3500);
+  assert.equal(f.clock.inspect().authority,'text');
+  assert.equal(f.audio.paused,true);
+  assert.equal(seconds,1.82,'A distant nonseekable request cannot replay the beginning.');
+});
+
+test('a seekable take observes precise authored seeks even near the current position', async () => {
+  const f = fixture({enabled:true});
+  f.audio.seekable = {length:1, start:()=>0, end:()=>5};
+  f.clock.start(); await flush();
+  f.advance(1820); f.audio.currentTime=1.82;
+  f.clock.pause(); f.clock.setTime(1800); f.clock.start(); await flush();
+  assert.equal(f.audio.currentTime,1.8);
+  assert.equal(f.clock.read(),1800);
+});
+
+test('progressive media resumes without seeking back through the live edge of the buffer', async () => {
+  const f = fixture({enabled:true});
+  f.clock.start(); await flush();
+  f.advance(1831);
+  f.audio.currentTime = 1.831;
+  f.audio.seekable = {length:1, start:()=>0, end:()=>1.831};
+  f.clock.pause(); f.clock.setTime(1800); f.clock.start(); await flush();
+  assert.equal(f.audio.currentTime,1.831);
+  assert.equal(f.clock.read(),1831);
+});

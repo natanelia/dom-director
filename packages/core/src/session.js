@@ -95,7 +95,13 @@ export class Session {
         else{this.reasons.add('complete');this.emit('completed');}
         if(this.destroyed||continuationEpoch!==this.epoch)return;
       }
-      if(this.running){this.clock.setTime(this.time);this.clock.start();}
+      if(this.running){
+        this.clock.setTime(this.time);
+        // Actions and their practice gates can share a timestamp. Keep the
+        // clock frozen until the next tick has processed the remaining cue.
+        // Starting it here would play audio between two coincident barriers.
+        if(!this.firstBarrier(this.scene,this.time,this.path[this.cursor]))this.clock.start();
+      }
       if(control===this.controlEpoch)this.frame();
     }).catch(error=>{
       if(this.destroyed||continuationEpoch!==this.epoch||controller.signal.aborted)return;

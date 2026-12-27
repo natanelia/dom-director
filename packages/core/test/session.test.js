@@ -309,3 +309,33 @@ for(const kind of ['gate','action'])for(const interrupt of [false,true]){
     f.advance(100);assert.equal(f.s.time,200);assert.equal(f.calls(),1);f.s.destroy();
   });
 }
+
+test('coincident action and practice gate never restart media between barriers', async () => {
+  const data = script();
+  data.capabilities = ['action:turn', 'condition:turned'];
+  data.scenes[0].cues = [
+    {id:'turn',kind:'action',at:300,actionRef:'turn',args:{},timeoutMs:1000},
+    {id:'turned',kind:'gate',at:300,conditionRef:'turned',instruction:'Turn it.',timeoutMs:1000,onTimeout:'pause'},
+  ];
+  let now = 0;
+  const clock = new TimelineClock(() => now);
+  const starts = [], entered = [];
+  const start = clock.start.bind(clock);
+  clock.start = () => { starts.push(clock.read()); start(); };
+  const {session} = setup(data, {
+    clock, barriers:{enter(cue) { entered.push(cue.kind); return {completed:true}; }},
+  });
+  session.play();
+  now = 321;
+  session.tick(); await flush();
+  assert.deepEqual(entered, ['action']);
+  assert.deepEqual(starts, [0]);
+  now = 720;
+  session.tick(); await flush();
+  assert.deepEqual(entered, ['action','gate']);
+  assert.deepEqual(starts, [0,300]);
+  now = 820;
+  session.tick();
+  assert.equal(session.time,400);
+  session.destroy();
+});

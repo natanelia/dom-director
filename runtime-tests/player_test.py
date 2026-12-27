@@ -22,6 +22,39 @@ class PlayerTests(BrowserFixture):
     def prepare(self):
         result=self.page.evaluate('()=>{window.director=create();return director.load(tour)}')
         self.assertTrue(result['ok'],result)
+    def test_oversized_scene_highlight_clips_to_the_inner_aperture_after_resize(self):
+        self.page.evaluate("""() => {
+          const script = structuredClone(tour);
+          script.scenes[0].cues = [{id:'ring',kind:'highlight',at:0,durationMs:4000,target:'save',style:'spotlight'}];
+          const surface = {...options(), insets:{top:8,left:16,bottom:12,right:24}};
+          window.director = sdk.createDirector({surface,targets:{'app.save':()=>surface.scene}});
+          const start = director.load(script);
+          if (!start.ok) throw Error(JSON.stringify(start.diagnostics));
+        }""")
+        sample = """async width => {
+          const {viewport} = options();
+          viewport.style.width = width + 'px';
+          // Let the resize observer invalidate the paused surface before sampling.
+          await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+          const result = director.seek({sceneId:'intro',timeMs:200});
+          const node = document.querySelector('[data-kind=highlight]');
+          const shape = node.getBoundingClientRect(), frame = viewport.getBoundingClientRect();
+          const left = frame.left + viewport.clientLeft, top = frame.top + viewport.clientTop;
+          const right = left + viewport.clientWidth, bottom = top + viewport.clientHeight;
+          // Hit-test the actual CSS clip. Re-enable pointer events for this probe only.
+          const before = getComputedStyle(node).pointerEvents;
+          node.style.pointerEvents = 'auto';
+          const hit = (x,y)=>document.elementFromPoint(x,y)===node;
+          const inside = hit(left+17,top+9) && hit(right-25,bottom-13);
+          const outside = [hit(left+14,top+30),hit(left+50,top+5),hit(right-22,top+80),
+            hit(left+100,bottom-10),hit(right+30,bottom+20)];
+          node.style.pointerEvents = before;
+          return {ok:result.ok,before,inside,outside,wider:shape.width>frame.width};
+        }"""
+        for width in [720, 560]:
+            state = self.page.evaluate(sample, width)
+            self.assertEqual(state, dict(ok=True,before='none',inside=True,outside=[False]*5,wider=True), width)
+
     def prepare_cursor_path(self):
         result=self.page.evaluate('''() => {
           const second=document.createElement('button');second.id='second';second.textContent='Next checkpoint';
