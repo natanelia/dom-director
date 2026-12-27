@@ -16,7 +16,7 @@ class QuietStoryboardServer(SimpleHTTPRequestHandler):
         pass
 
 
-class StoryboardTests(unittest.TestCase):
+class AgentLabCase(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         public = os.environ.get('STORYBOARD_PUBLIC_URL')
@@ -52,8 +52,6 @@ class StoryboardTests(unittest.TestCase):
         self.page.on('request', lambda request: self.requests.append(request.url))
         self.page.goto(self.url + '?verify=' + os.environ.get('DEPLOYED_SHA', 'local'))
         self.page.wait_for_function("document.querySelector('#catalog').textContent.includes('app.reports')")
-        self.page.locator('#draft').click()
-        self.page.wait_for_function("document.querySelectorAll('#storyboard-scenes button').length===3")
 
     def tearDown(self):
         self.page.close()
@@ -68,6 +66,193 @@ class StoryboardTests(unittest.TestCase):
         self.page.locator('#reviewed-script').check()
         self.page.locator('#load-script').click()
         self.page.wait_for_function("document.querySelector('#agent-message').textContent.startsWith('Reviewed script loaded')")
+
+    def start_storyboard(self):
+        self.page.locator('#draft').click()
+        self.page.wait_for_function("document.querySelectorAll('#storyboard-scenes button').length===3")
+
+
+class AgentBriefTests(AgentLabCase):
+    def test_context_contains_only_approved_metadata_and_supports_manual_copy(self):
+        page = self.page
+        page.locator('#private-title').fill('SYNTHETIC_PRIVATE_REPORT')
+        page.locator('#secret').fill('SYNTHETIC_PRIVATE_PASSWORD')
+        page.locator('#brief-goal').fill('Find the report title.')
+        page.evaluate("""() => Object.defineProperty(navigator, 'clipboard', {
+          value: {writeText(text) { window.copied = text; return Promise.resolve(); }}
+        })""")
+        page.locator('#copy-context').click()
+        text = page.evaluate('window.copied')
+        self.assertEqual(text, page.locator('#brief-context').input_value())
+        context = json.loads(text)
+        self.assertEqual(context['goal'], 'Find the report title.')
+        self.assertEqual(set(context), {'goal', 'catalog', 'instructions', 'example'})
+        self.assertEqual({t['id'] for t in context['catalog']}, {'app.filters', 'app.publish', 'app.reports'})
+        self.assertTrue(all(set(t) == {'id', 'label'} for t in context['catalog']))
+        self.assertNotIn('SYNTHETIC_', text)
+        self.assertNotIn('app.secret', text)
+        self.assertNotIn('demo.submit', text)
+        self.assertEqual(text, page.evaluate('JSON.stringify(JSON.parse(window.copied))'))
+        page.evaluate("""() => {
+          navigator.clipboard.writeText = () => new Promise((_, reject) => { window.rejectCopy = reject; });
+        }""")
+        page.locator('#copy-context').click()
+        page.locator('#brief-goal').fill('Check the title again.')
+        page.evaluate('window.rejectCopy()')
+        self.assertTrue(page.locator('#brief-context').is_hidden())
+        self.assertEqual(page.locator('#brief-copy-status').inner_text(), '')
+        page.locator('#copy-context').click()
+        page.evaluate('window.rejectCopy()')
+        page.locator('#brief-context').wait_for()
+        self.assertTrue(page.locator('#brief-context').evaluate(
+            "el => document.activeElement === el && !el.selectionStart && el.selectionEnd === el.value.length"))
+        page.locator('#brief-goal').fill('  ')
+        self.assertTrue(page.locator('#copy-context').is_disabled())
+        self.assertEqual(page.locator('#brief-context').input_value(), '')
+
+    def test_keyboard_review_compiles_exact_watch_tour_and_keeps_load_and_play_separate(self):
+        page = self.page
+        page.set_viewport_size({'width': 390, 'height': 844})
+        page.emulate_media(reduced_motion='reduce')
+        self.assertGreater(page.locator('a[href="./studio.html?draft=agent"]').count(), 0)
+        page.locator('#brief-example').press('Enter')
+        self.assertEqual(page.evaluate('document.activeElement.id'), 'brief-reply')
+        reply = json.loads(page.locator('#brief-reply').input_value())
+        reply['scenes'][0].update(line='Inspect <strong>this</strong> report.', durationMs=4701)
+        page.locator('#brief-reply').fill(json.dumps(reply))
+        page.locator('#brief-review').press('Enter')
+        self.assertEqual(page.evaluate('document.activeElement.id'), 'brief-title')
+        self.assertEqual(page.locator('#brief-scenes li').count(), 3)
+        self.assertEqual(page.locator('#brief-scenes p strong').count(), 0)
+        self.assertIn('4.701s', page.locator('#brief-scenes').inner_text())
+        self.assertIn('Click ring → app.publish', page.locator('#brief-scenes').inner_text())
+        self.assertFalse(page.evaluate('document.documentElement.scrollWidth > innerWidth'))
+        self.assertEqual(page.locator('#agent-script').input_value(), '')
+        self.assertTrue(page.locator('#brief-replace').is_hidden())
+        expected = page.evaluate("""async () => {
+          const {compileBrief} = await import('./studio-sdk/brief.js');
+          const {catalog} = JSON.parse(document.querySelector('#brief-context').value);
+          return compileBrief(document.querySelector('#brief-reply').value, catalog).value.tour;
+        }""")
+        page.locator('#brief-apply').press('Enter')
+        self.assertEqual(page.evaluate('document.activeElement.id'), 'validate')
+        self.assertEqual(self.script(), expected)
+        self.assertEqual(expected['modes'], ['watch'])
+        self.assertEqual(expected['capabilities'], [])
+        self.assertFalse(page.locator('#reviewed-script').is_checked())
+        self.assertTrue(page.locator('[data-command=play]').is_disabled())
+        self.assertEqual([item['command'] for item in json.loads(page.locator('#command-log').inner_text())],
+                         ['discoverTargets'])
+        self.review_load()
+        self.assertEqual(page.locator('[data-command=play]').inner_text(), 'Play')
+        page.locator('#agent-play').press('Enter')
+        page.wait_for_function("Number(document.querySelector('[aria-label=\"Scene position\"]').value)>100")
+        self.assertIn('<strong>this</strong>', page.locator('[data-director-caption]').inner_text())
+        self.assertEqual(page.locator('#agent-overlay [data-kind=cursor]').count(), 0)
+        page.locator('#agent-stop').press('Enter')
+        self.assertEqual(page.locator('#action-count').inner_text(), '0 clicks')
+        self.assertFalse(page.evaluate('document.documentElement.scrollWidth > innerWidth'))
+
+    def test_rejection_cancel_and_stale_review_preserve_the_existing_tour(self):
+        page = self.page
+        page.locator('#denied-action').click()
+        raw = page.locator('#agent-script').input_value()
+        page.locator('#brief-example').click()
+        reply = page.locator('#brief-reply').input_value()
+        for invalid, reason in [
+            (reply.replace('app.filters', 'app.secret'), '/scenes/1/target'),
+            (reply.replace('"version":', '"version": 1, "version":'), 'duplicate'),
+            (reply.replace('"scenes":', '"actions":[], "scenes":'), '/actions'),
+            (reply.ljust(32769), '32 KiB'),
+        ]:
+            page.locator('#brief-reply').fill(invalid)
+            page.locator('#brief-review').click()
+            self.assertIn(reason, page.locator('#brief-status').inner_text())
+            self.assertTrue(page.locator('#brief-apply').is_hidden())
+            self.assertEqual(page.locator('#agent-script').input_value(), raw)
+        page.locator('#brief-reply').fill(reply)
+        page.locator('#brief-review').click()
+        self.assertTrue(page.locator('#brief-apply').is_disabled())
+        page.locator('#brief-replace').check()
+        page.locator('#brief-cancel').click()
+        self.assertEqual(page.evaluate('document.activeElement.id'), 'brief-reply')
+        self.assertEqual(page.locator('#agent-script').input_value(), raw)
+        page.locator('#brief-review').click()
+        page.locator('#brief-goal').fill('Check it again.')
+        self.assertTrue(page.locator('#brief-result').is_hidden())
+        page.locator('#brief-review').click()
+        page.locator('#brief-reply').fill(reply + ' ')
+        self.assertTrue(page.locator('#brief-result').is_hidden())
+        page.locator('#brief-review').click()
+        page.locator('#brief-replace').check()
+        page.locator('#brief-reply').evaluate("el => el.value += ' '")
+        page.locator('#brief-apply').click()
+        self.assertIn('changed', page.locator('#brief-status').inner_text())
+        self.assertEqual(page.locator('#agent-script').input_value(), raw)
+        page.locator('#brief-review').click()
+        page.locator('#agent-script').fill(raw + ' ')
+        self.assertTrue(page.locator('#brief-result').is_hidden())
+        page.locator('#brief-review').click()
+        page.locator('#new-agent').click()
+        self.assertTrue(page.locator('#brief-result').is_hidden())
+
+    def test_seeking_through_a_click_only_draws_the_visual_gesture(self):
+        page = self.page
+        page.emulate_media(reduced_motion='no-preference')
+        reply = {'version': 1, 'title': 'Review a report', 'scenes': [
+            {'id': 'review', 'target': 'app.publish', 'line': 'Check the report.', 'click': True,
+             'durationMs': 2500},
+        ]}
+        page.locator('#brief-reply').fill(json.dumps(reply))
+        page.locator('#brief-review').click()
+        page.locator('#brief-apply').click()
+        self.review_load()
+        position = page.locator('[aria-label="Scene position"]')
+        pointer = page.locator('#agent-overlay [data-kind=cursor]')
+        for time_ms, gesture in [(1400, 'click'), (2300, 'point'), (1400, 'click')]:
+            position.evaluate("""(slider, value) => {
+              slider.value = value;
+              slider.dispatchEvent(new Event('input', {bubbles:true}));
+            }""", time_ms)
+            page.locator(f'#agent-overlay [data-gesture="{gesture}"]').wait_for()
+            ring = pointer.evaluate("node => getComputedStyle(node, '::before').content !== 'none'")
+            self.assertEqual(ring, gesture == 'click')
+            self.assertEqual(page.locator('#action-count').inner_text(), '0 clicks')
+            self.assertEqual(page.locator('[data-command=play]').inner_text(), 'Play')
+
+    def test_pending_storyboard_edits_and_history_survive_review_until_explicit_replacement(self):
+        page = self.page
+        self.start_storyboard()
+        before = self.script()
+        page.locator('#brief-example').click()
+        page.locator('#brief-review').click()
+        page.locator('#storyboard-title').fill('Unfinished scene')
+        self.assertTrue(page.locator('#brief-result').is_hidden())
+        page.locator('#brief-review').click()
+        self.assertIn('Apply or discard', page.locator('#brief-status').inner_text())
+        self.assertEqual(page.locator('#storyboard-title').input_value(), 'Unfinished scene')
+        self.assertEqual(self.script(), before)
+        page.locator('#storyboard-apply').click()
+        page.locator('#brief-review').click()
+        page.locator('#brief-cancel').click()
+        page.locator('#storyboard-undo').click()
+        self.assertEqual(self.script(), before)
+        self.review_load()
+        page.locator('#brief-review').click()
+        page.locator('#brief-replace').check()
+        page.locator('#brief-apply').click()
+        self.assertTrue(self.script()['id'].startswith('brief.'))
+        self.assertTrue(page.locator('#storyboard-undo').is_disabled())
+        self.assertFalse(page.locator('#reviewed-script').is_checked())
+        page.locator('#agent-play').click()
+        page.wait_for_function("document.querySelector('#agent-message').textContent.startsWith('CAPABILITY_DENIED')")
+        self.assertEqual(page.locator('#action-count').inner_text(), '0 clicks')
+
+
+class StoryboardTests(AgentLabCase):
+    def setUp(self):
+        super().setUp()
+        self.start_storyboard()
 
     def test_edit_caption_timing_target_and_export_without_private_values(self):
         self.page.locator('#private-title').fill('PRIVATE_TITLE_DO_NOT_EXPORT')

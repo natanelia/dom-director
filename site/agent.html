@@ -1,24 +1,235 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Agent playground — DOM Director</title><style>
-:root{color-scheme:light;--paper:#f4f2ec;--ink:#223729}*{box-sizing:border-box}body{margin:0;font:15px/1.5 system-ui;background:var(--paper);color:var(--ink)}main{max-width:1200px;margin:auto;padding:28px 24px 60px}a{color:inherit}header{display:flex;justify-content:space-between;border-bottom:1px solid #c8d1bf;padding-bottom:16px}.eyebrow{font:11px ui-monospace,monospace;letter-spacing:.1em;text-transform:uppercase}h1{font:clamp(36px,5vw,64px)/1.05 Georgia,serif;letter-spacing:-.04em;margin:34px 0 20px}h1 em{color:#667d4e;font-weight:400}h2{font:26px Georgia,serif;margin:0 0 12px}.intro{max-width:750px;color:#5d6c54}.grid{display:grid;grid-template-columns:1fr 1fr;gap:24px;margin-top:26px}section{min-width:0}button{font:inherit;background:#e0eccf;color:var(--ink);border:1px solid #a9baa0;border-radius:6px;padding:8px 12px;cursor:pointer}button:disabled{opacity:.5;cursor:default}button:focus-visible,a:focus-visible,textarea:focus-visible,input:focus-visible,pre:focus-visible,summary:focus-visible{outline:3px solid #2364b1;outline-offset:3px}.actions{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}textarea{width:100%;height:350px;padding:16px;background:#202b24;color:#d9e5c9;font:12px/1.6 ui-monospace,monospace;border-radius:10px;border:1px solid #506348}pre{white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.6 ui-monospace,monospace;max-height:300px;overflow:auto;background:#e4eadc;padding:14px;border-radius:8px}#agent-viewport{position:relative;overflow:hidden;width:100%;height:360px;background:#e6ecde;border:1px solid #a9baa0;border-radius:12px}#agent-scene{width:100%;height:360px;padding:18px;display:grid;grid-template-columns:1fr 1fr;gap:14px}.tile{border:1px solid #b7c7aa;background:#fffef6;border-radius:9px;padding:14px}.tile strong{display:block;font:24px Georgia,serif}.tile input{max-width:100%;width:100%;font:inherit;margin-top:14px;border:1px solid #a9baa0;padding:8px}.tile button{margin-top:14px}.private{font-size:12px;background:#e0e5d8}.small{font-size:12px;color:#5d6c54}#agent-overlay{position:fixed;inset:0;pointer-events:none}#agent-message{min-height:44px;padding:10px 0}.review{display:block;padding:12px;border:1px solid #a9baa0;border-radius:8px}details{margin-top:20px}#agent-controls section{border-radius:0!important}footer{margin-top:30px;border-top:1px solid #c8d1bf;padding-top:16px;font-size:12px}@media(max-width:800px){.grid{grid-template-columns:1fr}main{padding:20px 14px}#agent-scene{padding:12px;gap:8px}.tile{padding:10px}.tile strong{font-size:20px}}
-
-[hidden]{display:none!important}select:focus-visible{outline:3px solid #2364b1;outline-offset:3px}
-#storyboard-root{border:1px solid #a9baa0;border-radius:10px;background:#f9fbf4;padding:18px;margin:20px 0}
-#storyboard-root h3{font:25px/1.15 Georgia,serif;margin:0 0 10px}#storyboard-root p{margin:8px 0 14px}
-.storyboard-scenes{list-style:none;padding:0;margin:12px 0;display:grid;gap:6px;max-height:260px;overflow:auto}.storyboard-scenes button{width:100%;text-align:left;background:#f5f7ed;overflow-wrap:anywhere}
-.storyboard-scenes [aria-current]{border:2px solid #3d5c35;background:#e0eccf;font-weight:600}
-#storyboard-root fieldset{border:1px solid #bac7af;border-radius:8px;padding:14px;min-width:0}#storyboard-root legend{padding:0 6px;font-weight:600}
-.storyboard-field{display:block;font-size:13px;margin:10px 0}.storyboard-field input:not([type=checkbox]),.storyboard-field select{display:block;width:100%;min-width:0;font:inherit;padding:9px;margin-top:5px;border:1px solid #85967a;border-radius:5px;background:white;color:#223729}
-.storyboard-field textarea{display:block;height:100px;min-height:80px;margin-top:5px;font:14px/1.5 system-ui;background:white;color:#223729;border:1px solid #85967a;resize:vertical;padding:10px}
-.storyboard-field input[type=checkbox]{margin-left:10px}#storyboard-status{min-height:38px;overflow-wrap:anywhere}#storyboard-root .actions button{font-size:13px}
-</style></head><body><main><header><a href="./">← The live demo</a><span class="eyebrow">Agents author. Hosts authorize.</span></header>
-<h1>Give an agent a catalog.<br>Not <em>the keys to your app.</em></h1>
-<p class="intro">Discover approved targets, build a visual storyboard or paste a canonical script, inspect its plan, then approve loading it. The example drafter below is deterministic—not a live model. External agents can use the same JSON bridge.</p>
-<div class="grid"><section aria-label="Agent authoring"><h2>01 / Draft and review</h2><div class="actions"><button id="discover">Discover targets</button><button id="draft">Draft from catalog</button><button id="validate">Validate + preview</button><button id="copy-context">Copy agent context</button></div>
-<section id="storyboard-root" aria-label="Visual storyboard editor"></section>
-<label for="agent-script" class="small">Canonical script JSON · no callbacks or selectors</label><textarea id="agent-script" maxlength="1048576" spellcheck="false" aria-label="Canonical script JSON"></textarea>
-<label class="review"><input id="reviewed-script" type="checkbox"> I reviewed this exact script and approve loading it.</label>
-<div class="actions"><button id="load-script">Load reviewed script</button><button id="agent-play">Agent: play</button><button id="agent-stop">Agent: stop</button><button id="new-agent">New agent session</button></div>
-<p id="agent-message" role="status" aria-live="polite"></p><details open><summary>Approved target catalog</summary><pre id="catalog" role="region" tabindex="0" aria-label="Approved target catalog"></pre></details><details><summary>Validation and static plan</summary><pre id="preview" role="region" tabindex="0" aria-label="Validation and static plan"></pre></details></section>
-<section aria-label="Synthetic host application"><h2>02 / A living workspace</h2><div id="agent-viewport"><div id="agent-scene"><div class="tile" id="reports"><span class="eyebrow">Reports</span><strong>8 ready</strong><p>Your agent sees the approved label, not arbitrary page text.</p></div><div class="tile" id="filters"><span class="eyebrow">Filters</span><strong>Choose a title</strong><input id="private-title" aria-label="Private report title" placeholder="This value stays in the app"></div><div class="tile" id="publish"><span class="eyebrow">Review</span><strong>Keep control</strong><button id="real-action">Actual app button</button><output id="action-count">0 clicks</output></div><div class="tile private"><strong>Private input</strong><input id="secret" type="password" aria-label="Synthetic private input" placeholder="Never included in discovery"><p>No DOM dumps. No value scraping.</p></div></div></div><div id="agent-controls"></div>
-<div class="actions"><button id="remove-target">Remove report target</button><button id="restore-target">Restore report target</button><button id="denied-action">Try a denied action script</button></div><p class="small">Removing a target must fail explicitly. Reviewing a script does not grant application-action permissions.</p><details open><summary>Bounded command log</summary><pre id="command-log" role="region" tabindex="0" aria-label="Bounded command log"></pre></details></section></div>
-<footer>Read-only discovery and static preview are explicitly granted by this synthetic host. Mutations require review; host effects are separately denied. No model provider, remote transport, telemetry or persistence is enabled.</footer></main><div id="agent-overlay"></div><script type="module" src="./agent.mjs"></script></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Agent lab · DOM Director</title>
+<meta name="description" content="Write a short walkthrough with your own agent. Review the scenes and test a Watch Tour on a sample reports dashboard.">
+<link rel="icon" href="data:,">
+<style>
+:root{color-scheme:light;--paper:#f5f5f2;--ink:#171b1b;--accent:#a23315;--line:#ced2cf;--dim:#4d5a57;--mono:ui-monospace,Consolas,monospace}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;font:15px/1.5 "Helvetica Neue",Arial,sans-serif;background:var(--paper);color:var(--ink)}
+main,header,footer{width:min(1280px,92%);margin-inline:auto}
+a{color:var(--accent);text-underline-offset:3px}
+header,.brand,.actions,.bar{display:flex;align-items:center;flex-wrap:wrap}
+header,.bar{justify-content:space-between;gap:10px}
+header{min-height:66px;padding-block:10px;border-bottom:1px solid var(--line)}
+.brand{gap:10px;font-size:23px;font-weight:700;letter-spacing:-1px;color:var(--ink);text-decoration:none}
+.eyebrow{font:600 11px/1.4 var(--mono);letter-spacing:.09em;text-transform:uppercase;color:var(--dim)}
+h1,h2,h3,p{margin:0}
+h1{font-size:clamp(32px,3.8vw,52px);line-height:1.05;letter-spacing:-.05em}
+h1 span{color:#ff643b}
+h2{font-size:22px;line-height:1.15;letter-spacing:-.035em}
+h3{font-size:19px;line-height:1.25;letter-spacing:-.025em}
+.intro,.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.08fr);gap:28px}
+.intro{align-items:center;padding:24px 0}
+.intro p{font-size:16px;line-height:1.45;max-width:610px;color:var(--dim)}
+.intro a{display:inline-block;font-weight:600;text-decoration-thickness:1px}
+.intro .eyebrow{margin-bottom:8px;color:var(--accent);font-size:12px}
+.intro .small{margin-top:6px;font-size:14px}
+section,.tile,.author{min-width:0}
+.grid{align-items:start}
+.panel{padding:20px;background:white;border:1px solid var(--line);border-radius:12px}
+.author>section+section{margin-top:20px}
+button,.studio{font:600 14px/1.3 "Helvetica Neue",Arial,sans-serif;background:#fff;color:var(--ink);border:1px solid #a2afa9;border-radius:7px;padding:9px 13px;cursor:pointer;min-height:39px}
+button:enabled:hover{background:#ecefea;border-color:#55645e}
+button:disabled{opacity:.55;cursor:default}
+button.primary,.studio{background:#ff7049;border-color:#ff7049;color:#171b1b;text-decoration:none}
+button.primary:enabled:hover{background:#ff896b}
+.studio:hover{background:#363c3c}
+.studio{background:var(--ink);border-color:var(--ink);color:white}
+:is(button,a,textarea,input,pre,summary,select,[tabindex]):focus-visible{outline:3px solid #2364b1;outline-offset:3px}
+.actions{gap:8px;margin:12px 0}
+.field{display:block;margin:15px 0 6px;font-weight:600}
+textarea{display:block;width:100%;height:250px;resize:vertical;padding:12px 14px;background:#181d1f;color:#e1f4e9;font:13px/1.5 var(--mono);border-radius:8px;border:1px solid #50687f}
+textarea::placeholder{color:#b9cac4}
+#brief-goal{height:70px;background:white;color:var(--ink);font:16px/1.4 "Helvetica Neue",Arial,sans-serif;border-color:#85908e}
+#brief-reply,#brief-context{height:125px}
+#brief-status,#brief-copy-status,#brief-goal-error,#agent-message,#storyboard-status{overflow-wrap:anywhere}
+[aria-invalid=true]{border-color:#982923!important}
+#brief-goal-error,#brief-status[data-error]{color:#982923}
+#brief-result{margin-top:18px;border-top:1px solid var(--line);padding-top:18px;overflow-wrap:anywhere}
+#brief-title{scroll-margin-top:20px}
+#brief-scenes{padding-left:21px;margin:8px 0}
+#brief-scenes li{padding:10px 0}
+#brief-scenes p{margin-block:3px}
+.small,small{font-size:13px;line-height:1.5;color:var(--dim)}
+p.small:not(:empty),#agent-message:not(:empty){margin:8px 0}
+.review{display:flex;align-items:flex-start;gap:9px;margin-top:12px;padding:11px 12px;background:#f0f2ef;border-radius:7px}
+.review input{flex:none;width:17px;height:17px;margin:2px 0 0;accent-color:var(--accent)}
+details{margin-top:13px}
+summary{cursor:pointer;font-weight:600;width:fit-content;max-width:100%}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.6 var(--mono);max-height:260px;overflow:auto;background:#edf0ed;padding:13px;border-radius:8px}
+#agent-viewport{position:relative;overflow:hidden;width:100%;height:360px;background:#22292b;border:1px solid var(--line);border-radius:10px;margin-top:14px}
+#agent-scene{width:100%;height:360px;padding:14px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.tile{border:1px solid #c6d1de;background:white;border-radius:8px;padding:14px;overflow-wrap:anywhere}
+.tile strong{display:block;font-size:22px;line-height:1.2;letter-spacing:-.035em;margin-block:5px}
+.tile input{width:100%;min-width:0;font:inherit;margin-top:10px;border:1px solid #85908e;padding:8px;border-radius:5px}
+.tile p,.tile output{font-size:13px;line-height:1.35;color:var(--dim)}
+.tile output{display:block;margin-top:5px}
+.tile button{margin-top:6px}
+.private{background:#f7f9fc}
+.private p{margin-top:8px}
+#agent-overlay{position:fixed;inset:0;pointer-events:none;--director-accent:var(--accent)}
+#agent-overlay [data-gesture=click]::before{content:"";position:absolute;width:24px;height:24px;top:-8px;left:-9px;border:3px solid var(--accent);border-radius:50%;box-shadow:0 0 0 2px white}
+#agent-controls{margin-top:10px;border-radius:10px;border:1px solid var(--line);background:#fff;padding:2px;overflow-wrap:anywhere}
+#agent-controls button{font-size:13px;padding:7px 10px}
+#agent-controls section{min-width:0}
+#agent-controls input[type=range]{max-width:100%}
+#storyboard-root{border-top:1px solid var(--line);padding-top:16px;margin-top:16px}
+#storyboard-root p{margin:8px 0 14px}
+.storyboard-scenes{list-style:none;padding:0;margin:12px 0;display:grid;gap:6px;max-height:260px;overflow:auto}
+.storyboard-scenes button{width:100%;text-align:left;background:#fafaf8;overflow-wrap:anywhere}
+.storyboard-scenes [aria-current]{border:2px solid var(--accent);background:#fff0e9;font-weight:600}
+#storyboard-root fieldset{border:1px solid var(--line);border-radius:8px;padding:14px;min-width:0}
+#storyboard-root legend{padding:0 6px;font-weight:600}
+.storyboard-field{display:block;font-size:14px;margin:10px 0}
+.storyboard-field input:not([type=checkbox]),.storyboard-field select,.storyboard-field textarea{display:block;width:100%;min-width:0;font:inherit;padding:9px;margin-top:5px;border:1px solid #85908e;border-radius:5px;background:white;color:var(--ink)}
+.storyboard-field textarea{height:100px;min-height:80px}
+.storyboard-field input[type=checkbox]{margin-left:10px}
+#storyboard-root .actions button{font-size:13px}
+footer{margin-top:34px;border-top:1px solid var(--line);padding:18px 0 38px;font-size:13px;color:var(--dim)}
+@media(min-width:901px) and (min-height:800px){#workspace{position:sticky;top:16px}}
+@media(max-width:900px){
+  .grid,.intro{grid-template-columns:minmax(0,1fr);gap:20px}
+  .intro{padding:19px 0;gap:12px}
+  .intro p{max-width:650px;font-size:15px}
+  .panel{padding:16px}
+}
+@media(max-width:540px){
+  header{min-height:64px}
+  .brand{font-size:18px;gap:6px}
+  .intro .eyebrow{margin-bottom:5px;font-size:11px}
+  .intro .small{font-size:13px}
+  .brand svg{width:28px}
+  .studio{padding-inline:9px;font-size:13px}
+  #agent-scene{padding:8px;gap:7px}
+  .tile{padding:9px}
+  .tile strong{font-size:18px}
+  .tile input,.tile button{padding:7px;font-size:13px}
+  .tile p,.tile output{font-size:12px}
+  #agent-viewport,#agent-scene{height:382px}
+  #agent-controls button{min-height:36px}
+}
+</style>
+</head>
+<body>
+<header>
+  <a class="brand" href="./" aria-label="DOM Director home">
+    <svg width="35" height="32" viewBox="0 0 35 32" aria-hidden="true">
+      <path fill="currentColor" d="M0 3h10v5H5v16h5v5H0zm25 0h10v26H25v-5h5V8h-5z"/>
+      <path fill="#ff643b" d="M12 7.5 26 16l-14 8.5z"/>
+    </svg>
+    DOM Director
+  </a>
+  <a class="studio" href="./studio.html?draft=agent">Draft in Studio ↗</a>
+</header>
+<main>
+  <div class="intro">
+    <div>
+      <p class="eyebrow">Agent lab</p>
+      <h1>Write a walkthrough<span>.</span></h1>
+    </div>
+    <div>
+      <p>Share a goal and three approved controls with your agent. Review its scenes here, then try them on the sample dashboard.</p>
+      <p class="small">For a 3D draft, open <a href="./studio.html?draft=agent">Skyline flight</a> or <a href="./studio.html?example=run&amp;draft=agent">Bay Run</a> in Studio.</p>
+    </div>
+  </div>
+  <div class="grid">
+    <div class="author">
+      <section class="panel" aria-labelledby="brief-heading">
+        <h2 id="brief-heading">1. Draft the scenes</h2>
+        <label class="field" for="brief-goal">What should a viewer learn?</label>
+        <textarea id="brief-goal" aria-describedby="brief-goal-error brief-guidance" rows="2" maxlength="1200" spellcheck="false">Show a teammate where to enter a report title and review it before sharing.</textarea>
+        <p id="brief-goal-error" role="status" class="small"></p>
+        <p id="brief-guidance" class="small">Use one line. Leave out names, credentials and private data.</p>
+        <div class="actions">
+          <button id="copy-context" class="primary" disabled>Copy agent context</button>
+          <button id="discover">Discover targets</button>
+        </div>
+        <p id="brief-copy-status" role="status" class="small"></p>
+        <details id="brief-inspect">
+          <summary>Inspect the context</summary>
+          <label class="field" for="brief-context">JSON to share with your agent</label>
+          <textarea id="brief-context" readonly spellcheck="false"></textarea>
+        </details>
+        <label class="field" for="brief-reply">Paste the agent’s JSON reply</label>
+        <textarea id="brief-reply" maxlength="65536" spellcheck="false" aria-describedby="brief-format brief-status" placeholder='{"version":1,"title":"…","scenes":[…]}'></textarea>
+        <p class="small" id="brief-format">Use 1–24 scenes and up to 32 KiB of JSON, or try the local example.</p>
+        <div class="actions">
+          <button id="brief-example">Load local example</button>
+          <button id="brief-review" class="primary">Review scenes</button>
+        </div>
+        <p id="brief-status" role="status" class="small"></p>
+        <div id="brief-result" hidden>
+          <h3 id="brief-title" tabindex="-1"></h3>
+          <p class="small" id="brief-summary"></p>
+          <ol id="brief-scenes"></ol>
+          <label class="review" id="brief-replace-label" hidden>
+            <input id="brief-replace" type="checkbox"> Replace my current Tour and its storyboard history with this draft.
+          </label>
+          <div class="actions">
+            <button id="brief-apply" class="primary">Use this Tour</button>
+            <button id="brief-cancel">Cancel review</button>
+          </div>
+        </div>
+      </section>
+      <section class="panel" aria-labelledby="script-heading">
+        <h2 id="script-heading">2. Check the Tour</h2>
+        <p class="small">Use the compiled Tour or paste your own canonical JSON. Validate it and review the plan before loading. Loading leaves playback paused.</p>
+        <label class="field" for="agent-script">Canonical script JSON</label>
+        <textarea id="agent-script" maxlength="1048576" spellcheck="false"></textarea>
+        <div class="actions"><button id="validate" class="primary">Validate + preview</button></div>
+        <details id="plan-panel"><summary>Validation and static plan</summary><pre id="preview" role="region" tabindex="0" aria-label="Validation and static plan"></pre></details>
+        <label class="review"><input id="reviewed-script" type="checkbox"> I reviewed this exact script and approve loading it.</label>
+        <div class="actions">
+          <button id="load-script" class="primary">Load reviewed script</button>
+          <button id="new-agent">New agent session</button>
+        </div>
+        <p id="agent-message" role="status" aria-live="polite"></p>
+        <a href="#workspace">Go to the dashboard ↓</a>
+      </section>
+      <section class="panel" aria-labelledby="storyboard-heading">
+        <h2 id="storyboard-heading">Visual storyboard editor</h2>
+        <p class="small">Start a separate, simple storyboard with three scenes. Richer Tours stay in the JSON editor so no cues are lost.</p>
+        <div class="actions"><button id="draft">Draft from catalog</button></div>
+        <details id="storyboard-panel"><summary>Edit a compatible storyboard</summary><div id="storyboard-root"></div></details>
+        <details open><summary>Approved target catalog</summary><pre id="catalog" role="region" tabindex="0" aria-label="Approved target catalog"></pre></details>
+      </section>
+    </div>
+    <section id="workspace" tabindex="-1" aria-labelledby="workspace-heading">
+      <div class="bar"><h2 id="workspace-heading">3. Test the Tour</h2><span class="eyebrow">Sample dashboard</span></div>
+      <div id="agent-viewport">
+        <div id="agent-scene">
+          <div class="tile" id="reports"><span class="eyebrow">Reports</span><strong>8 ready</strong><p>Your agent sees the label you approve. Report values stay here.</p></div>
+          <div class="tile" id="filters"><span class="eyebrow">Filters</span><strong>Choose a title</strong><input id="private-title" aria-label="Private report title" placeholder="Report title"></div>
+          <div class="tile" id="publish"><span class="eyebrow">Review</span><strong>Keep control</strong><button id="real-action">Actual app button</button><output id="action-count">0 clicks</output></div>
+          <div class="tile private"><strong>Private input</strong><input id="secret" type="password" aria-label="Synthetic private input" placeholder="Hidden from agents"><p>Excluded from discovery.</p></div>
+        </div>
+      </div>
+      <div class="actions">
+        <button id="agent-play" class="primary">Agent play</button>
+        <button id="agent-stop">Agent stop</button>
+      </div>
+      <div id="agent-controls"></div>
+      <p class="small">The pointer only illustrates a gesture. The app button counts real clicks.</p>
+      <details open>
+        <summary>Test missing targets and permissions</summary>
+        <div class="actions">
+          <button id="remove-target">Remove report target</button>
+          <button id="restore-target">Restore report target</button>
+          <button id="denied-action">Try a denied action script</button>
+        </div>
+        <p class="small">Missing targets stop preparation. Reviewing a script grants no application permissions.</p>
+      </details>
+      <details open><summary>Recent commands</summary><pre id="command-log" role="region" tabindex="0" aria-label="Bounded command log"></pre></details>
+    </section>
+  </div>
+</main>
+<footer>Only the sample host grants discovery, validation and preview. Loading and playback require your review. No provider, remote transport, telemetry or autosave is enabled.</footer>
+<div id="agent-overlay"></div>
+<script type="module" src="./agent.mjs"></script>
+</body>
+</html>
