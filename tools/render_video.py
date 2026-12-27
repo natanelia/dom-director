@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Render an Orbit Studio project to MP4/WebM locally. No screen capture or uploads.
+"""Render an Earth or Orbit Studio project to MP4/WebM locally. No screen capture or uploads.
 
 Requires a built site-dist, Playwright Chromium, ffmpeg and ffprobe. The application
 is rendered at exact timeline positions; wall-clock rendering speed is irrelevant.
@@ -77,9 +77,12 @@ def load_site(site: Path, project: Path | None) -> tuple[dict[str, bytes], str]:
     """Serve only verified first-party fixture inputs, never a filesystem directory."""
     site = site.resolve()
     manifest = json.loads((site / '_build.json').read_text())
-    from build_site import STUDIO_MODULES
+    from build_site import STUDIO_MODULES, EARTH_AUDIO, BAY_SITE_FILES, BAY_AUDIO
     names = {'studio.html', 'studio.css', 'studio-view.mjs', 'earth.mjs', 'earth.css'}
-    names.update('studio-sdk/' + name for name in STUDIO_MODULES)
+    names.update('studio-sdk/' + name for name in STUDIO_MODULES if name != 'brief.js')
+    names.update(BAY_SITE_FILES)
+    names.update(BAY_AUDIO)
+    names.update(EARTH_AUDIO)
     names.update('assets/' + name + '.mp3' for name in SAMPLES)
     names.update(name for name in manifest['files'] if re.fullmatch(r'sdk/[A-Za-z0-9.-]+\.js', name))
     if len(names) > 128 or 'sdk/index.js' not in names:
@@ -342,7 +345,7 @@ def parser():
     result = argparse.ArgumentParser(description=__doc__)
     source = result.add_mutually_exclusive_group(required=True)
     source.add_argument('--sample', action='store_true', help='Render the prepared Orbit sample.')
-    source.add_argument('--project', type=Path, help='Render a saved .director project for the Earth or Orbit host.')
+    source.add_argument('--project', type=Path, help='Render a saved .director project for a Marina Bay, Earth or Orbit host.')
     result.add_argument('--output', type=Path, required=True, help='New .mp4 or .webm file; existing files are never overwritten.')
     result.add_argument('--site', type=Path, default=ROOT / 'site-dist', help='Local build directory, never a remote URL.')
     result.add_argument('--width', type=int, choices=WIDTHS, default=1280)

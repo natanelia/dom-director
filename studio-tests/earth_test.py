@@ -76,10 +76,6 @@ class EarthAssertions:
 class StudioEarthTests(EarthAssertions, StudioTests):
     example = 'earth'
 
-    def fixture_url(self):
-        # Exercise the actual default entry, not an opt-in Earth query.
-        return self.url + '?verify=' + os.environ.get('DEPLOYED_SHA', 'local')
-
     def setUp(self):
         super().setUp()
         self.page.emulate_media(reduced_motion='reduce')
@@ -200,7 +196,7 @@ class StudioEarthTests(EarthAssertions, StudioTests):
 
 
 class EarthDemoTests(EarthAssertions, StudioTests):
-    """Public tutorial uses the default homepage; Orbit stays a separate fixture."""
+    """The archived tutorial keeps its explicit Earth URL."""
 
     @classmethod
     def setUpClass(cls):
@@ -215,7 +211,7 @@ class EarthDemoTests(EarthAssertions, StudioTests):
         self.page.on('pageerror', lambda error: self.errors.append(str(error)))
         self.page.on('request', lambda request: self.requests.append(request.url))
         self.page.emulate_media(reduced_motion='reduce')
-        self.page.goto(self.url + '?verify=' + os.environ.get('DEPLOYED_SHA', 'local'))
+        self.page.goto(self.url + '?example=earth&verify=' + os.environ.get('DEPLOYED_SHA', 'local'))
         self.page.wait_for_function("document.querySelector('#stage')?.dataset.runtime==='sdk' && !!document.querySelector('canvas.earth-globe')")
 
     def mode(self, mode):
@@ -263,6 +259,88 @@ class EarthDemoTests(EarthAssertions, StudioTests):
         self.assertFalse([url for url in self.requests if '.mp3' in url])
         self.assertIn('Illustrative', self.page.locator('.earth-app').inner_text())
         self.page.screenshot(path=str(self.output / 'earth-demo-desktop.png'), full_page=True)
+
+    def test_prepared_voice_opt_in_survives_barriers_pause_and_scene_switch(self):
+        page = self.page
+        page.add_init_script("""(()=>{
+          const AudioElement = window.Audio;
+          window.earthTakes = [];
+          window.Audio = function(...args) {
+            const audio = new AudioElement(...args);
+            earthTakes.push(audio);
+            return audio;
+          };
+        })()""")
+        page.reload()
+        page.wait_for_function("document.querySelector('#stage').dataset.ready==='true'")
+        self.assertFalse([url for url in self.requests if '.mp3' in url])
+        self.assertEqual(page.locator('#sound').get_attribute('aria-pressed'), 'false')
+        page.locator('#chapter-audio').click()
+        page.wait_for_function("""document.querySelector('#stage').dataset.clock==='audio' &&
+            Number(document.querySelector('#seek').value) > .3""", timeout=15000)
+        self.assertEqual(page.locator('#sound').get_attribute('aria-pressed'), 'true')
+        self.assertTrue(any('voice.earth.overview.mp3' in url for url in self.requests))
+        page.wait_for_function("""Number(document.querySelector('#seek').value)>2.65 &&
+            document.querySelector('#earth-progress').textContent.startsWith('1 / 8')""")
+        self.assertIn('Drag it', page.locator('#caption-text').text_content())
+        page.locator('#play').click()
+        page.wait_for_function("earthTakes[0].paused")
+        before = page.evaluate("[earthTakes[0].currentTime,Number(document.querySelector('#seek').value)]")
+        page.wait_for_timeout(250)
+        after = page.evaluate("[earthTakes[0].currentTime,Number(document.querySelector('#seek').value)]")
+        self.assertAlmostEqual(before[0], after[0], delta=.05)
+        self.assertAlmostEqual(before[1], after[1], delta=.02)
+        self.assertAlmostEqual(after[0], after[1], delta=.35)
+        page.locator('#captions').click()
+        self.assertTrue(page.locator('#caption').is_hidden())
+        page.locator('#play').click()
+        page.wait_for_function("""document.querySelector('#stage').dataset.scene==='earth.zoom-in' &&
+            document.querySelector('#stage').dataset.clock==='audio' && earthTakes[0].currentTime>.2""", timeout=18000)
+        self.assertEqual(page.evaluate("earthTakes.length"), 1)
+        self.assertTrue(any('voice.earth.zoom-in.mp3' in url for url in self.requests))
+        self.assertTrue(page.locator('#caption').is_hidden())
+        page.locator('#takeover').click()
+        page.wait_for_function("earthTakes[0].paused && document.querySelector('#stage').dataset.status==='paused'")
+        position = float(page.locator('#seek').input_value())
+        page.locator('#sound').click()
+        self.assertEqual(page.locator('#stage').get_attribute('data-clock'), 'text')
+        self.assertAlmostEqual(float(page.locator('#seek').input_value()), position, delta=.02)
+        page.locator('#captions').click()
+        self.assertTrue(page.locator('#caption').is_visible())
+        page.locator('#exit-tour').click()
+        self.assertTrue(page.evaluate("earthTakes[0].paused"))
+        self.assert_tutorial_healthy()
+
+    def test_unavailable_voice_falls_back_to_captions_and_real_input_still_pauses(self):
+        page = self.page
+        page.route('**/assets/voice.earth.*.mp3', lambda route: route.abort())
+        page.locator('#chapter-audio').click()
+        page.wait_for_function("""document.querySelector('#player-state').textContent.includes('Voice unavailable') &&
+            document.querySelector('#stage').dataset.clock==='text' && Number(document.querySelector('#seek').value)>.2""",
+            timeout=15000)
+        self.assertTrue(page.locator('#caption').is_visible())
+        page.locator('canvas.earth-globe').press('ArrowRight')
+        page.wait_for_function("document.querySelector('#stage').dataset.status==='paused'")
+        position = page.locator('#seek').input_value()
+        page.wait_for_timeout(200)
+        self.assertEqual(position, page.locator('#seek').input_value())
+        self.assert_tutorial_healthy()
+
+    def test_practice_instruction_survives_cc_off_and_fits_with_the_exit_on_mobile(self):
+        page = self.page
+        page.set_viewport_size({'width':390,'height':844})
+        page.locator('#captions').click()
+        page.locator('#try-action').click()
+        page.wait_for_function("document.querySelector('#stage').dataset.state==='waiting'")
+        self.assertTrue(page.locator('#caption').is_hidden())
+        self.assertIn('Drag the globe', page.locator('#earth-instruction').inner_text())
+        for selector in ['#exit-tour','#earth-instruction','#play']:
+            box = page.locator(selector).bounding_box()
+            self.assertTrue(box and box['y']>=-1 and box['y']+box['height']<=845,(selector,box))
+        page.locator('#exit-tour').click()
+        self.assertEqual(page.locator('#stage').get_attribute('data-state'),'paused')
+        self.assertTrue(page.locator('#practice-help').is_hidden())
+        self.assertFalse([url for url in self.requests if '.mp3' in url])
 
     def test_watch_cursor_moves_from_globe_to_zoom_during_the_camera_push_in(self):
         self.page.emulate_media(reduced_motion='no-preference')
@@ -651,12 +729,17 @@ class EarthDemoTests(EarthAssertions, StudioTests):
         self.mode('guide')
         self.assertEqual(self.earth_state()['earthMetric'], 'energy')
 
-    def test_canonical_earth_export_and_transcript_contain_all_eight_controls_without_audio(self):
+    def test_canonical_earth_export_and_transcript_declare_all_eight_local_takes(self):
         self.page.locator('#script-open').click()
         script = json.loads(self.page.locator('#script-json').inner_text())
         self.assertEqual(script['schemaVersion'], '0.1.0-draft.1')
         self.assertEqual(script['id'], 'earth-statistics')
-        self.assertEqual(script['assets'], {})
+        self.assertEqual(set(script['assets']), {'voice.' + scene['id'] for scene in script['scenes']})
+        for scene in script['scenes']:
+            voice = scene['narration']['audioAsset']
+            self.assertEqual(voice, 'voice.' + scene['id'])
+            self.assertEqual(script['assets'][voice]['uri'], './assets/' + voice + '.mp3')
+            self.assertEqual(' '.join(c['text'] for c in scene['narration']['cues']), scene['summary'])
         self.assertEqual(len(script['scenes']), 8)
         self.assertTrue(all(any(cue['kind']=='gate' for cue in scene['cues']) for scene in script['scenes']))
         for scene in script['scenes']:

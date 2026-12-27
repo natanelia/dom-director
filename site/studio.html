@@ -2,30 +2,67 @@
 <html lang="en">
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>DOM Director Studio — edit the living story</title>
+  <title>DOM Director Studio · Demo editor</title>
   <meta name="description" content="A video-style editor for real DOM. Compose captions, voiceover, cursor motion and camera keyframes on one timeline.">
   <link rel="stylesheet" href="./studio.css">
   <link rel="stylesheet" href="./studio-selection.css">
   <link rel="stylesheet" href="./earth.css">
+  <link rel="stylesheet" href="./bay/game.css">
 </head>
 <body>
 <div class="studio" id="studio" data-ready="false">
   <header class="topbar">
-    <a class="brand" href="./" aria-label="DOM Director live demo"><span class="brand-mark">D</span><strong>DOM Director</strong><span>Studio</span></a>
-    <label class="project-title"><span class="sr-only">Project title</span><input id="project-title" maxlength="200" value="A living product story"></label>
-    <div class="top-actions"><button id="undo" aria-label="Undo edit" title="Undo (Ctrl/Cmd+Z)">↶</button><button id="redo" aria-label="Redo edit" title="Redo (Ctrl/Cmd+Shift+Z)">↷</button><button id="open-project">Open</button><button id="save-project">Save project</button><button id="preview-tour" class="primary">▶ Preview tour</button><button id="export-open">Export ↗</button></div>
+    <a class="brand" href="./" aria-label="DOM Director live demo">
+      <svg width="30" height="28" viewBox="0 0 35 32" aria-hidden="true">
+        <path fill="currentColor" d="M0 3h10v5H5v16h5v5H0zm25 0h10v26H25v-5h5V8h-5z"/>
+        <path fill="#ff643b" d="M12 7.5 26 16l-14 8.5z"/>
+      </svg>
+      <strong>DOM Director</strong><span>Studio</span>
+    </a>
+    <label class="project-title"><span class="sr-only">Project title</span><input id="project-title" maxlength="200" value="Marina Bay · Skyline"></label>
+    <div class="top-actions">
+      <button id="undo" aria-label="Undo edit" title="Undo (Ctrl/Cmd+Z)">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M8 4 3 9l5 5M4 9h8a5 5 0 0 1 5 5v2"/></svg>
+      </button>
+      <button id="redo" aria-label="Redo edit" title="Redo (Ctrl/Cmd+Shift+Z)">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m12 4 5 5-5 5m4-5H8a5 5 0 0 0-5 5v2"/></svg>
+      </button>
+      <button id="agent-draft" aria-haspopup="dialog">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 3H4v5l-2 2 2 2v5h3m6-14h3v5l2 2-2 2v5h-3M7 10h.15m2.85 0h.15m2.85 0h.15"/></svg>
+        Agent draft
+      </button>
+      <button id="open-project" aria-label="Open" title="Open a project">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 16V4h6l2 2h7v3M2 16l2-7h14l-2 7z"/></svg>
+        <span>Open</span>
+      </button>
+      <button id="save-project" aria-label="Save project" title="Save project">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2v10m-4-4 4 4 4-4M3 13v4h14v-4"/></svg>
+        <span>Save project</span>
+      </button>
+      <button id="preview-tour" class="primary" aria-label="Preview tour" title="Preview tour from the start">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path fill="currentColor" stroke="none" d="M5 3 17 10 5 17z"/></svg>
+        <span>Preview tour</span>
+      </button>
+      <button id="export-open" aria-haspopup="dialog">Export
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 16 16 4M6 4h10v10"/></svg>
+      </button>
+    </div>
   </header>
   <main class="workspace">
     <h1 class="sr-only">DOM Director Studio</h1>
     <aside class="scene-panel" aria-label="Project scenes">
-      <div class="panel-title"><strong>Your story</strong><span class="badge" id="scene-count">3 scenes</span></div>
-      <p class="muted small">Select a scene. Shape the moment.</p><ol id="scene-list" class="scene-list"></ol>
+      <div class="panel-title"><strong>Storyboard</strong><span id="scene-count">6 scenes</span></div>
+      <nav class="story-examples" aria-label="Studio examples">
+        <a href="./studio.html?example=run" id="example-switch">Bay Run example ↗</a>
+        <a href="./studio.html?voice=off" id="voice-example">Text-only Skyline ↗</a>
+      </nav>
+      <ol id="scene-list" class="scene-list"></ol>
       <button id="add-scene" class="full">＋ Add scene</button>
       <div class="scene-buttons"><button id="scene-up" aria-label="Move scene earlier">↑ Earlier</button><button id="scene-down" aria-label="Move scene later">↓ Later</button><button id="scene-duplicate" title="Copy this scene and all of its tracks">Duplicate scene</button><button id="scene-delete">Delete scene</button></div>
-      <div class="scene-note"><span class="eyebrow">A living canvas</span><p>Frame a real application.<br>Teach one control at a time.</p><p>Visual preview never clicks the application.</p><a href="./studio.html?example=orbit" id="example-switch">Orbit example ↗</a><br><a href="./agent.html">Agent lab ↗</a></div>
+      <div class="scene-note"><p>Preview never clicks the application.</p><a href="./agent.html">Agent lab ↗</a></div>
     </aside>
-    <section class="canvas-panel" aria-label="Live presentation preview">
-      <div class="canvas-toolbar"><span id="scene-name">01 / Meet your planet</span><div><button id="try-controls" aria-pressed="false" hidden>Try controls</button><label>Canvas view <select id="canvas-zoom"><option value="1">Fit</option><option value="1.25">125%</option><option value="1.5">150%</option></select></label><button id="motion" aria-pressed="false">Motion on</button></div></div>
+    <section class="canvas-panel" aria-label="Live presentation preview" aria-describedby="canvas-help">
+      <div class="canvas-toolbar"><span id="scene-name">01 / Explore Marina Bay</span><div><button id="try-controls" aria-controls="scene" aria-pressed="false" hidden>Try controls</button><label>Canvas view <select id="canvas-zoom"><option value="1">Fit</option><option value="1.25">125%</option><option value="1.5">150%</option></select></label><button id="motion" aria-pressed="false">Motion on</button></div></div>
       <div class="canvas-stage-wrap"><div id="stage" class="canvas-stage">
         <div id="scene" class="orbit" inert>
           <nav class="orbit-nav" aria-label="Synthetic Orbit workspace"><strong>◉ ORBIT</strong><span class="orbit-nav-active">Overview</span><span>Routes</span><span>Reviews</span><small>● All systems live</small><span class="avatar">NE</span></nav>
@@ -38,8 +75,20 @@
         <div id="stage-overlays" aria-hidden="true"><svg id="cursor-layer"></svg><div id="caption-overlay"></div><svg id="edit-handles"></svg></div>
         <button id="canvas-picker" hidden>Choose this focus</button><div id="stage-label" class="stage-label">LIVE APP · EDITABLE</div>
       </div></div>
-      <div class="transport"><div><button id="restart" aria-label="Go to start">⏮</button><button id="play" class="play-button" aria-label="Play preview">▶</button><button id="stop" aria-label="Stop preview">■</button><output id="timecode" aria-live="off">00:00.00 / 00:22.60</output></div><div><button id="loop" aria-pressed="false">Loop clip</button><button id="sound" aria-pressed="false">Sound off</button><button id="captions" aria-pressed="true">CC</button></div></div>
-      <label class="seek-label"><span class="sr-only">Playhead position in seconds</span><input id="seek" type="range" min="0" max="23" step="0.001" value="0"></label>
+      <div class="transport" role="group" aria-label="Preview controls">
+        <div>
+          <button id="restart" aria-label="Go to start" title="Go to start"><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M3 3h2v12H3zm12 0L6 9l9 6z"/></svg></button>
+          <button id="play" class="play-button" aria-label="Play preview">▶</button>
+          <button id="stop" aria-label="Stop preview" title="Stop preview"><svg viewBox="0 0 18 18" aria-hidden="true"><rect x="4" y="4" width="10" height="10" rx="1"/></svg></button>
+          <output id="timecode" aria-live="off">00:00.00 / 00:42.00</output>
+        </div>
+        <label class="seek-label"><span class="sr-only">Playhead position in seconds</span><input id="seek" type="range" min="0" max="42" step="0.001" value="0"></label>
+        <div>
+          <button id="loop" aria-pressed="false">Loop clip</button>
+          <button id="sound" aria-pressed="false">Sound off</button>
+          <button id="captions" aria-pressed="true" title="Closed captions">CC</button>
+        </div>
+      </div>
       <p class="canvas-help" id="canvas-help">Select a clip below to edit captions, voice, cursor, or camera.</p>
     </section>
     <aside class="inspector-panel" aria-label="Selected item settings"><div class="inspector-tabs" role="group" aria-label="Editing track"><button data-kind="captions" aria-pressed="true">CC</button><button data-kind="voice" aria-pressed="false">Voice</button><button data-kind="cursor" aria-pressed="false">Cursor</button><button data-kind="camera" aria-pressed="false">Camera</button></div><div id="inspector"></div></aside>
@@ -49,6 +98,41 @@
 </div>
 <input type="file" id="project-file" accept=".director" hidden><input type="file" id="audio-file" accept="audio/*" hidden><input type="file" id="subtitle-file" accept=".vtt,.srt,text/vtt" hidden>
 <dialog id="dialog" aria-labelledby="dialog-title"><h2 id="dialog-title"></h2><div id="dialog-body"></div><div id="dialog-actions" class="actions"></div></dialog>
+<template id="brief-template">
+  <div id="brief-panel">
+    <div id="brief-entry">
+      <label for="brief-goal">What should someone learn?</label>
+      <input id="brief-goal" type="text" autocomplete="off" aria-describedby="brief-sharing brief-goal-error">
+      <p id="brief-sharing">Copy the goal, approved target names and writing instructions to your agent. Keep private details out of the goal. Studio sends nothing.</p>
+      <p id="brief-goal-error" class="error" role="alert"></p>
+      <div class="brief-row">
+        <button type="button" id="brief-copy">Copy context</button>
+        <span id="brief-copy-status" role="status"></span>
+      </div>
+      <details id="brief-inspect">
+        <summary>Inspect or copy manually</summary>
+        <textarea id="brief-context" aria-label="Agent context" rows="5" readonly spellcheck="false"></textarea>
+      </details>
+      <div class="brief-row">
+        <label for="brief-reply">Agent reply</label>
+        <button type="button" id="brief-example">Load local example</button>
+      </div>
+      <textarea id="brief-reply" rows="6" autocomplete="off" spellcheck="false" autocapitalize="off" placeholder="Paste plain JSON here" aria-describedby="brief-format brief-error"></textarea>
+      <p id="brief-format">Brief v1 · Up to 24 scenes and 32 KiB. No Markdown fences.</p>
+      <p id="brief-error" class="error" role="alert"></p>
+    </div>
+    <section id="brief-result" aria-labelledby="brief-title" hidden>
+      <div class="brief-row">
+        <h3 id="brief-title" tabindex="-1"></h3>
+        <button type="button" id="brief-edit">Edit reply</button>
+      </div>
+      <p id="brief-summary"></p>
+      <p id="brief-replace"><strong>Use draft</strong> replaces the current timeline and voice takes. One Undo restores them together.</p>
+      <ol id="brief-scenes"></ol>
+      <p>Click rings are visual only. The Tour download captures this review. Later Studio edits stay in your project.</p>
+    </section>
+  </div>
+</template>
 <noscript>This editor needs JavaScript. No microphone, external service or storage is enabled automatically.</noscript>
 <script type="module" src="./studio.mjs"></script>
 <script type="module" src="./studio-video.mjs"></script>

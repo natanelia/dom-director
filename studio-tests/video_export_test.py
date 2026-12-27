@@ -164,6 +164,11 @@ class VideoBrowserTests(unittest.TestCase):
         cls.sample = json.loads(result.stdout)
         result = subprocess.run(['node', '--input-type=module', '-e', "import {createEarthSample} from './packages/studio/src/index.js'; console.log(JSON.stringify(createEarthSample()));"], cwd=ROOT, capture_output=True, text=True, check=True)
         cls.earth = json.loads(result.stdout)
+        result = subprocess.run(['node', '--input-type=module', '-e',
+            "import {createBaySample} from './packages/studio/src/index.js'; "
+            "console.log(JSON.stringify(['sky','run'].map(kind => createBaySample(kind))));"],
+            cwd=ROOT, capture_output=True, text=True, check=True)
+        cls.bay = dict(zip(('sky', 'run'), json.loads(result.stdout), strict=True))
         cls.evidence = ROOT / 'video-results';cls.evidence.mkdir(exist_ok=True)
 
     def setUp(self):
@@ -314,6 +319,33 @@ class VideoBrowserTests(unittest.TestCase):
         self.assertGreater(difference(rgb(frames[0][0]), rgb(frames[11][0])), .1)
         shutil.copyfile(output, self.evidence / output.name)
         (self.evidence / 'earth-report.json').write_text(json.dumps({'render': report, 'parity': parity}, indent=2))
+
+    def test_both_bay_hosts_render_moving_frames_and_mix_their_own_prepared_voice(self):
+        for kind, project in self.bay.items():
+            with self.subTest(kind=kind):
+                path = self.bundle(project)
+                before = path.read_bytes()
+                output, report, frames = self.render(kind+'.mp4', start=2750, end=3250,
+                                                     project=path, probes=[0, 11])
+                self.assertEqual((report['host'], report['fixture']), (kind, kind+'-960x540'))
+                self.assertEqual(report['frames'], 12)
+                self.assertEqual(report['audioCodec'], 'aac')
+                self.assertGreater(report['audio']['peak'], 0)
+                self.assertEqual(report['audio']['clippedSamples'], 0)
+                self.assertEqual(frames[0][1]['sceneId'], project['scenes'][0]['id'])
+                self.assertEqual(path.read_bytes(), before)
+                self.assertGreater(difference(rgb(frames[0][0]), rgb(frames[11][0])), 1)
+                for index, (png, _) in frames.items():
+                    self.assertLess(difference(rgb(png), video_frame(output, index)), 9)
+
+    def test_mixed_bay_hosts_are_refused_before_render(self):
+        project = deepcopy(self.bay['sky'])
+        project['tracks'][0]['clips'][0]['keys'][0]['target'] = 'bay.run.overview'
+        args = options(self.path / 'mixed-bay.mp4', '--silent')
+        args.project, args.sample = self.bundle(project), False
+        with self.assertRaisesRegex(Exception, 'separate example applications'):
+            renderer.render(args)
+        self.assertFalse(args.output.exists())
 
     def test_earth_export_rejects_mixed_host_targets_before_publishing(self):
         project = deepcopy(self.earth)

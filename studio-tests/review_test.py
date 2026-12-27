@@ -1,5 +1,7 @@
 """Run every focused Studio review journey before and after publication."""
 import unittest
+from bay_test import StudioBayTests
+from brief_test import StudioBriefTests
 from earth_test import StudioEarthTests, EarthDemoTests
 from caption_search_test import StudioCaptionSearchTests
 from scene_duplication_test import StudioSceneDuplicationTests
@@ -21,7 +23,7 @@ from timing_link_accessibility_test import StudioTimingLinkAccessibilityTests
 def load_tests(loader, tests, pattern):
     # Explicit own-method selection avoids rerunning the inherited baseline suite.
     cases = []
-    for case in (StudioEarthTests, EarthDemoTests, StudioSceneDuplicationTests, StudioCaptionSearchTests, StudioVoiceMixTests,StudioAppearanceTests, StudioSelectionTests, StudioVoiceAuditionTests, StudioVoiceImpactTests, StudioTimingLinkTests, StudioTimingLinkAccessibilityTests, StudioVideoHandoffTests, StudioReviewTests, StudioCanvasTests, StudioKeyframeTests, StudioTimelineTests, StudioAudioExportTests):
+    for case in (StudioBayTests, StudioBriefTests, StudioEarthTests, EarthDemoTests, StudioSceneDuplicationTests, StudioCaptionSearchTests, StudioVoiceMixTests,StudioAppearanceTests, StudioSelectionTests, StudioVoiceAuditionTests, StudioVoiceImpactTests, StudioTimingLinkTests, StudioTimingLinkAccessibilityTests, StudioVideoHandoffTests, StudioReviewTests, StudioCanvasTests, StudioKeyframeTests, StudioTimelineTests, StudioAudioExportTests):
         cases.extend(case(name) for name in case.__dict__ if name.startswith('test_'))
     return unittest.TestSuite(cases)
 
