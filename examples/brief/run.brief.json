@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "title": "A lap around Marina Bay",
+  "scenes": [
+    {
+      "id": "bay.run.throttle",
+      "target": "bay.run.throttle",
+      "frame": "bay.run.overview",
+      "line": "Push the throttle forward. Your boat pulls away from the waterfront.",
+      "durationMs": 7000
+    },
+    {
+      "id": "bay.run.steer",
+      "target": "bay.run.steer",
+      "frame": "bay.run.overview",
+      "line": "Steer through the first gate. The next one lights up ahead.",
+      "durationMs": 7000
+    },
+    {
+      "id": "bay.run.boost",
+      "target": "bay.run.boost",
+      "frame": "bay.run.overview",
+      "line": "Hold boost on the straight. Release it to recharge.",
+      "durationMs": 7000
+    },
+    {
+      "id": "bay.run.view",
+      "target": "bay.run.view",
+      "frame": "bay.run.overview",
+      "line": "Switch to the bow camera. Now the water is right beneath you.",
+      "durationMs": 7000
+    },
+    {
+      "id": "bay.run.assist",
+      "target": "bay.run.assist",
+      "frame": "bay.run.overview",
+      "line": "Turn on the course guide. It steers while you control the speed.",
+      "durationMs": 7000
+    },
+    {
+      "id": "bay.run.finish",
+      "target": "bay.run.finish",
+      "frame": "bay.run.overview",
+      "line": "Cross the final gate. Try to beat your time on the next lap.",
+      "durationMs": 7000
+    }
+  ]
+}

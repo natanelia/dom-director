@@ -4,6 +4,12 @@ Use a brief when an agent should write a complete, editable presentation. Send a
 
 The optional `@dom-director/studio/brief` entry is in the private [Studio package](../packages/studio/README.md). It uses no model service, DOM access, audio generation, network transport or storage. See the [JSON Schema](../schemas/brief.schema.json) and [TypeScript declarations](../packages/studio/src/brief.d.ts).
 
+## Try it in the browser
+
+In Studio, open **Agent draft**. Describe the outcome in one sentence, copy the context to your own agent and paste its JSON reply. You can also try the included example offline. **Review scenes** shows each destination and line. Download the Watch Tour or choose **Use draft** to edit the tracks. Changing the goal or reply requires another review. Cancel to keep your current cut. The Agent lab offers the same writing exercise on a small reports dashboard, with a separate approval before the player loads the Tour.
+
+For the two Marina Bay hosts, see the complete [Skyline](../examples/brief/sky.brief.json) and [Bay Run](../examples/brief/run.brief.json) examples. The [offline CLI](brief-cli.md) builds all three files including subtitles and explains the token measurements. The agent supplies the presentation. Each host supplies its own geometry, input handlers and permissions.
+
 ## Give the agent a goal and a catalog
 
 Choose only targets the author may share. A small catalog limits what leaves the host and how much context the agent reads. Remove live values, secrets and private labels from both the catalog and the goal.

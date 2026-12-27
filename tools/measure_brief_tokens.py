@@ -60,13 +60,13 @@ def main():
     report = {
         "tokenizer": {"library": "tiktoken", "version": tiktoken.__version__, "encoding": encoding.name},
         "serialization": "Compact UTF-8 JSON, no framing newline. Each message counted separately.",
-        "stories": [measure(name, encoding) for name in ("orbit", "energy", "earth")],
+        "stories": [measure(name, encoding) for name in ("orbit", "energy", "earth", "sky", "run")],
     }
     text = json.dumps(report, indent=2) + "\n"
     if args.check:
         if text != REPORT.read_text(encoding="utf-8"):
             raise SystemExit("Brief measurements changed. Review the fixtures, compiler and tokenizer version.")
-        print("Brief token and byte counts match all three stories.")
+        print("Brief token and byte counts match all five stories.")
     else:
         print(text, end="")
 

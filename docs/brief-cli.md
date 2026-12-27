@@ -27,6 +27,8 @@ Open `west-loop/project.director` in [Studio](studio-workspace.md). Preview the 
 | Find the checkpoint on West Loop | [Orbit host](../examples/brief/orbit.host.json) | [3 scenes](../examples/brief/orbit.brief.json) |
 | Compare clean energy in two years | [Energy host](../examples/brief/energy.host.json) | [6 scenes](../examples/brief/energy.brief.json) |
 | Trace city connections after dark | [Earth host](../examples/brief/earth.host.json) | [8 scenes](../examples/brief/earth.brief.json) |
+| Orbit Marina Bay Sands at sunset | [Skyline host](../examples/brief/sky.host.json) | [6 scenes](../examples/brief/sky.brief.json) |
+| Steer a boat through a circuit | [Bay Run host](../examples/brief/run.host.json) | [6 scenes](../examples/brief/run.brief.json) |
 
 ## Write a different story
 
@@ -59,9 +61,11 @@ The [measurement report](evidence/brief-tokens.json) uses `tiktoken 0.12.0` with
 
 | Scenes | Context | Reply | Exchange | Watch Tour | Studio project |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| 3 · Orbit | 255 / 1,106 | 112 / 473 | 367 / 1,579 | 799 / 2,917 | 1,329 / 4,286 |
-| 6 · Energy | 291 / 1,223 | 204 / 870 | 495 / 2,093 | 1,480 / 5,315 | 2,375 / 7,603 |
-| 8 · Earth | 353 / 1,536 | 285 / 1,193 | 638 / 2,729 | 1,989 / 7,121 | 3,053 / 9,543 |
+| 3 · Orbit | 255 / 1,106 | 112 / 473 | 367 / 1,579 | 799 / 2,917 | 1,329 / 4,285 |
+| 6 · Energy | 291 / 1,223 | 204 / 870 | 495 / 2,093 | 1,480 / 5,315 | 2,375 / 7,602 |
+| 8 · Earth | 353 / 1,536 | 285 / 1,193 | 638 / 2,729 | 1,989 / 7,121 | 3,053 / 9,542 |
+| 6 · Skyline | 312 / 1,246 | 269 / 1,061 | 581 / 2,307 | 1,564 / 5,323 | 2,575 / 7,867 |
+| 6 · Bay Run | 308 / 1,233 | 270 / 1,047 | 578 / 2,280 | 1,515 / 5,169 | 2,519 / 7,693 |
 
 Each row uses the same authored scenes and compiler-generated timing for both outputs. We count each compact JSON message separately, excluding framing newlines, bundle metadata and VTT. The Tour uses canonical key order and the project uses the Studio serializer's order. The full-output comparison counts **only** the expanded JSON an agent would have to return, giving it zero setup cost. For example, the Orbit exchange uses 432 fewer tokens than its Tour alone and 962 fewer than its Studio project alone.
 

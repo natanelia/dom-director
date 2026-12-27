@@ -61,7 +61,7 @@ test('the CLI accepts files or one stdin stream and prints a compact context or 
 
 test('all public examples round-trip as a Studio bundle, a canonical Watch Tour and timed VTT', async t => {
   const root = temporary(t);
-  const budgets = {orbit: [3, 1650], energy: [6, 2200], earth: [8, 2850]};
+  const budgets = {orbit: [3, 1650], energy: [6, 2200], earth: [8, 2850], sky: [6, 2400], run: [6, 2400]};
   assert.deepEqual(stories.map(s => s.example), Object.keys(budgets));
   for (const story of stories) {
     const name = story.example, hostFile = example(name + '.host'), replyFile = example(name + '.brief');

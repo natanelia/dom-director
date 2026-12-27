@@ -1,0 +1,37 @@
+{
+  "goal": "Fly around the hotel, find the museum, show the bridge by night and return home. Match scene IDs to control IDs, use the overview frame and give every shot 7 seconds.",
+  "catalog": [
+    {
+      "id": "bay.sky.overview",
+      "label": "Skyline flight"
+    },
+    {
+      "id": "bay.sky.world",
+      "label": "Marina Bay 3D view"
+    },
+    {
+      "id": "bay.sky.orbit",
+      "label": "Orbit the skyline"
+    },
+    {
+      "id": "bay.sky.zoom",
+      "label": "Zoom in"
+    },
+    {
+      "id": "bay.sky.museum",
+      "label": "Landmark selector"
+    },
+    {
+      "id": "bay.sky.labels",
+      "label": "Landmark labels"
+    },
+    {
+      "id": "bay.sky.night",
+      "label": "Time of day"
+    },
+    {
+      "id": "bay.sky.home",
+      "label": "Home view"
+    }
+  ]
+}

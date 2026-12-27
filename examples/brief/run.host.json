@@ -1,0 +1,37 @@
+{
+  "goal": "Teach a new pilot to follow nine gates, change camera and complete a lap. Match scene IDs to control IDs, use the overview frame and give every shot 7 seconds.",
+  "catalog": [
+    {
+      "id": "bay.run.overview",
+      "label": "Bay Run"
+    },
+    {
+      "id": "bay.run.world",
+      "label": "Marina Bay 3D view"
+    },
+    {
+      "id": "bay.run.throttle",
+      "label": "Throttle"
+    },
+    {
+      "id": "bay.run.steer",
+      "label": "Steering"
+    },
+    {
+      "id": "bay.run.boost",
+      "label": "Boost"
+    },
+    {
+      "id": "bay.run.view",
+      "label": "Bow or chase camera"
+    },
+    {
+      "id": "bay.run.assist",
+      "label": "Course guide"
+    },
+    {
+      "id": "bay.run.finish",
+      "label": "Lap and gate progress"
+    }
+  ]
+}

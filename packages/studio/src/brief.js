@@ -177,7 +177,7 @@ function studioProject(id, title, plans) {
   });
   return validateProject({studioVersion: STUDIO_VERSION, id, title, canvas: {width: 960, height: 540}, assets: [],
     scenes: plans.map(({id, title, durationMs}) => ({id, title, durationMs})), tracks: [camera, cursor, voice, cc],
-    captionTrack: cc.id, captionTheme: {...CAPTION_THEME, size: 26}, cursorTheme: CURSOR_THEME});
+    captionTrack: cc.id, captionTheme: {...CAPTION_THEME, size: 24, y: 74, padding: 8}, cursorTheme: CURSOR_THEME});
 }
 
 /** Validate both independent outputs before returning either. Never resolves a target or loads media. */
