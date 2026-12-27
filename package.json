@@ -10,6 +10,7 @@
     "build:runtime": "python3 tools/build_runtime.py",
     "build:types": "python3 tools/build_types.py",
     "test:core": "python3 tools/build_runtime.py && node --test packages/core/test/*.test.js",
+    "verify:effects": "python3 tools/build_runtime.py && node verification/effect-safety/check.mjs",
     "test:react:store": "node --test packages/react/test/*.test.js",
     "test:packages": "python3 tools/check_packages.py",
     "site:build": "python3 tools/build_runtime.py && python3 tools/build_site.py",
