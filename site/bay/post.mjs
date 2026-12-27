@@ -1,0 +1,169 @@
+import {skyVertex} from './shaders.mjs';
+
+// The main view is already display-referred. Extract glints before averaging
+// the image so the smallest lit windows survive the quarter-size reduction.
+const screen = `#version 300 es
+precision highp float;
+in vec2 vScreen;
+out vec4 frag;
+uniform vec2 uPixel;
+uniform sampler2D uImage;
+const vec3 LUMA = vec3(.213,.715,.072);
+`;
+const highlights = screen + `
+uniform float uEvening;
+vec3 glow(vec2 at) {
+  vec3 c = texture(uImage,at).rgb;
+  float power = dot(c,LUMA) * .66 + max(max(c.r,c.g),c.b) * .34;
+  float lift = smoothstep(.69 - uEvening * .19, .98, power);
+  return c * c * lift;
+}
+void main() {
+  vec2 uv = vScreen * .5 + .5;
+  vec2 a = uPixel, b = vec2(a.x,-a.y);
+  frag = vec4(.25 * (glow(uv-a)+glow(uv+a)+glow(uv-b)+glow(uv+b)),1.);
+}`;
+
+// Bilinear taps implement a separable nine-sample Gaussian at reduced cost.
+const diffusion = screen + `
+void main() {
+  vec2 uv = vScreen * .5 + .5;
+  vec2 a = uPixel * 1.384615, b = uPixel * 3.230769;
+  vec3 light = texture(uImage,uv).rgb * .227027;
+  light += .316216 * (texture(uImage,uv-a).rgb + texture(uImage,uv+a).rgb);
+  light += .070270 * (texture(uImage,uv-b).rgb + texture(uImage,uv+b).rgb);
+  frag = vec4(light, 1.);
+}`;
+
+const finish = screen + `
+uniform sampler2D uLight;
+uniform float uNight, uDusk;
+void main() {
+  vec2 uv = vScreen * .5 + .5;
+  vec3 c = texture(uImage, uv).rgb;
+  vec3 glow = texture(uLight, uv).rgb;
+  float y = dot(c,LUMA);
+  // Keep the cool fill in shaded glass and the warm sun on the stone separate.
+  float toe = 1. - smoothstep(.06,.56,y);
+  float shoulder = smoothstep(.49,.96,y);
+  vec3 cool = vec3(-.019,.003,.019) * toe * (1. - .6*uNight);
+  vec3 gold = vec3(.035,.012,-.019) * shoulder * uDusk;
+  c = max(vec3(0.),c + cool + gold);
+  c = mix(vec3(dot(c,LUMA)),c,1.08 - .06*uNight);
+  vec3 curve = smoothstep(vec3(0.),vec3(1.),c);
+  c = mix(c, curve, .39 - .13*uNight) * 1.026 + .008;
+  // Scatter into the nearby shadows without blowing out white walls or sky.
+  vec3 haze = vec3(1.0,.96,.91) * glow * (.14 + .18*uDusk + .40*uNight);
+  c += haze * (1. - min(c,vec3(1.)));
+  float radius = dot(vScreen,vScreen) * .5;
+  c *= 1. - .135 * radius * radius;
+  // Stable, sub-code-value dither avoids both gradient bands and temporal noise.
+  float noise = fract(52.982 * fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+  frag = vec4(c + (noise-.5)/255.,1.);
+}`;
+
+/** Keep the main view's native multisample resolve. The GPU copies the resolved
+ * color into a texture once. No pixels cross the CPU boundary. A pair of small
+ * targets handles diffusion. UI, captions and the mirrored mesh bypass it. */
+export function createPost(gl, program) {
+  const passes = [], textures = [], buffers = [];
+  const opaque = gl.getContextAttributes()?.alpha === false;
+  const drawTo = (framebuffer, width, height) => {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
+    gl.viewport(0, 0, width, height);
+  };
+  function destroy() {
+    for (const pass of passes) gl.deleteProgram(pass.program);
+    for (const texture of textures) gl.deleteTexture(texture);
+    for (const buffer of buffers) gl.deleteFramebuffer(buffer);
+    passes.length = textures.length = buffers.length = 0;
+  }
+
+  function allocate(texture, width, height, framebuffer) {
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    // Copying RGB from an opaque drawing buffer into RGBA is invalid in WebGL.
+    const rgb = opaque && !framebuffer;
+    gl.texImage2D(gl.TEXTURE_2D, 0, rgb ? gl.RGB8 : gl.RGBA8, width, height,
+      0, rgb ? gl.RGB : gl.RGBA, gl.UNSIGNED_BYTE, null);
+    if (framebuffer) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
+      if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) {
+        throw Error('Bay diffusion buffer unavailable.');
+      }
+    }
+  }
+
+  try {
+    for (const source of [highlights, diffusion, finish]) {
+      passes.push(program(gl, skyVertex, source));
+      textures.push(gl.createTexture());
+    }
+    for (let i = 0; i < 2; i++) buffers.push(gl.createFramebuffer());
+    if (textures.includes(null) || buffers.includes(null)) throw Error('Bay post-processing allocation failed.');
+  } catch (error) {
+    destroy();
+    throw error;
+  }
+
+  const [bright, blur, grade] = passes;
+  const [scene, light, temp] = textures;
+  let w = 0, h = 0, bw, bh;
+  function begin(width, height) {
+    if (w !== width || h !== height) {
+      bw = Math.ceil(width/4);
+      bh = Math.ceil(height/4);
+      gl.activeTexture(gl.TEXTURE2);
+      allocate(scene, width, height);
+      allocate(light, bw, bh, buffers[0]);
+      allocate(temp, bw, bh, buffers[1]);
+      gl.activeTexture(gl.TEXTURE0);
+      w = width;
+      h = height;
+    }
+    drawTo(null, w, h);
+  }
+
+  function diffuse(source, target, dx, dy) {
+    drawTo(target, bw, bh);
+    gl.bindTexture(gl.TEXTURE_2D, source);
+    gl.uniform2f(blur.uniforms.uPixel, dx, dy);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+
+  function composite({dusk, night}) {
+    gl.bindVertexArray(null);
+    gl.disable(gl.DEPTH_TEST);
+    gl.activeTexture(gl.TEXTURE2);
+    gl.bindTexture(gl.TEXTURE_2D, scene);
+    gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 0, 0, w, h);
+    drawTo(buffers[0], bw, bh);
+    gl.useProgram(bright.program);
+    gl.uniform1i(bright.uniforms.uImage, 2);
+    gl.uniform1f(bright.uniforms.uEvening, night + dusk * .4);
+    gl.uniform2f(bright.uniforms.uPixel, 1/w, 1/h);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.useProgram(blur.program);
+    gl.uniform1i(blur.uniforms.uImage, 2);
+    diffuse(light, buffers[1], 1/bw, 0);
+    diffuse(temp, buffers[0], 0, 1/bh);
+
+    drawTo(null, w, h);
+    gl.bindTexture(gl.TEXTURE_2D, scene);
+    gl.activeTexture(gl.TEXTURE3);
+    gl.bindTexture(gl.TEXTURE_2D, light);
+    gl.useProgram(grade.program);
+    gl.uniform1i(grade.uniforms.uImage, 2);
+    gl.uniform1i(grade.uniforms.uLight, 3);
+    gl.uniform1f(grade.uniforms.uDusk, dusk);
+    gl.uniform1f(grade.uniforms.uNight, night);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.enable(gl.DEPTH_TEST);
+  }
+  return {begin, finish: composite, destroy};
+}

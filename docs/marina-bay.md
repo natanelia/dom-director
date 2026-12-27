@@ -1,0 +1,50 @@
+# Two walkthroughs of the same bay
+
+The home page opens **Skyline flight**. Select **Bay Run** to try the other application. Each is a 42-second walkthrough of six skills. Choose **Watch demo** to play silently, **Play with voice** for synthetic English narration or **Take control** to skip the presentation. The same app remains live under the demonstration. You can continue the walkthrough from where you left it.
+
+## How to play
+
+| Control | Skyline flight | Bay Run |
+| --- | --- | --- |
+| Drag or touch the view | Orbit and change altitude. Pinch to zoom. | Steer by dragging left or right. |
+| Left and right arrows or A and D | Orbit. | Turn, even at rest. |
+| Up and down arrows | Change altitude. Hold Shift with any arrow to pan. | Accelerate or brake. Keep braking to reverse. |
+| W and S | Zoom in and out. Plus, minus and the wheel over a focused view also work. | Throttle and brake. Cruise keeps the engine on. |
+| L or the time slider | Toggle landmark names or change the hour. | Use G for Course guide and C for bow or chase camera. |
+| Shift | Hold with arrows to pan. | Boost. Release to recharge. |
+| R | Return to the starting viewpoint. | Restart the lap. |
+| Escape | Close a dialog or leave full screen first. During Watch, pause and take over. | Same. |
+
+Focus the game to use its keys. The native landmark list and time slider retain their own keyboard behavior. Use the on-screen buttons for discrete moves or hold them down. Open **Controls** for help, toggle the map, or fill the screen where the browser supports it. **Exit** returns to the cover. In Studio, **Try controls** switches between directing and interacting. The help dialog closes independently.
+
+In the boat, follow the arrow and pass through the illuminated gates in order. Course guide steers while you control speed. Steering by hand temporarily overrides the guide. A shoreline collision can trigger a detour through open water. Detours never grant gate credit. Taking over partway through the directed lap lets you finish for practice. Only complete manually played laps can set a best time. Records stay in memory for that game.
+
+## Direction, state and accessibility
+
+- **Watch** samples a camera path or boat pose from scene time. Selecting chapters, dragging the seek bar or restoring a visual checkpoint cannot dispatch an application action. When you take the controls, the film and its voice pause. Play returns to the directed view.
+- **Try it** uses a separate in-memory fixture. Real inputs and observed results earn skills. The tour waits for required skills and blocks forward seeks across unfinished ones. Reset clears practice progress.
+- **Guide me** also waits at each scene boundary. Choose **Next scene** to continue. An interrupted user gesture never authorizes a persistent action.
+- **CC** and voice are independent. The transcript also works when the browser blocks sound. Each prepared take has two caption intervals and an editable script. Motion off holds one framing per scene while preserving deliberate camera and boat input.
+- The camera, map, boat and films share local coordinates. The simulation uses fixed 1/120-second substeps, limits catch-up and stops its input loop on blur, a hidden page, exit or teardown. Film time never advances the practice simulation.
+
+## Edit or author a cut
+
+Open `studio.html` or `studio.html?example=run`. Sound starts off even with the prepared takes attached. Add `voice=off` to start with scripts alone. Add `draft=agent` to open the [brief workflow](agent-brief.md). The full [Skyline](../examples/brief/sky.brief.json) and [Bay Run](../examples/brief/run.brief.json) replies also work through the [offline CLI](brief-cli.md).
+
+Stock scene IDs retain their original shots. A custom or duplicated scene can reuse a shot by pointing every enabled cursor clip in that scene at the same supported destination. Ambiguous or unrecognized destinations have no special camera path. The overview remains available. No application interaction is inferred. The interactive lessons are host-authored and separate from an agent's linear Watch Tour.
+
+The Studio preview and local video host use the same scene sampler. Local exports use detailed software geometry with a fixed pixel budget to avoid changing renderer mid-film. The exported video is a flat recording, while the hosted player keeps the live controls.
+
+Previously saved projects still open. The globe and route dashboard remain available at `?example=earth` and `?example=orbit` in the player and Studio. The historical prototype remains at `prototype/`.
+
+## Visual methods and limits
+
+This is an original illustration in three dimensions. The three towers and long SkyPark use the [hotel's architecture guide](https://www.marinabaysands.com/guides/exceptional-experiences/marina-bay-sands-architecture.html) as a visual reference. The layout draws on [Singapore's visitor map, page 18](https://www.visitsingapore.com/content/dam/desktop/global/about-singapore/traveller-information/guides/mv_main_en.pdf#page=18) and the [Marina Bay district guide](https://www.visitsingapore.com/neighbourhood/featured-neighbourhood/marina-bay/). Select the hotel, museum, Helix Bridge, Flyer, gardens, Merlion Park, Esplanade or Downtown Core. Distances, shapes, boat speed, traffic, the race course and lighting are illustrative. Use real maps for navigation. No live service, downloaded mesh or photographic texture is used.
+
+The [Afterlight engineering guide](https://developers.openai.com/blog/building-afterlight-with-astra) informed the use of repeatable camera positions, material-specific reflections and comparisons after seeking. The code here is original. Compare the same camera looking across glass and water at noon, sunset and night, and verify the result after changing viewport size and returning.
+
+- The WebGL 2 path draws a static city and a small moving mesh. A cached directional shadow texture covers the city. A mirrored pass supplies building reflections. The main view gets a reduced-resolution bright pass, separable diffusion, color grading, gentle edge falloff and deterministic dithering. The final pass leaves the controls and captions untouched. The light model approximates scattering and reflection. Moving objects receive city shadows and cast no dynamic shadows.
+- A software rasterizer projects the same model at lower detail with its own depth, reflection, atmospheric and shadow calculations. A separate color and light pass shares the visual intent at lower cost. A stationary cover can add the detailed geometry after the opening view settles. Sustained slow WebGL frames, driver failures and context loss switch the active panel to software. The renderer draws only on a change, a scheduled cover refinement or an animation request.
+- The app caps the pixel count separately for interactive views, covers and capture. There is no assumption that WebGL implies hardware acceleration. The [renderer probes](../site-tests/bay_gpu.js) exercise resource cleanup, real shaders, resize and repeated views. [Model tests](../site-tests/bay-model.test.mjs) check camera continuity, shot retiming, fixed-step dynamics, gate ordering and recovery around the waterfront.
+
+See [asset provenance](../THIRD_PARTY_NOTICES.md) and [delivery evidence](product-reassessment.md) for the build inventory and checks.

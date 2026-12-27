@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {compile} from '../packages/core/src/compiler.js';
 import {sampleVisual} from '../packages/core/src/visual.js';
-import {timeline,timecode,withEasing,createEarthTour} from '../site/model.mjs';
+import {timeline,timecode,withEasing,createEarthTour,earthLabelOpacity} from '../site/model.mjs';
 import {EARTH_CHECKPOINTS,createEarthSample} from '../packages/studio/src/sample.js';
 const script=JSON.parse(fs.readFileSync(new URL('../site/orbit.tour.json',import.meta.url),'utf8'));
 test('flagship uses the canonical grammar with one safe condition and no scripted effects',()=>{
@@ -55,7 +55,7 @@ test('Earth compiles eight approved demo actions including zoom and preserves al
   const tour=createEarthTour(EARTH_CHECKPOINTS),result=compile(tour);
   assert.equal(result.ok,true,JSON.stringify(result.diagnostics));
   assert.deepEqual(tour.modes,['watch','try','guide']);
-  assert.deepEqual(tour.assets,{});
+  assert.deepEqual(Object.keys(tour.assets),EARTH_CHECKPOINTS.map(({id})=>'voice.'+id));
   const cues=tour.scenes.flatMap(scene=>scene.cues),gates=cues.filter(cue=>cue.kind==='gate'),actions=cues.filter(cue=>cue.kind==='action');
   assert.equal(gates.length,8);assert.equal(actions.length,8);
   assert.equal(new Set(gates.map(cue=>cue.conditionRef)).size,8);
@@ -67,18 +67,37 @@ test('Earth compiles eight approved demo actions including zoom and preserves al
     assert.equal(action.at,gate.at);assert.ok(scene.cues.indexOf(action)<scene.cues.indexOf(gate));
     assert.equal(action.timeoutMs,5000);
   }
-  assert.ok(tour.scenes.every(scene=>!Object.hasOwn(scene.narration,'audioAsset')));
+  for (const scene of tour.scenes) {
+    assert.equal(scene.narration.audioAsset, 'voice.' + scene.id);
+    const audio = tour.assets[scene.narration.audioAsset];
+    assert.deepEqual(audio, {kind:'audio', uri:'./assets/voice.'+scene.id+'.mp3', locale:'en'});
+    assert.ok(fs.statSync(new URL('../site/'+audio.uri, import.meta.url)).size>0);
+  }
 });
 test('Earth live tutorial and Studio teach the same controls with the same captions and boundaries',()=>{
   const tour=createEarthTour(EARTH_CHECKPOINTS),sample=createEarthSample();
+  const voiced=createEarthSample({narrated:true});
+  assert.deepEqual(sample.assets,[]);
+  assert.deepEqual(voiced.assets.map(asset=>asset.sample),Object.keys(tour.assets));
+  assert.deepEqual(voiced.scenes,sample.scenes);
   assert.deepEqual(tour.scenes.map(({id,title,durationMs})=>[id,title,durationMs]),sample.scenes.map(({id,title,durationMs})=>[id,title,durationMs]));
   for(const [index,scene] of tour.scenes.entries()){
     const step=EARTH_CHECKPOINTS[index],gate=scene.cues.find(cue=>cue.kind==='gate'),cursor=scene.cues.find(cue=>cue.kind==='cursor');
     assert.equal(tour.targets[cursor.target].ref,step.target);
     assert.equal(gate.instruction,step.instruction);assert.equal(gate.conditionRef,scene.id);
     assert.ok(gate.at>0&&gate.at<scene.durationMs);
-    assert.equal(scene.narration.cues[0].text,scene.summary);
-    assert.equal(scene.narration.cues[0].endMs,scene.durationMs);
+    const phrases=scene.narration.cues;
+    assert.equal(phrases.length,2);
+    assert.equal(phrases[0].startMs,0);
+    assert.equal(phrases[0].endMs,phrases[1].startMs);
+    assert.equal(phrases[1].endMs,scene.durationMs);
+    assert.equal(phrases.map(p=>p.text).join(' '),scene.summary);
+    assert.equal(scene.narration.transcript,scene.summary);
+    const voice=voiced.tracks.find(track=>track.kind==='voice').clips[index];
+    assert.equal(voice.assetId,voiced.assets[index].id);
+    assert.equal(voice.script,scene.summary);
+    const clips=voiced.tracks.find(track=>track.kind==='captions').clips.filter(c=>c.sceneId===scene.id);
+    assert.deepEqual(clips.map(c=>[c.text,c.startMs,c.startMs+c.durationMs]),phrases.map(c=>[c.text,c.startMs,c.endMs]));
     assert.equal(scene.summary,sample.tracks.find(track=>track.kind==='captions').clips[index].text);
     const action=scene.cues.find(cue=>cue.kind==='action'),gesture=sample.tracks.find(track=>track.kind==='cursor').clips[index].gestures[0];
     assert.equal(action.at,gesture.atMs);assert.equal(gesture.kind,'click');
@@ -177,5 +196,17 @@ test('portrait Earth shots fill the aperture and keep zoom and practice controls
       assert.deepEqual(control,{x:0,y:0,scale:1},'Practice controls retain their native overview instead of centering a lower card into blank space.');
     }
     initial=sample(7000);
+  }
+});
+
+test('Earth label fades follow authored time and carry across cuts without losing controls',()=>{
+  const opacity=(i,t)=>earthLabelOpacity(EARTH_CHECKPOINTS,i,t);
+  assert.equal(opacity(0,0),1);
+  assert.equal(opacity(0,800),0);
+  assert.equal(opacity(0,6200),1);
+  for (const [index,step] of EARTH_CHECKPOINTS.entries()) {
+    const end=opacity(index,step.durationMs);
+    if (index+1<EARTH_CHECKPOINTS.length) assert.equal(opacity(index+1,0),end);
+    for (let at=0;at<step.durationMs;at+=40) assert.ok(opacity(index,at)>=0&&opacity(index,at)<=1);
   }
 });

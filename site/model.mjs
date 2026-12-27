@@ -14,17 +14,23 @@ export function withEasing(script,value) {
   return {...script,defaults:{...script.defaults,easing:value}};
 }
 
-/** Canonical caption-first tutorial data; application behavior stays in the host. */
+/** Declaring a take grants no fetch. Only the host can opt into resolving it. */
 export function createEarthTour(steps){
 const targets=Object.fromEntries(['overview','globe','globeFrame','planet','detail','zoomIn','zoomOut','metric','year','region','connections','lighting'].map(key=>[key,{ref:'earth.'+key}]));
 return {
   schemaVersion:'0.1.0-draft.1',id:'earth-statistics',title:'Earth · a world you can change',locale:'en',
   entryScene:steps[0].id,modes:['watch','try','guide'],
   capabilities:steps.flatMap(step=>['action:'+step.id,'condition:'+step.id]).concat('fixture:reset'),
-  defaults:{easing:'gentle',motion:'respect-user',captions:'on'},targets,assets:{},
+  defaults:{easing:'gentle',motion:'respect-user',captions:'on'},targets,
+  assets:Object.fromEntries(steps.map(({id})=>['voice.'+id,{
+    kind:'audio',uri:'./assets/voice.'+id+'.mp3',locale:'en',
+  }])),
   scenes:steps.map((step,index)=>({
     id:step.id,title:step.title,summary:step.text,durationMs:step.durationMs,
-    narration:{transcript:step.text,cues:[{id:'speech.'+step.id,startMs:0,endMs:step.durationMs,text:step.text}]},
+    narration:{
+      transcript:step.text,audioAsset:'voice.'+step.id,
+      cues:step.captions.map((cue,i)=>({id:'speech.'+step.id+'.'+i,...cue})),
+    },
     cues:[
       ...step.shots.map((shot,shotIndex)=>({id:'camera.'+step.id+(shotIndex?'.'+shotIndex:''),kind:'camera',at:shot.atMs,durationMs:shot.durationMs,target:shot.target.split('.')[1],minScale:0.1,maxScale:2.2,paddingPx:shot.target==='earth.overview'?0:24})),
       {id:'cursor.travel.'+step.id,kind:'cursor',at:0,durationMs:700,target:step.target.split('.')[1],gesture:'point'},
@@ -37,4 +43,54 @@ return {
   })),
 };
 
+}
+
+/** Keep decorative copy out of close-ups. Seek, pause and rate all sample the same time. */
+export function earthLabelOpacity(steps, index, timeMs) {
+  const visible = shot => shot?.target === 'earth.planet' ? 0 : 1;
+  let opacity = visible(steps[index - 1]?.shots.at(-1));
+  for (const shot of steps[index].shots) {
+    if (shot.atMs > timeMs) break;
+    const next = visible(shot);
+    const progress = Math.min(1, (timeMs - shot.atMs) / shot.durationMs);
+    // Fade before the camera crops labels and bring them back as it settles.
+    const fade = next < opacity ? Math.min(1, progress * 2.5) : Math.max(0, (progress - .6) * 2.5);
+    opacity += (next - opacity) * fade;
+  }
+  return opacity;
+}
+
+/** A Watch film is random-access. Practice adds real, host-owned conditions.
+ * Both modes retain a declaration for entering the isolated Try fixture. */
+export function createBayTour(kind, steps, catalog, practice = false) {
+  const title = kind === 'sky' ? 'Skyline flight' : 'Bay Run';
+  return {
+    schemaVersion: '0.1.0-draft.1', id: 'marina-' + kind + (practice ? '-practice' : '-film'),
+    title: 'Marina Bay · ' + title, locale: 'en', entryScene: steps[0].id,
+    modes: ['watch','try','guide'],
+    capabilities: ['fixture:reset', ...(practice ? steps.map(step => 'condition:' + step.id) : [])],
+    defaults: {easing: 'gentle', motion: 'respect-user', captions: 'on'},
+    targets: Object.fromEntries(catalog.map(({id}) => [id, {ref:id}])),
+    assets: Object.fromEntries(steps.map(({id}) => ['voice.' + id, {
+      kind: 'audio', uri: './assets/voice.' + id + '.mp3', locale: 'en',
+    }])),
+    scenes: steps.map((step, index) => ({
+      id: step.id, title: step.title, summary: step.text, durationMs: step.durationMs,
+      narration: {
+        transcript: step.text, audioAsset: 'voice.' + step.id,
+        cues: step.captions.map((cue, i) => ({id:'speech.' + step.id + '.' + i, ...cue})),
+      },
+      cues: [
+        // Hold the establishing shot before a control is framed. At time
+        // zero the public cover has no visible or focusable game controls.
+        {id: 'cursor.' + step.id, kind: 'cursor', at: 250, durationMs: 700, target: step.target, gesture: 'point'},
+        {id: 'focus.' + step.id, kind: 'highlight', at: 950, durationMs: 1650, target: step.target, style: 'outline'},
+        ...(practice ? [{
+          id: 'try.' + step.id, kind: 'gate', at: 1800, conditionRef: step.id,
+          timeoutMs: 180000, onTimeout: 'pause', instruction: step.instruction,
+        }] : []),
+      ],
+      ...(index < steps.length - 1 ? {next: steps[index + 1].id} : {}),
+    })),
+  };
 }

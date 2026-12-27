@@ -1,0 +1,370 @@
+/**
+ * An original miniature of the bay, in local metres. Both renderers consume
+ * the same opaque surfaces. The lower detail pass keeps the large silhouettes.
+ */
+import {BASIN} from './map.mjs';
+import {landmarks} from './landmarks.mjs';
+
+const TAU = 2 * Math.PI;
+const ground = 2.8;
+
+// A plan coordinate system. Positive local z is to the right of local x on
+// the map. Keep heights absolute so adjoining buildings share their datum.
+function frame(x, z, angle = 0) {
+  const c = Math.cos(angle), s = Math.sin(angle);
+  return (u, y, v) => [x + c * u - s * v, y, z + s * u + c * v];
+}
+
+function geometry(high) {
+  const faces = [];
+  function face(points, color, kind = 'solid', pitch) {
+    const surface = {points, color, kind};
+    if (pitch) surface.pitch = pitch;
+    faces.push(surface);
+  }
+
+  // Twisted skins, such as the museum's curving petals, are triangle pairs.
+  function skin(a, b, c, d, color, kind) {
+    face([a, b, c], color, kind);
+    face([a, c, d], color, kind);
+  }
+
+  function wall(p, x0, z0, x1, z1, base, top, color, kind, pitch) {
+    face([p(x0, base, z0), p(x0, top, z0), p(x1, top, z1), p(x1, base, z1)], color, kind, pitch);
+  }
+
+  function deck(p, x, z, y, w, d, color, kind) {
+    const a = x - w / 2, b = x + w / 2, l = z - d / 2, r = z + d / 2;
+    face([p(a, y, l), p(a, y, r), p(b, y, r), p(b, y, l)], color, kind);
+  }
+
+  function block(p, x, z, base, top, w, d, color, kind, roof, pitch) {
+    const a = x - w / 2, b = x + w / 2, l = z - d / 2, r = z + d / 2;
+    wall(p, a, l, b, l, base, top, color, kind, pitch);
+    wall(p, b, l, b, r, base, top, color, kind, pitch);
+    wall(p, b, r, a, r, base, top, color, kind, pitch);
+    wall(p, a, r, a, l, base, top, color, kind, pitch);
+    deck(p, x, z, top, w, d, roof || color, roof ? 'roof' : kind === 'lit' ? kind : 'solid');
+  }
+
+  function drum(p, x, z, base, top, radius, upper, color, kind, n = high ? 12 : 6, aspect = 1) {
+    const rim = [];
+    const point = (i, y, r) => p(x + r * Math.cos(i * TAU / n), y, z + r * aspect * Math.sin(i * TAU / n));
+    for (let i = 0; i < n; i++) {
+      const a = point(i, base, radius), b = point(i + 1, base, radius);
+      const c = point(i + 1, top, upper), d = point(i, top, upper);
+      face([a, d, c, b], color, kind);
+      rim.push(d);
+    }
+    // Both renderers consume convex polygons of up to twelve vertices.
+    for (let i = 1; i < n - 1; i += 10) {
+      face([rim[0], ...rim.slice(i, i + 11)].reverse(), color, kind === 'glass' ? 'roof' : kind);
+    }
+  }
+
+  // Fine wires need a silhouette in both viewing axes. Reserve a full
+  // three-sided cross section for the wider girders and columns.
+  function beam(a, b, width, color, kind = 'steel') {
+    const [x, y, z] = b.map((v, i) => v - a[i]);
+    const h = Math.hypot(x, z), length = Math.hypot(h, y);
+    const u = h ? [-z / h, 0, x / h] : [1, 0, 0];
+    const v = h ? [-x * y / (h * length), h / length, -z * y / (h * length)] : [0, 0, 1];
+    const shift = (point, i) => point.map((k, j) => k + width * .6 *
+      (Math.cos(i) * u[j] + Math.sin(i) * v[j]));
+    if (!high || width <= .56) {
+      const start = h > Math.abs(y) ? Math.PI / 2 : 0;
+      for (let j = 0; j < (high ? 2 : 1); j++) {
+        const r = start + j * Math.PI / 2;
+        face([shift(a, r), shift(a, r + Math.PI), shift(b, r + Math.PI), shift(b, r)], color, kind);
+      }
+      return;
+    }
+    for (let i = 0; i < 3; i++) {
+      const lo = i * TAU / 3, hi = (i + 1) * TAU / 3;
+      face([shift(a, lo), shift(a, hi), shift(b, hi), shift(b, lo)], color, kind);
+    }
+  }
+
+  function tree(p, x, z, base, height, tint = '#4c805b') {
+    const h = height, crown = base + h * .59;
+    if (!high) {
+      wall(p, x - .3, z - .16, x + .3, z - .16, base, crown, '#655543');
+      for (const [dx, dz] of [[h * .48, 0], [0, h * .48]]) {
+        const profile = [[-1,.62],[-.7,.89],[-.25,.98],[.42,.96],[.98,.71],[.7,.5],[-.54,.46]];
+        face(profile.map(([k,y]) => p(x+dx*k,base+h*y,z+dz*k)), tint, 'park');
+      }
+      return;
+    }
+    beam(p(x, base, z), p(x, crown, z), h * .055, '#775841', 'solid');
+    const ring = (r, y) => Array.from({length: 6}, (_, i) => {
+      const a = i * TAU / 6 + .5 * Math.sin(x);
+      const w = h * r * (1 + .1 * Math.sin(i * 4 + z));
+      return p(x + w * Math.cos(a), y, z + w * Math.sin(a));
+    });
+    const lower = ring(.44,base + h * .49), upper = ring(.38,base + h * .8);
+    face(lower, '#335b4d', 'park');
+    for (let i = 0; i < lower.length; i++) {
+      const next = (i+1) % lower.length;
+      face([lower[i], upper[i], upper[next], lower[next]], tint, 'park');
+      face([upper[i], p(x - h * .06, base + h, z), upper[next]], tint, 'park');
+    }
+  }
+
+  return {faces, high, frame, face, skin, wall, deck, block, drum, beam, tree};
+}
+
+// Clip convex ears from each bank, never span a river or the playable basin.
+function land({face}, outline, color) {
+  const ring = outline.slice();
+  const turn = ([x, z], [a, b], [c, d]) => (a - x) * (d - z) - (b - z) * (c - x);
+  while (ring.length >= 3) {
+    const cut = ring.findIndex((b, i) => {
+      const a = ring[(i + ring.length - 1) % ring.length], c = ring[(i + 1) % ring.length];
+      if (turn(a, b, c) >= 0) return false;
+      if (ring.some(q => q !== a && q !== b && q !== c &&
+        turn(a, b, q) <= 0 && turn(b, c, q) <= 0 && turn(c, a, q) <= 0)) return false;
+      face([a, b, c].map(([x, z]) => [x, ground, z]), color, 'park');
+      return true;
+    });
+    if (cut === -1) throw new Error('Invalid bay shoreline');
+    ring.splice(cut, 1);
+  }
+}
+
+function waterfront(g) {
+  const {high, wall, deck, beam, tree} = g;
+  // The Singapore River opens west and the reservoir continues northeast.
+  const north = [[-2420,-453],[-635,-425],[-420,-391],...BASIN.slice(0, 8),
+    [687,-416],[990,-390],[1330,-560],[2050,-1100],[2460,-1560],[2460,-2420],[-2420,-2420]];
+  const south = [[1490,-22],[865,-164],[660,-230],...BASIN.slice(9),
+    [-240,-289],[-590,-336],[-2420,-350],[-2420,2440],[950,2440],[1250,980],[1630,470]];
+  land(g, north, '#778875');
+  land(g, south, '#738674');
+  land(g, [[1580,-360],[1770,20],[1900,450],[1730,1020],[1710,2270],[1440,2970],
+    [2120,3840],[4150,3150],[4420,30],[3300,-1590],[2520,-1100],[2140,-903],[1850,-640]], '#5a8266');
+  for (const bank of [north, south]) {
+    for (let i = 1; i < bank.length - 4; i++) {
+      const [x, z] = bank[i - 1], [a, b] = bank[i];
+      const p = frame(x, z, Math.atan2(b - z, a - x)), length = Math.hypot(a - x, b - z);
+      wall(p, length, 0, 0, 0, -1, 3.25, '#746e69');
+      deck(p, length / 2, -6, 3.1, length, 12, '#c8b8a3', 'road');
+      wall(p, length, .1, 0, .1, 2.7, 3.3, '#f7cb8e', 'lit');
+      if (Math.hypot(x, z) > (high ? 1030 : 652)) continue;
+      deck(p, length / 2, -1, 3.28, length, 2, '#e2d5bb');
+      deck(p, length / 2, -15, 2.95, length, 5, '#435e56', 'park');
+      for (let j = 8; j < length - 2; j += high ? 17 : 33) {
+        const [tx, , tz] = p(j, 0, -14);
+        if (Math.hypot(tx, tz) > 795 || Math.hypot(tx - 476, tz + 208) < 49 ||
+            Math.hypot(tx + 72, tz + 254) < 18) continue;
+        tree(p, j, -14, 2.9, 10.5 + 2.5 * Math.sin(j), j % 3 ? '#407a55' : '#748d53');
+        if (high) beam(p(j, 3, -2), p(j, 7.8, -2), .22, '#484751');
+        wall(p, j - .45, -2, j + .45, -2, 7.5, 8.65, '#ffd79e', 'light');
+      }
+    }
+  }
+}
+
+function skyline(g) {
+  const {high, block, drum, deck, wall, beam} = g;
+  const palette = ['#557f98','#7499a7','#6998a0','#698497','#536483','#587c89','#697786','#8aa9b0'];
+  // The high points and low gaps are composed separately from distant infill.
+  const towers = [
+    [-342,139,244,53,62],[-404,184,223,65,57],[-348,246,197,61,63],[-447,90,272,57,65],
+    [-310,54,171,64,59],[-407,-9,185,60,71],[-332,-77,237,55,57],[-400,-150,255,62,57],
+    [-293,-171,159,58,69],[-504,-82,209,50,62],[-570,-133,270,57,64],[-534,39,225,84,50],
+    [-266,301,155,58,57],[-341,381,214,76,61],[-445,358,195,51,55],[-551,336,208,58,70],
+    [-182,421,167,64,68],[-91,492,209,62,63],[7,538,236,62,61],[115,502,218,66,57],
+    [196,453,183,67,60],[294,427,203,61,59],[372,477,146,61,60],[170,648,245,55,60],
+    [-616,129,251,64,55],[-652,211,232,61,65],[-726,51,280,55,59],[-809,21,240,62,55],
+    [-509,-630,144,67,61],[-230,-786,181,67,61],[-90,-837,220,58,65],[141,-870,220,75,60],
+    [284,-812,196,70,62],[418,-795,175,62,64],[512,-890,203,66,62],[605,-846,167,51,70],
+    [742,-994,145,72,68],[814,-958,151,66,69],[878,-883,159,65,54],[684,-787,132,72,67],
+  ];
+  for (let i = 0; i < towers.length; i++) {
+    const [x, z, h, w, d] = towers[i], p = frame(x, z, z > 350 ? .48 : -.25 + i % 3 * .16);
+    const c = palette[i % palette.length];
+    if (i % 7 === 2) {
+      drum(p, 0, 0, ground, h, w * .52, w * .5, c, 'glass', high ? 16 : 7, d / w);
+      drum(p, 0, 0, h, h + 5, w * .5, w * .5, '#d6dbd9', 'steel', high ? 16 : 7, d / w);
+    } else {
+      block(p, 0, 0, ground, h, w, d, c, 'glass', '#99acae', [2.8 + i % 3 * .35, 3.9]);
+      if (i % 3 === 0) block(p, 0, 0, h, h + 12, w * .77, d * .77, '#46647d', 'glass', '#a5b1b7');
+    }
+    if (!high) continue;
+    block(p, 0, 0, ground, 19 + i % 5 * 3, w + 14, d + 13, '#9da8ae', 'facade', '#bbc1bc');
+    if (i % 7 !== 2) {
+      for (const sign of [-1, 1]) {
+        const a = sign * w / 2, b = sign * d / 2;
+        wall(p, -a, b + sign * .17, a, b + sign * .17, h - 2.3, h, '#eecf9f', 'lit');
+        for (let j = 1; j <= 4; j++) {
+          wall(p, -a, b + sign * .12, a, b + sign * .12, h * j / 5, h * j / 5 + 1.15, '#4f6270', 'steel');
+        }
+        for (let j = 0; j <= 4; j++) {
+          const pos = w * (j / 4 - .5);
+          wall(p, pos - .65, b + sign * .39, pos + .65, b + sign * .39, 5, h + .45, '#b0bfc6', 'steel');
+        }
+      }
+    }
+    const roof = h + (i % 7 === 2 ? 5 : i % 3 === 0 ? 12 : 0);
+    block(p, 0, 4, roof, roof + 6, w * .32, d * .33, '#889aa1', 'steel');
+    if (i % 4 === 0) {
+      beam(p(0, roof + 5, 4), p(0, roof + 26, 4), 1.4, '#bdc9ce');
+      beam(p(0, roof + 26, 4), p(0, roof + 27, 4), 1.8, '#e96b53', 'light');
+    }
+  }
+
+  // Local seeded variation gives each view the same skyline without storage.
+  let seed = 9849;
+  const roll = () => ((seed = Math.imul(1664525, seed) + 1013904223 >>> 0) / 4294967296);
+  const districts = [[-2030,-790,1350,325],[-2110,-243,1250,1520],[-1740,-2000,2920,920],
+    [-460,810,980,1180],[1240,-2130,1050,530],[1420,-1530,435,460],[2000,-646,470,1220],
+    [1950,660,860,1260],[2770,-696,710,1180]];
+  for (const [x, z, width, depth] of districts) {
+    const step = high ? (x > 1750 ? 194 : 151) : (x > 1750 ? 602 : 490);
+    for (let i = 0; i < width; i += step) {
+      for (let j = 0; j < depth; j += step) {
+        const p = frame(x + i + roll() * 15, z + j + roll() * 15, roll() * .4);
+        const h = 25 + roll() ** 2 * (x > 1750 ? 80 : 118);
+        block(p, 0, 0, ground, h, 40 + roll() * 38, 40 + roll() * 36,
+          palette[Math.floor(roll() * palette.length)], h > 74 ? 'glass' : 'facade', '#a4aeb2');
+      }
+    }
+  }
+  for (let i = 0; i < 8; i++) {
+    const p = frame(-817 + i * 176, -690, -.08);
+    deck(p, 0, -7, 3, 174, 18, '#657079', 'road');
+    block(p, 0, 31, ground, 34 + i % 4 * 6, 112, 51, '#b3b8b1', 'facade', '#d9d9ce');
+  }
+}
+
+export function buildWorld({detail = 'high'} = {}) {
+  const g = geometry(detail !== 'low');
+  waterfront(g);
+  skyline(g);
+  streets(g);
+  gardensAndParks(g);
+  landmarks(g);
+  return {faces: g.faces};
+}
+
+// The sweep of the roads and a few distinct street frontages give the city
+// scale even in the overhead view. All piers sit in the river or the channel.
+function streets(g) {
+  const {high, face, deck, block, beam, wall} = g;
+  const roads = [
+    [[-266,-280],[-264,100],[-246,245],[-201,361],[-116,422],[37,449],[205,387],[338,365],[447,376]],
+    [[-428,-273],[-498,248],[-405,462],[-90,584],[222,585],[461,525],[565,443],[810,-12],[863,-99]],
+    [[-691,-264],[-627,212],[-531,556],[-311,710],[30,771],[433,707],[566,443],[780,565],[1160,650]],
+    [[-1421,-300],[-523,-288],[-249,-277],[-207,-225],[-209,-143]],
+    [[-638,535],[-493,245],[-270,191]],
+    [[-961,-467],[-480,-454],[-244,-467],[-126,-541],[-61,-626],[386,-610],[593,-576],[850,-635],[1434,-808]],
+    [[-1164,-877],[-615,-852],[-360,-868],[-56,-921],[411,-918],[713,-1002],[1195,-1132]],
+    [[-250,-464],[-277,-893],[-350,-1162]],
+    [[194,-620],[225,-1007]],
+    [[628,-825],[690,-564],[661,-429]],
+    [[744,-170],[864,-97],[1137,-62],[1345,6],[1460,175],[1467,466],[1162,650],[969,1250]],
+  ];
+  for (const line of roads) {
+    for (let i = 1; i < line.length; i++) {
+      const [x,z] = line[i - 1], [a,b] = line[i];
+      const p = frame(x,z,Math.atan2(b-z,a-x)), len = Math.hypot(a-x,b-z);
+      deck(p, len/2, 0, 3.02, len + 4, 16, '#6a757a', 'road');
+      if (high) {
+        deck(p, len/2, 0, 3.12, len, 1.1, '#a1a891', 'road');
+        for (const side of [-7.2,7.2]) deck(p, len/2, side, 3.15, len, .42, '#ded7c7');
+      }
+    }
+  }
+
+  const bridge = frame(704,-307,1.258);
+  block(bridge, 0, 0, 9.2, 11.2, 276, 19, '#acb4b7', 'solid', '#737f86');
+  for (const v of [-9.5,9.5]) wall(bridge,-138,v,138,v,11.2,12.15,'#e6cdac','lit');
+  for (const u of [-99,-33,33,99]) block(bridge, u, 0, -1, 9.2, 5.3, 14, '#afb7b1');
+  for (const side of [-1,1]) {
+    const u = 138 * side, v = 175 * side;
+    face([bridge(u,11.2,-9.5),bridge(u,11.2,9.5),bridge(v,3.2,9.5),bridge(v,3.2,-9.5)], '#737f86', 'road');
+  }
+  for (const [x,z,angle,reach] of [[-366,-339,.12,43],[785,-375,.08,34],[816,-212,3.39,35]]) {
+    const p = frame(x,z,angle);
+    block(p, 0, 0, .4, 1.85, 62, 7, '#725c51', 'solid', '#b99b76');
+    face([p(-3,1.86,-3),p(3,1.86,-3),p(3,3.52,-reach),p(-3,3.52,-reach)], '#a68c6d', 'road');
+    wall(p, -31,3.54,31,3.54,1.32,1.7,'#ffd385','lit');
+    if (high) {
+      for (const u of [-3,3]) {
+        beam(p(u,2.9,-3.5),p(u,4.56,-reach),.31,'#b9c4c5');
+        for (let j = 0; j < 5; j++) {
+          const z = -3.5 - (reach - 3.5) * j / 4, y = 1.86 + 1.66 * j / 4;
+          beam(p(u,y,z),p(u,y+1.04,z),.22,'#c1c7be');
+        }
+      }
+      for (let u = -30; u <= 30; u += 2.5) deck(p,u,0,1.93,.09,6.85,'#8c7256');
+    }
+    if (high) for (let u = -29; u <= 30; u += 9.7) {
+      block(p, u, 3.6, -1, 3.1, .78, .78, '#4e5356');
+      beam(p(u,3.1,3.6),p(u,3.7,3.6),.67,'#ffe7aa','light');
+    }
+  }
+
+  for (const [x,z,angle,w,d,h] of [
+    [-246,15,1.64,97,22,24],[-260,130,1.65,73,22,16],[-192,341,.83,48,19,13],
+    [-87,412,.14,65,17,11],[-330,-262,.13,109,31,20],
+    [-596,-497,.12,104,45,29],[-456,-505,.06,125,47,24],[-359,-536,-.12,53,78,32],
+    [275,-562,.06,101,48,28],[457,-569,.15,132,66,22],[760,-577,-.16,95,41,16],
+    [1031,-518,-.28,125,70,26],[1151,-638,-.34,82,75,58],[1240,-714,-.32,88,70,75],
+  ]) {
+    const p = frame(x,z,angle);
+    block(p, 0, 0, ground, h, w, d, '#bbbba9', 'facade', '#b0b1ad', [4.8,4.2]);
+    if (high) {
+      block(p, 0, 0, h, h + 1.3, w + 2.6, d + 2.6, '#ece8d9', 'steel');
+      block(p, 0, 0, h + 1.3, h + 3.2, w * .6, d * .4, '#789d9e', 'steel');
+      wall(p, -w/2, d/2+.15, w/2, d/2+.15, h-1.2, h-.4, '#f1d19a', 'lit');
+    }
+  }
+}
+
+// Broad planted areas use overlapping low canopies. Individual trunks and
+// foliage are reserved for the immediate quays and rooftop gardens.
+function gardensAndParks(g) {
+  const {high, face, deck, block, tree} = g;
+  const paddock = frame(363,-504,.085);
+  deck(paddock, 0, 0, 3.28, 177, 65, '#809975', 'park');
+  for (const side of [-1,1]) deck(paddock, 64*side, 0, 3.4, .75, 52, '#dedfc3');
+  for (let i = 0; i < 5; i++) {
+    block(paddock, 0, -23 - i*4, 3, 5 + 1.55*i, 137, 3.91, i%2 ? '#b98370' : '#7c929e');
+  }
+  const groves = [
+    [549,386,.18,192],[794,458,-.55,253],[997,522,.15,217],[1025,147,.46,334],
+    [888,337,1.2,187],[1302,252,.92,346],[901,-87,.16,234],[649,250,-1,156],
+    [908,-460,-.12,220],[500,-481,.26,83],[-48,-581,-.9,134],[-362,-469,.01,183],
+    [1265,-755,-.48,343],[1742,-342,.84,297],[2123,342,1.25,498],
+  ];
+  for (const [x,z,angle,len] of groves) {
+    const p = frame(x,z,angle);
+    if (!high || x === 908 || x === 500) {
+      const n = high ? Math.ceil(len / 11) : 2;
+      for (let i = 0; i < n; i++) {
+        tree(p, (i+.5)*len/n - len/2, 4*Math.sin(i*1.3), 2.9, 12+3*Math.cos(i+x));
+      }
+      continue;
+    }
+    const n = Math.ceil(len / 25);
+    for (let i = 0; i < n; i++) {
+      const a = i * len / n - len / 2, b = a + len / n;
+      const h = 14 + Math.cos(i * 4.35 + x) * 4.5;
+      const v = 7 * Math.sin(i * 2.2 + z), d = 11 + 4 * Math.cos(i + z);
+      const centre = (a+b) / 2;
+      const tip = p(centre - 3,h+3.5,v), root = p(centre,2.8,v);
+      const ring = Array.from({length: 5}, (_, j) => {
+        const angle = TAU * j / 5 + Math.sin(i);
+        const radius = (b-a) * .78;
+        return p(centre + radius * Math.cos(angle), h * .68 + Math.cos(i+j), v + d * Math.sin(angle));
+      });
+      for (let j = 0; j < ring.length; j++) {
+        const tint = ['#36715a','#528357','#5f9159','#477963'][(i+j)%4];
+        const next = ring[(j+1)%ring.length];
+        face([ring[j],next,tip],tint,'park');
+        face([next,ring[j],root],'#345f4c','park');
+      }
+    }
+  }
+}
