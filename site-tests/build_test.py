@@ -1,4 +1,4 @@
-import importlib.util,unittest,tempfile,stat
+import importlib.util,unittest,tempfile,stat,re
 from unittest.mock import patch
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
@@ -9,6 +9,8 @@ class SiteBuildTests(unittest.TestCase):
         self.assertIn('src="./app-entry.mjs"',html);self.assertIn('id="sdk-overlay"',html)
         self.assertNotIn('/*__',html);self.assertNotIn('id="demo-cursor"',html)
         self.assertLess(html.index('id="toast"'),html.index('id="caption"'))
+        ids=re.findall(r' id="([^"]+)"',html)
+        self.assertEqual(len(ids),len(set(ids)),'Each fixture control must have exactly one owner.')
         self.assertIn('canonical SDK schema',html);self.assertIn('Original prototype',html)
     def test_unexpected_template_changes_fail_instead_of_silently_shipping(self):
         with self.assertRaises(ValueError):builder.render_html('<html></html>','', 'a'*40)
@@ -19,8 +21,67 @@ class SiteBuildTests(unittest.TestCase):
         self.assertIn('studio.html',files)
         self.assertIn(b'content="'+b'a'*40+b'"',files['studio.html'])
         self.assertIn('studio-sdk/editing.js',files)
+        self.assertIn('studio-sdk/brief.js',files)
+        self.assertIn('studio-brief.mjs',files)
         self.assertNotIn(b"from '@dom-director",b''.join(files.values()))
         self.assertFalse(any(name.endswith('.d.ts') or '/test/' in name for name in files))
+    def test_only_the_eight_named_earth_takes_are_read_and_source_links_are_rejected(self):
+        with tempfile.TemporaryDirectory() as parent, patch.object(builder,'ROOT',Path(parent)):
+            site = Path(parent) / 'site'
+            assets = site / 'assets'
+            assets.mkdir(parents=True)
+            for name in builder.EARTH_AUDIO:
+                (site / name).write_bytes(b'fixture')
+            (assets / 'voice.earth.unreviewed.mp3').write_bytes(b'excluded')
+            voices = dict(builder.sample_audio_files(builder.EARTH_AUDIO))
+            self.assertEqual(len(voices),8)
+            self.assertEqual(set(voices),set(builder.EARTH_AUDIO))
+            first = site / builder.EARTH_AUDIO[0]
+            first.rename(assets / 'other.mp3')
+            first.symlink_to('other.mp3')
+            with self.assertRaisesRegex(ValueError,'linked sample voice'):
+                list(builder.sample_audio_files(builder.EARTH_AUDIO))
+            assets.rename(site / 'other')
+            assets.symlink_to('other',target_is_directory=True)
+            with self.assertRaisesRegex(ValueError,'linked sample voice'):
+                list(builder.sample_audio_files(builder.EARTH_AUDIO))
+
+    def test_bay_assets_have_a_closed_public_inventory(self):
+        expected = {
+            'assets/voice.bay.' + kind + '.' + control + '.mp3'
+            for kind, controls in [('sky', 'orbit zoom museum labels night home'),
+                                   ('run', 'throttle steer boost view assist finish')]
+            for control in controls.split()
+        }
+        self.assertEqual(set(builder.BAY_AUDIO), expected)
+        self.assertEqual(len(builder.BAY_AUDIO), 12)
+        self.assertEqual(set(dict(builder.sample_audio_files(builder.BAY_AUDIO))), expected)
+        self.assertEqual(
+            set(builder.BAY_SITE_FILES),
+            {'bay/' + name + '.mjs' for name in (
+                'game input instruments graphics simulation shots entities map projection '
+                'world landmarks gpu shaders post software grade').split()} | {'bay/game.css'})
+        self.assertIn('studio-sdk/bay.js', builder.studio_files('9' * 40))
+
+    def test_bay_sample_files_cannot_add_unreviewed_voices_or_follow_links(self):
+        with tempfile.TemporaryDirectory() as parent, patch.object(builder, 'ROOT', Path(parent)):
+            site = Path(parent) / 'site'
+            (site / 'assets').mkdir(parents=True)
+            reviewed = site / builder.BAY_AUDIO[0]
+            for name in builder.BAY_AUDIO:
+                (site / name).write_bytes(b'fixture')
+            extra = site / 'assets/voice.bay.sky.unreviewed.mp3'
+            extra.write_bytes(b'excluded')
+            self.assertEqual(set(dict(builder.sample_audio_files(builder.BAY_AUDIO))), set(builder.BAY_AUDIO))
+            reviewed.unlink()
+            reviewed.symlink_to(extra)
+            with self.assertRaisesRegex(ValueError, 'linked sample voice'):
+                list(builder.sample_audio_files(builder.BAY_AUDIO))
+            reviewed.unlink()
+            reviewed.write_bytes(b'x' * (256 * 1024 + 1))
+            with self.assertRaises(ValueError):
+                list(builder.sample_audio_files(builder.BAY_AUDIO))
+
     def test_failed_build_removes_staging_and_preserves_absent_destination(self):
         with tempfile.TemporaryDirectory() as parent:
             output=Path(parent)/'site-dist'

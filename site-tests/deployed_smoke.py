@@ -30,7 +30,7 @@ def expected_files(revision):
     builder = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(builder)
     tour = json.loads((ROOT / 'site/orbit.tour.json').read_text())
-    css = (ROOT / 'demo/src/style.css').read_text() + '\n' + (ROOT / 'site/style.css').read_text()
+    css = builder.site_css()
     files = {
         'index.html': builder.render_html((ROOT / 'demo/src/index.html').read_text(), css, revision).encode(),
         'tour.generated.js': ('export const ORBIT_TOUR = ' + json.dumps(tour, ensure_ascii=True).replace('<', '\\u003c') + ';\n').encode(),
@@ -39,7 +39,8 @@ def expected_files(revision):
         '.nojekyll': b'',
         'prototype/index.html': (ROOT / 'demo/index.html').read_bytes(),
     }
-    for name in ('app.mjs', 'model.mjs', 'agent.html', 'agent.mjs', *builder.EARTH_SITE_FILES):
+    for name in ('app.mjs', 'model.mjs', 'agent.html', 'agent.mjs', *builder.PLAYER_FILES, *builder.EARTH_SITE_FILES, *builder.EARTH_AUDIO,
+                 *builder.BAY_SITE_FILES, *builder.BAY_AUDIO):
         files[name] = (ROOT / 'site' / name).read_bytes()
     for module in (ROOT / 'packages/core/src').glob('*.js'):
         files['sdk/' + module.name] = module.read_bytes()
@@ -108,6 +109,49 @@ def verify_bytes(base, revision):
     raise RuntimeError('The expected deployment was not verified within the retry bound.') from last_error
 
 
+def exercise_bay(page, base, revision):
+    """Exercise the real default, the second game and the mobile handoff."""
+    checks, audio = [], []
+    def watch(request):
+        if urlsplit(request.url).path.endswith('.mp3'):
+            audio.append(request.url)
+    page.on('request', watch)
+    for kind, key, toggle in [('sky', 'l', 'labels'), ('run', 'g', 'assist')]:
+        path = '?' if kind == 'sky' else '?example=run&'
+        page.goto(base + path + 'verify=' + revision)
+        page.wait_for_function("document.querySelector('#stage')?.dataset.runtime==='sdk'")
+        assert page.locator('meta[name="dom-director-revision"]').get_attribute('content') == revision
+        assert page.locator('#scene').get_attribute('data-kind') == kind
+        assert page.locator('.bay-viewport canvas').is_visible()
+        page.locator('#hero-play').click()
+        page.wait_for_function("+document.querySelector('#seek').value>.4")
+        assert page.locator('#caption').is_visible()
+        page.set_viewport_size({'width':390, 'height':844})
+        view = page.locator('.bay-viewport')
+        view.press(key)
+        assert page.locator('#stage').get_attribute('data-manual') == 'true'
+        assert page.locator('[data-control=' + toggle + ']').get_attribute('aria-pressed') == 'true'
+        paused = float(page.locator('#seek').input_value())
+        if kind == 'run':
+            try:
+                page.keyboard.down('w')
+                page.wait_for_function("Number(document.querySelector('[data-display=speed]').textContent)>15")
+            finally:
+                page.keyboard.up('w')
+        else:
+            page.wait_for_timeout(200)
+        assert abs(float(page.locator('#seek').input_value()) - paused) < .04
+        assert not page.evaluate('document.documentElement.scrollWidth>innerWidth')
+        page.locator('#exit-tour').click()
+        page.locator('#hero-play').wait_for()
+        assert float(page.locator('#seek').input_value()) == 0
+        checks.append({'example':kind, 'handoffSeconds':paused, 'renderer':view.get_attribute('data-renderer')})
+        page.set_viewport_size({'width':1440, 'height':1100})
+    page.remove_listener('request', watch)
+    assert not audio, 'A silent preview fetched voice assets.'
+    return checks
+
+
 def verify_browser(base, revision, engine):
     from playwright.sync_api import sync_playwright
     with sync_playwright() as playwright:
@@ -116,6 +160,7 @@ def verify_browser(base, revision, engine):
         page = browser.new_page(viewport={'width':1440, 'height':1100})
         errors = []
         page.on('pageerror', lambda error: errors.append(str(error)))
+        report['marinaBay'] = exercise_bay(page, base, revision)
         page.goto(base + '?example=orbit&verify=' + revision)
         page.wait_for_function("document.querySelector('#stage')?.dataset.runtime==='sdk'")
         assert page.locator('meta[name="dom-director-revision"]').get_attribute('content') == revision
@@ -159,6 +204,15 @@ def verify_browser(base, revision, engine):
         page.wait_for_function("document.querySelector('#catalog')?.textContent.includes('app.reports')")
         page.locator('#draft').click()
         page.wait_for_function("document.querySelector('#agent-script').value.includes('catalog-authored-tour')")
+        page.locator('#brief-example').click()
+        page.locator('#brief-review').click()
+        assert page.locator('#brief-scenes li').count() == 3
+        assert page.locator('#brief-apply').is_disabled()
+        page.locator('#brief-replace').check()
+        page.locator('#brief-apply').click()
+        script = json.loads(page.locator('#agent-script').input_value())
+        assert script['modes'] == ['watch'] and script['capabilities'] == []
+        assert not page.locator('#reviewed-script').is_checked()
         page.locator('#validate').click()
         page.wait_for_function("document.querySelector('#agent-message').textContent.startsWith('Valid static plan')")
         page.locator('#reviewed-script').check()
@@ -166,6 +220,7 @@ def verify_browser(base, revision, engine):
         page.wait_for_function("document.querySelector('#agent-message').textContent.startsWith('Reviewed script loaded')")
         page.locator('#agent-play').click()
         page.wait_for_function("JSON.parse(document.querySelector('#command-log').textContent).at(-1)?.command==='play'")
+        page.wait_for_function("Number(document.querySelector('[aria-label=\"Scene position\"]').value)>100")
         reply = json.loads(page.locator('#command-log').inner_text())[-1]
         assert reply['ok'] is True
         assert page.locator('#action-count').inner_text() == '0 clicks'

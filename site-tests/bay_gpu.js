@@ -1,0 +1,80 @@
+// Browser-only probe. Run by bay_browser_test.py against the staged modules.
+// A real GL context is instrumented at its resource boundary. No test hooks
+// are present in the production renderer.
+async () => {
+  const cv = document.createElement('canvas');
+  cv.width = 320;
+  cv.height = 180;
+
+  const {createGPU}=await import('./bay/gpu.mjs'), {buildWorld}=await import('./bay/world.mjs');
+  const {skyCamera,skyView}=await import('./bay/simulation.mjs');
+  const context = cv.getContext('webgl2',{alpha:false,antialias:true,preserveDrawingBuffer:true});
+  if (!context) return {available: false};
+  const assert=(cond,msg)=>{if(!cond)throw Error(msg)};
+  const check=stage=>{const error=context.getError();assert(!error,stage+' error '+error);};
+  function instrument(fault='',hit=1) {
+    const active = new Map(), counts={}, binds=[], shadowScales=[];
+    let current,primary;
+    const gl = new Proxy(context,{get(target,name){
+      const value=target[name];
+      if(typeof value!=='function')return value;
+      return (...args)=>{
+        counts[name]=(counts[name]||0)+1;
+        if(fault===name&&hit===counts[name])return name==='checkFramebufferStatus'?target.FRAMEBUFFER_INCOMPLETE_ATTACHMENT:null;
+        const result=value.apply(target,args);
+        if(name.startsWith('create')&&result)active.set(result,name.slice(6));
+        if(name.startsWith('delete')&&args[0])active.delete(args[0]);
+        if(name==='createFramebuffer'&&!primary)primary=result;
+        if(name==='bindFramebuffer')current=args[1];
+        if(name==='drawArrays'&&current===primary)binds.push(args[2]);
+        if(name==='texStorage2D')shadowScales.push([args[3],args[4]]);
+        if(name==='readPixels')throw Error('Renderer unexpectedly read back pixels');
+        return result;
+      };
+    }});
+    return {active,counts,gl,binds,shadowScales};
+  }
+  let faults=0;
+  for(const [fault,hit] of [['createProgram',2],['createShader',4],['createVertexArray',2],['createTexture',1],['createTexture',2],['checkFramebufferStatus',1],['createRenderbuffer',1],['createProgram',4]]) {
+    const {gl,active}=instrument(fault,hit);
+    let failed=false;
+    try{ createGPU(cv,gl,{faces:[]}); }catch {failed=true;}
+    assert(failed,fault+' #'+hit+' was not reached');
+    assert(active.size===0,fault+' leak '+[...active.values()]);
+    check('injected '+fault);faults++;
+  }
+  const {gl,active,counts,binds,shadowScales}=instrument();
+  const renderer=createGPU(cv,gl,buildWorld());check('init');
+  const start=active.size;
+  const render=hour=>{renderer.draw({...skyCamera(skyView()),hour,time:7,moving:[]});check('render '+hour);};
+  render(18.6);const initial=cv.toDataURL();
+  render(17.3);render(19.7);render(21);
+  assert(binds.length===1,'sunset drawing repeated '+binds.length+' shadow passes');
+  render(13);render(13);render(7);
+  assert(binds.length===3,'daylight cache did not change '+binds.length);
+  cv.width=129;cv.height=257;render(7);
+  cv.width=320;cv.height=180;render(18.6);
+  const deterministic=initial===cv.toDataURL();
+  assert(deterministic,'same-time draw changed after seek and resize');
+  assert(active.size===start,'resized frame leaked resources');
+  assert(binds.length===4,'camera resize invalidated shadows');
+  renderer.destroy();renderer.destroy();check('teardown');
+  assert(active.size===0,'normal cleanup leak '+[...active.values()]);
+  const {createGraphics} = await import('./bay/graphics.mjs');
+  const holder = document.createElement('div');
+  Object.assign(holder.style, {width:'320px', height:'180px'});
+  document.body.append(holder);
+  const app = createGraphics(holder, 'sky', {quality:'gpu'});
+  const view = app.draw(skyView(), true);
+  assert(holder.dataset.renderer === 'webgl2', 'The forced GPU path did not start.');
+  holder.firstChild.dispatchEvent(new Event('webglcontextlost', {cancelable:true}));
+  const fallback = holder.dataset.renderer === 'software';
+  assert(fallback && holder.childElementCount === 1, 'Context loss must switch to one software canvas.');
+  const restored = app.draw(skyView(), true);
+  assert(JSON.stringify(view.frame.eye) === JSON.stringify(restored.frame.eye), 'Cover composition changed after loss.');
+  app.destroy();
+  assert(!holder.childElementCount, 'Canvas retained after destroy.');
+  holder.remove();
+  return {available:true, fallback, faults,start,shadowScales,shadowPasses:binds.length,deviceDraws:counts.drawArrays,deterministic,remaining:active.size};
+
+}

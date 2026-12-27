@@ -23,11 +23,14 @@ export function createBayApp({root, kind, interactive = true, quality = 'auto', 
   const announce = control => onChange(state, {control});
   let state = racing ? createRun() : skyView();
   let reduced = false, enabled, disposed = false, cruise = false;
-  let lastShot = null, frame = 0, previous = 0;
+  let lastShot = null, frame = 0, previous = 0, resizeFrame = 0;
+  let paintedWidth, paintedHeight;
 
-  function paint() {
+  function paint(playing = false) {
     if (disposed) return;
-    const view = graphics.draw(state, cover);
+    const view = graphics.draw(state, cover, playing);
+    paintedWidth = view?.width;
+    paintedHeight = view?.height;
     ui.update(state, view, cruise);
   }
 
@@ -79,7 +82,7 @@ export function createBayApp({root, kind, interactive = true, quality = 'auto', 
     const dt = Math.max(0, Math.min(.2, (now - previous) / 1000));
     previous = now;
     step(dt);
-    paint();
+    paint(true);
     if (active()) frame = requestAnimationFrame(tick);
   }
 
@@ -135,7 +138,14 @@ export function createBayApp({root, kind, interactive = true, quality = 'auto', 
     if (full) ui.viewport.focus({preventScroll: true});
     else inputs.stop();
   });
-  const resize = new ResizeObserver(paint);
+  // Rotation can settle the viewport units in several steps. Keep canvas
+  // allocation and instrument changes out of the observer's layout cycle.
+  const resize = new ResizeObserver(() => {
+    if (!resizeFrame) resizeFrame = requestAnimationFrame(() => {
+      resizeFrame = 0;
+      if (ui.viewport.clientWidth !== paintedWidth || ui.viewport.clientHeight !== paintedHeight) paint();
+    });
+  });
   resize.observe(ui.viewport);
 
   function setInteractive(value) {
@@ -151,7 +161,7 @@ export function createBayApp({root, kind, interactive = true, quality = 'auto', 
     ui.viewport.tabIndex = enabled ? 0 : -1;
   }
 
-  function showShot(sceneId, timeMs, durationMs) {
+  function showShot(sceneId, timeMs, durationMs, playing = false) {
     if (disposed) return;
     if (lastShot?.sceneId === sceneId && lastShot.durationMs === durationMs &&
         lastShot.reduced === reduced && (reduced || lastShot.timeMs === timeMs)) return;
@@ -159,7 +169,7 @@ export function createBayApp({root, kind, interactive = true, quality = 'auto', 
     lastShot = {sceneId, timeMs, durationMs, reduced};
     if (root.dataset.shot !== sceneId) root.dataset.shot = sceneId;
     state = sampleShot(kind, sceneId, timeMs, durationMs, reduced);
-    paint();
+    paint(playing && !reduced);
   }
 
   function setCover(value) {
@@ -194,6 +204,7 @@ export function createBayApp({root, kind, interactive = true, quality = 'auto', 
       disposed = true;
       cleanup.abort();
       resize.disconnect();
+      cancelAnimationFrame(resizeFrame);
       graphics.destroy();
       root.replaceChildren();
       for (const key of ['interactive','kind','shot']) delete root.dataset[key];

@@ -77,10 +77,27 @@ class PublicSDKTests(unittest.TestCase):
         self.assertLess(self.position(),11)
     def test_camera_animates_without_changing_scene_layout(self):
         before=self.page.locator('#scene').evaluate('el=>[el.offsetWidth,el.offsetHeight]')
-        self.page.locator('[data-scene="signal"]').click();self.page.wait_for_timeout(200)
-        first=self.page.locator('#scene').evaluate('el=>el.style.transform');self.page.wait_for_timeout(500)
-        second=self.page.locator('#scene').evaluate('el=>el.style.transform')
-        self.assertNotEqual(first,second);self.assertEqual(before,self.page.locator('#scene').evaluate('el=>[el.offsetWidth,el.offsetHeight]'))
+        # Inspect actual painted transforms from the first frame of the pan.
+        # Two out-of-process reads can both arrive after the 1.2s motion.
+        self.page.evaluate("""() => {
+          const scene = document.querySelector('#scene'), stage = document.querySelector('#stage');
+          window.panFrames = [];
+          function sample() {
+            if (stage.dataset.scene === 'signal') {
+              panFrames.push([scene.style.transform, [scene.offsetWidth,scene.offsetHeight]]);
+              if (+document.querySelector('#seek').value >= 8.2) return;
+            }
+            requestAnimationFrame(sample);
+          }
+          requestAnimationFrame(sample);
+        }""")
+        self.page.locator('[data-scene="signal"]').click()
+        self.page.wait_for_function("panFrames.length && +document.querySelector('#seek').value >= 8.2")
+        frames = self.page.evaluate('panFrames')
+        self.assertGreaterEqual(len({transform for transform, _ in frames}), 3)
+        for _, size in frames:
+            self.assertEqual(size, before)
+        self.assertEqual(before, self.page.locator('#scene').evaluate('el=>[el.offsetWidth,el.offsetHeight]'))
         self.assertEqual(self.page.locator('#flag-count').inner_text(),'01')
     def test_cursor_remains_visible_through_actual_orbit_camera_pans(self):
         script=json.loads(self.page.locator('#script-json').text_content())

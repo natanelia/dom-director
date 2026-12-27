@@ -49,4 +49,5 @@ jobs:
           BROWSER_ENGINE: ${{ matrix.browser }}
         run: |
           python3 site-tests/browser_test.py
+          python3 site-tests/bay_browser_test.py
           python3 site-tests/storyboard_test.py

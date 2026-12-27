@@ -88,8 +88,8 @@ export function createGraphics(viewport, kind, {quality = 'auto'} = {}) {
     fallback();
   }
 
-  // Measure the delay to the next paint opportunity, never the time a person
-  // spent thinking between two clicks. One slow seek cannot switch renderers.
+  // Only a sustained delay during motion should switch renderers. Even a
+  // sequence of slow paused seeks must keep the same image at the same time.
   function measureDelay() {
     if (probe || quality !== 'auto') return;
     const start = performance.now();
@@ -105,7 +105,7 @@ export function createGraphics(viewport, kind, {quality = 'auto'} = {}) {
     });
   }
 
-  function draw(state, cover = false) {
+  function draw(state, cover = false, playing = false) {
     last = state;
     lastCover = cover;
     const width = viewport.clientWidth, height = viewport.clientHeight;
@@ -127,7 +127,13 @@ export function createGraphics(viewport, kind, {quality = 'auto'} = {}) {
     const view = cover ? openingView(camera, racing, width / height) : framing(camera, width / height);
     const frame = {...view, hour: cover ? (racing ? 19.22 : 18.94) : state.hour, time: state.time ?? 0,
       moving: racing ? raceFaces(state) : []};
-    if (drawingGPU && !cover) measureDelay();
+    if (drawingGPU) {
+      if (playing && !cover) measureDelay();
+      else {
+        cancelAnimationFrame(probe);
+        probe = pressure = 0;
+      }
+    }
     try {
       renderer.draw(frame);
     } catch (error) {

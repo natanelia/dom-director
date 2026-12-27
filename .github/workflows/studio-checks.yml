@@ -27,7 +27,7 @@ jobs:
       - name: Deterministic rich-project and timeline tests
         run: |
           node --test packages/studio/test/*.test.js
-          node --test site-tests/brief-cli.test.mjs
+          node --test site-tests/brief-cli.test.mjs site-tests/bay-*.test.mjs
           python3 studio-tests/publication_test.py
           python3 studio-tests/startup_test.py
       - name: Pack and install actual local candidates
