@@ -20,7 +20,7 @@ uniform highp sampler2DShadow uShadow;
 float occlusion(vec3 position) {
   float radius = max(abs(position.x),abs(position.y));
   float fade = 1.-smoothstep(.85,1.,radius);
-  return fade*(1.-texture(uShadow,position*.5+.5));
+  return fade*(1.-textureLod(uShadow,position*.5+.5,0.));
 }
 `;
 
@@ -104,9 +104,7 @@ vec3 air(vec3 ray) {
   float star = step(.9986,hash(floor(s*170.0))) * (1.0-smoothstep(.08,.34,length(fract(s*170.0)-.5)));
   return color + vec3(star * fade * uNight * 2.);
 }
-vec3 water(vec3 ray) {
-  float distanceToWater = uEye.y / max(.00001, -ray.y);
-  vec2 at = uEye.xz + ray.xz * distanceToWater;
+vec3 water(vec3 ray, float distanceToWater, vec2 at, float footprint) {
   // Anchor wave trains to the bay so panning the camera cannot spin the water.
   vec2 p = mat2(.8,.6,-.6,.8) * at;
   float farFade = 1.0-smoothstep(200.,2400.,distanceToWater);
@@ -115,7 +113,6 @@ vec3 water(vec3 ray) {
   float b = noise(at*vec2(.31,.57)+vec2(-.27,.47)*t);
   float c = noise(p.yx*vec2(.044,.081)+vec2(-.05,.13)*t);
   // Let subpixel ripples recede before they can sparkle at the horizon.
-  float footprint = length(dFdy(at));
   b = mix(b,.5,.73*smoothstep(1.8,7.,footprint));
   // Short ripples break up reflections at the waterline.
   float close = 1.-smoothstep(8.,95.,distanceToWater);
@@ -124,7 +121,7 @@ vec3 water(vec3 ray) {
   vec2 screen = vScreen*.5+.5;
   vec2 ripple = (vec2(a,b)-.5) * vec2(.016,.064) * (.3+.7*farFade);
   ripple += vec2(.012,.065)*capillary;
-  vec4 reflection = texture(uReflection, clamp(screen + ripple, 0.0, 1.0));
+  vec4 reflection = textureLod(uReflection, clamp(screen + ripple, 0.0, 1.0), 0.);
   vec3 reflectedRay = vec3(ray.x,-ray.y,ray.z);
   vec3 sheen = sky(reflectedRay);
   float grazing = pow(1.0-abs(ray.y), 3.0);
@@ -151,7 +148,12 @@ vec3 water(vec3 ray) {
 }
 void main() {
   vec3 ray = normalize(uForward + (uRight*vScreen.x*uAspect+uUp*vScreen.y)/uLens);
-  vec3 color = ray.y >= 0.0 ? air(ray) : water(ray);
+  // A pixel quad can straddle the horizon. Evaluate its derivative before
+  // branching and sample the single-level water textures at explicit LOD 0.
+  float distanceToWater = uEye.y / max(.00001, -ray.y);
+  vec2 at = uEye.xz + ray.xz * distanceToWater;
+  float footprint = length(dFdy(at));
+  vec3 color = ray.y >= 0.0 ? air(ray) : water(ray, distanceToWater, at, footprint);
   frag = vec4(color,1.);
 }`;
 

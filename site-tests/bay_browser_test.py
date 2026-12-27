@@ -204,6 +204,22 @@ class MarinaBayTests(unittest.TestCase):
                 page.wait_for_function("document.querySelector('#scene').dataset.shot !== ''")
                 self.assertEqual(page.locator('#stage').get_attribute('data-manual'), 'false')
 
+    def test_taking_over_at_the_finish_clears_the_demonstrated_lap_immediately(self):
+        page = self.page
+        self.visit('run')
+        page.locator('#hero-play').press('Enter')
+        self.seek(42)
+        lap = page.locator('[data-display=lap]')
+        notice = page.locator('[data-display=notice]')
+        self.assertEqual(lap.text_content(), 'Lap 2')
+        self.assertIn('Lap complete', notice.text_content())
+        page.locator('#takeover').press('Enter')
+        self.assertEqual(page.locator('#stage').get_attribute('data-manual'), 'true')
+        self.assertEqual(lap.text_content(), 'Lap 1')
+        self.assertEqual(notice.text_content(), '')
+        self.assertTrue(notice.is_hidden())
+        self.assertEqual(self.position(), 42)
+
     def test_try_observes_real_actions_and_keeps_its_separate_fixture(self):
         page = self.page
         self.visit('sky')

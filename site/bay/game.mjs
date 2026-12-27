@@ -54,6 +54,9 @@ export function createBayApp({root, kind, interactive = true, quality = 'auto', 
       }
       lastShot = null;
       root.dataset.shot = '';
+      // Transport takeover can leave the boat stationary indefinitely.
+      // Show the manual camera, lap and boost state before the next input.
+      if (racing) paint();
     }
   }
   function take() {
