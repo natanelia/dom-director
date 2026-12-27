@@ -153,6 +153,22 @@ class MarinaBayTests(unittest.TestCase):
                     self.assertAlmostEqual(before['y'], page.locator('#play').bounding_box()['y'], delta=1)
                     self.assertFalse(page.evaluate('document.documentElement.scrollWidth>innerWidth'))
                     self.assertTrue(page.locator('#caption').is_visible())
+                    if kind == 'sky':
+                        # Native controls reserve different space for the arrow
+                        # in each engine. Compare to that engine's widest option.
+                        intrinsic, available, gap = self.control('museum').evaluate("""picker => {
+                            const width = picker.getBoundingClientRect().width;
+                            const right = picker.parentElement.getBoundingClientRect().right;
+                            const left = document.querySelector('.bay-tools').getBoundingClientRect().left;
+                            const original = picker.style.cssText;
+                            try {
+                                picker.style.maxWidth = 'none';
+                                picker.style.width = 'max-content';
+                                return [picker.getBoundingClientRect().width, width, left - right];
+                            } finally { picker.style.cssText = original; }
+                        }""")
+                        self.assertLessEqual(intrinsic, available + .5)
+                        self.assertGreater(gap, 0)
                     page.locator('#exit-tour').press('Enter')
                     page.locator('#hero-play').wait_for()
 

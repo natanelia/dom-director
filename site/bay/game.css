@@ -127,13 +127,20 @@
   .bay-app .bay-steering button { width: 46px; height: 46px; }
   .bay-app .bay-engine button { height: 46px; padding-inline: 9px; }
   .bay-app .bay-engine svg { display: none; }
-  .bay-location svg { display: none; }
+  .bay-location svg, .bay-app:fullscreen [data-control=expand] svg { display: none; }
+  .bay-app:fullscreen [data-control=expand]::after { padding: 0; }
   .bay-app .bay-location select { max-width: calc(100cqw - 174px); font-size: 12px; }
   .bay-map { width: 90px; height: 90px; }
   .bay-notice { top: 34%; }
 }
 @container (max-width: 365px) {
   .bay-panel, .bay-speed, .bay-map { --margin: 6px; --unit: 36px; }
+  /* Reserve the tools, two margins and a gap beside the native picker. */
+  .bay-app .bay-tools { gap: 1px; padding-inline: 2px; }
+  .bay-app .bay-location select {
+    max-width: calc(100cqw - 145px); padding-inline: 2px;
+    font-size: clamp(11px, 3.7cqw, 12px);
+  }
   .bay-app .bay-engine button { padding-inline: 6px; font-size: 12px; }
   .bay-app .bay-steering button { width: 38px; }
   .bay-app .bay-score { gap: 9px; padding-inline: 7px; }
