@@ -25,6 +25,7 @@ import wave
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
 import render_video as renderer
+from video_tracks import Entry, MovieTracks
 
 
 def options(output, *extra):
@@ -45,6 +46,18 @@ def difference(a, b):
 
 
 class VideoModelTests(unittest.TestCase):
+    def test_optional_text_requires_mp4_and_ambiguous_text_is_rejected(self):
+        with tempfile.TemporaryDirectory() as folder:
+            for flag in ('--chapters', '--subtitle-track'):
+                with self.subTest(flag=flag), self.assertRaisesRegex(ValueError, 'MP4 output'):
+                    renderer.render(options(Path(folder) / 'test.webm', flag))
+            bad = Entry(0, 10, 'go\n\n[CHAPTER]\ntitle=unexpected')
+            with self.assertRaisesRegex(ValueError, 'single line'):
+                bad.chapter()
+            with self.assertRaisesRegex(ValueError, 'blank lines'):
+                bad.webvtt()
+            self.assertIn('00:00:59.999 --> 00:01:00.001', Entry(59999, 60001, 'ok').webvtt())
+
     def test_exact_frame_schedule_includes_start_and_excludes_end(self):
         self.assertEqual(renderer.frame_count(0, 1000, 24), 24)
         self.assertEqual(renderer.frame_count(1700, 2701, 30), 31)
@@ -252,6 +265,8 @@ class VideoBrowserTests(unittest.TestCase):
         self.assertEqual((report['width'],report['height'],report['frames']),(1920,1080,6))
         self.assertIsNone(report['audioCodec']);self.assertIsNone(report['audio'])
         self.assertFalse(report['captionsBurnedIn']);self.assertTrue(report['reducedMotion'])
+        self.assertNotIn('chapterCount', report)
+        self.assertNotIn('subtitleCues', report)
         self.assertEqual(struct.unpack('>II',frames[0][0][16:24]),(1920,1080))
         (self.evidence/'silent-1080p.png').write_bytes(frames[0][0])
 
@@ -337,6 +352,96 @@ class VideoBrowserTests(unittest.TestCase):
                 self.assertGreater(difference(rgb(frames[0][0]), rgb(frames[11][0])), 1)
                 for index, (png, _) in frames.items():
                     self.assertLess(difference(rgb(png), video_frame(output, index)), 9)
+
+    def test_mp4_clips_titles_and_selected_captions_to_the_requested_range(self):
+        project = deepcopy(self.bay['sky'])
+        project['scenes'][0]['title'] = r'Route #3 = a\b; [Marina]'
+        track = next(t for t in project['tracks'] if t['id'] == project['captionTrack'])
+        track['language'] = 'zh-Hans'
+        first, second = track['clips'][1:3]
+        first.update(text='沿湾 🚤 <b> & 日落\r\n3 > 2', durationMs=3340)
+        second.update(text='看向酒店', startMs=41, durationMs=400)
+        track['clips'].reverse()
+        path = self.bundle(project)
+        before = path.read_bytes()
+        output, report, frames = self.render('chaptered.mp4', start=6803, end=7258, project=path,
+                                             extra=['--subtitle-track', '--chapters'], probes=[0])
+        self.assertEqual((report['chapterCount'], report['subtitleCues']), (2, 2))
+        self.assertEqual(report['audioCodec'], 'aac')
+        self.assertFalse(report['captionsBurnedIn'])
+        self.assertEqual(path.read_bytes(), before)
+        self.assertNotIn('沿湾', json.dumps(report, ensure_ascii=False))
+        self.assertNotIn('Route #3', json.dumps(report))
+        self.assertLess(difference(rgb(frames[0][0]), video_frame(output, 0)), 9)
+        info = json.loads(subprocess.check_output(['ffprobe', '-v', 'error', '-show_chapters', '-show_streams',
+                                                   '-of', 'json', output], timeout=30))
+        self.assertEqual([c['tags']['title'] for c in info['chapters']], [s['title'] for s in project['scenes'][:2]])
+        self.assertEqual([(c['start_time'], c['end_time']) for c in info['chapters']],
+                         [('0.000000', '0.197000'), ('0.197000', '0.455000')])
+        subtitle = next(s for s in info['streams'] if s['codec_type'] == 'subtitle')
+        self.assertEqual((subtitle['codec_name'], subtitle['tags']['language']), ('mov_text', 'zho'))
+        self.assertEqual(subtitle['disposition']['default'], 1)
+        # Verify expected values independently of the browser's own cue plan.
+        chapters = (Entry(0, 197, project['scenes'][0]['title']), Entry(197, 455, project['scenes'][1]['title']))
+        cues = (Entry(0, 147, '沿湾 🚤 <b> & 日落\n3 > 2'), Entry(238, 455, second['text']))
+        MovieTracks(chapters, cues, 'zh-Hans').verify(output)
+        with self.assertRaisesRegex(ValueError, 'changed subtitle'):
+            MovieTracks(chapters, (cues[0], Entry(238, 454, second['text'])), 'zh-Hans').verify(output)
+
+    def test_mp4_subtitles_and_chapters_are_independent_of_audio_and_each_other(self):
+        for option, counts, burn in [('--chapters', (1, 0), True), ('--subtitle-track', (0, 1), False)]:
+            with self.subTest(option=option):
+                _, report, _ = self.render(option + '.mp4', end=120, extra=['--silent', option])
+                self.assertEqual((report['chapterCount'], report['subtitleCues']), counts)
+                self.assertEqual(report['captionsBurnedIn'], burn)
+                self.assertIsNone(report['audioCodec'])
+
+    def test_unavailable_selected_text_does_not_publish_an_empty_or_substitute_track(self):
+        for enabled, reason in [(False, 'Enable the selected'), (True, 'No captions intersect')]:
+            project = deepcopy(self.sample)
+            track = next(t for t in project['tracks'] if t['id'] == project['captionTrack'])
+            track['enabled'] = enabled
+            if enabled:
+                track['clips'] = track['clips'][1:]
+            with self.subTest(enabled=enabled), self.assertRaisesRegex(Exception, reason):
+                self.render('unavailable.mp4', project=self.bundle(project), extra=['--subtitle-track', '--silent'])
+            self.assertFalse((self.path / 'unavailable.mp4').exists())
+            self.assertFalse((self.path / 'unavailable.mp4.json').exists())
+
+    def test_unrepresentable_subtitles_are_caught_before_video_encoding(self):
+        # Some encoder versions may preserve these literally. If they do,
+        # require a successful payload check instead of mandating a failure.
+        for index, text in enumerate(('  first  ', r'A {\an8} B')):
+            with self.subTest(text=text):
+                folder = self.path / str(index)
+                folder.mkdir()
+                plan = {'cues': [{'start': 0, 'end': 120, 'text': text}], 'chapters': [], 'language': 'en'}
+                try:
+                    tracks = MovieTracks.prepare(plan, folder)
+                except ValueError as error:
+                    self.assertRegex(str(error), 'changed subtitle 1 at 0 ms')
+                else:
+                    self.assertEqual(tracks.cues[0].text, text)
+                    tracks.verify(folder / 'subtitles.mp4')
+
+    def test_selected_subtitles_reserve_the_bottom_of_both_bay_frames(self):
+        from playwright.sync_api import sync_playwright
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch()
+            for kind, project in self.bay.items():
+                files, _ = renderer.load_site(ROOT / 'site-dist', self.bundle(project))
+                with self.subTest(kind=kind), renderer.local_fixture(files) as base:
+                    page = browser.new_page(viewport={'width': 960, 'height': 540})
+                    page.goto(base + 'render.html')
+                    page.evaluate('directorVideo.prepare({sample:false, startMs:0, audio:false, captions:false, subtitleTrack:true})')
+                    page.evaluate('directorVideo.frame(3100)')
+                    bottom = page.locator('.bay-panel,.bay-speed').evaluate_all(
+                        'items => Math.max(...items.map(el => el.getBoundingClientRect().bottom))')
+                    self.assertGreater(bottom, 350)
+                    self.assertLessEqual(bottom, 540 * 0.85)
+                    page.evaluate('directorVideo.close()')
+                    page.close()
+            browser.close()
 
     def test_mixed_bay_hosts_are_refused_before_render(self):
         project = deepcopy(self.bay['sky'])

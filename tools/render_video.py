@@ -24,6 +24,11 @@ import threading
 import time
 from urllib.parse import urlsplit
 
+if __package__:
+    from .video_tracks import MovieTracks
+else:
+    from video_tracks import MovieTracks
+
 ROOT = Path(__file__).resolve().parents[1]
 MAX_INPUT = 36 * 1024 * 1024
 MAX_OUTPUT = 512 * 1024 * 1024
@@ -36,6 +41,14 @@ html,body{margin:0!important;padding:0!important;overflow:hidden!important}
 #studio,.workspace,.canvas-panel,.canvas-stage-wrap{display:block!important;position:static!important;width:960px!important;height:540px!important;min-width:0!important;min-height:0!important;max-width:none!important;margin:0!important;padding:0!important;border:0!important;overflow:visible!important}
 .topbar,.scene-panel,.inspector-panel,.canvas-toolbar,.transport,.seek-label,.canvas-help,.timeline-panel,.statusbar,.stage-label,#canvas-picker,#edit-handles{display:none!important}
 #stage{width:960px!important;height:540px!important;min-width:960px!important;max-width:none!important;aspect-ratio:auto!important;margin:0!important;padding:0!important;border:0!important;border-radius:0!important;box-shadow:none!important}
+/* Reserve space below the instruments for player-positioned text. Move
+   the actual targets so cursor gestures still land on the correct controls. */
+#scene[data-subtitle-space] :is(.bay-flight,.bay-light,.bay-steering,.bay-engine){bottom:88px}
+#scene[data-subtitle-space] .bay-speed{bottom:162px}
+#scene[data-subtitle-space] .bay-viewport::after{
+  content:"";position:absolute;inset:83% 0 0;pointer-events:none;
+  background:linear-gradient(to bottom,transparent,rgb(1 11 20 / .42) 72%,rgb(1 11 20 / .5))
+}
 *,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important}
 """
 POLICY = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; media-src 'none'; font-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'"
@@ -152,13 +165,15 @@ def local_fixture(files: dict[str, bytes]):
         thread.join()
 
 
-def check_encoders(extension: str):
+def check_encoders(extension: str, *, subtitles: bool = False):
     for name in ('ffmpeg', 'ffprobe'):
         if not shutil.which(name):
             raise ValueError('Install ' + name + ' before rendering video.')
     text = subprocess.run(['ffmpeg', '-hide_banner', '-encoders'], capture_output=True, text=True, check=True, timeout=15).stdout
     available = {line.split()[1] for line in text.splitlines() if len(line.split()) > 1}
     needed = ('libx264', 'aac') if extension == '.mp4' else ('libvpx-vp9', 'libopus')
+    if subtitles:
+        needed += ('mov_text',)
     if not set(needed) <= available:
         raise ValueError('This FFmpeg build needs the following encoders: ' + ', '.join(needed))
 
@@ -234,7 +249,9 @@ def render(args, *, on_frame=None) -> dict:
         raise ValueError('Create the output directory before exporting.')
     if args.width not in WIDTHS or args.fps not in FPS:
         raise ValueError('Choose a supported 16:9 resolution and frame rate.')
-    check_encoders(output.suffix)
+    if (args.subtitle_track or args.chapters) and output.suffix != '.mp4':
+        raise ValueError('Selectable subtitles and chapter markers require an MP4 output.')
+    check_encoders(output.suffix, subtitles=args.subtitle_track)
     files, revision = load_site(args.site, args.project)
     from playwright.sync_api import sync_playwright
     height = args.width * 9 // 16
@@ -263,9 +280,14 @@ def render(args, *, on_frame=None) -> dict:
             try:
                 page.goto(base + 'render.html', wait_until='load')
                 page.wait_for_function('Boolean(window.directorVideo)')
+                burn_captions = not (args.no_captions or args.subtitle_track)
                 metadata = page.evaluate('(options) => directorVideo.prepare(options)', {'sample': args.project is None,
                     'startMs': args.start_ms, 'endMs': args.end_ms, 'audio': not args.silent,
-                    'captions': not args.no_captions, 'reducedMotion': args.reduced_motion})
+                    'captions': burn_captions, 'reducedMotion': args.reduced_motion,
+                    'subtitleTrack': args.subtitle_track, 'chapters': args.chapters})
+                # Keep authored text entirely out of the public render report.
+                plan = metadata.pop('tracks')
+                tracks = MovieTracks.prepare(plan, temp) if plan else None
                 frames = frame_count(metadata['startMs'], metadata['endMs'], args.fps)
                 audio = None
                 if metadata['audio']:
@@ -316,16 +338,22 @@ def render(args, *, on_frame=None) -> dict:
                                 pass
                 if video.stat().st_size > MAX_OUTPUT:
                     raise ValueError('Encoded output exceeds 512 MiB; choose a shorter range.')
+                if tracks:
+                    video = tracks.mux(video)
+                    if video.stat().st_size > MAX_OUTPUT:
+                        raise ValueError('MP4 with text exceeds 512 MiB. Choose a shorter range.')
                 encoded = probe_output(video, args.width, height, args.fps, frames, not args.silent)
                 report = {'rendererVersion': 1, 'fixture': f"{metadata['host']}-960x540", 'siteRevision': revision,
                     **metadata, **encoded, 'width': args.width, 'height': height, 'fps': args.fps, 'frames': frames,
-                    'captionsBurnedIn': not args.no_captions, 'reducedMotion': args.reduced_motion,
+                    'captionsBurnedIn': burn_captions, 'reducedMotion': args.reduced_motion,
                     'chromium': browser.version, 'outputSha256': sha(video.read_bytes()), 'bytes': video.stat().st_size,
                     'elapsedSeconds': round(time.monotonic() - started, 2), 'warnings': [
                         f"Fixed linear {metadata['host'].title()} fixture; live application interactions are not recorded.",
                         'Fonts, browser rasterization and codecs may vary by machine.',
                         'The last video frame is held to the next whole frame boundary; audio tail is padded with silence.',
                     ]}
+                if tracks:
+                    report.update(subtitleCues=len(tracks.cues), chapterCount=len(tracks.chapters))
                 if metadata['audio'] and metadata['audio']['clippedSamples']:
                     report['warnings'].append('The voice mix clipped. Lower voice gain before rendering again.')
                 staged_report = temp / 'report.json'
@@ -353,7 +381,10 @@ def parser():
     result.add_argument('--start-ms', type=int, default=0)
     result.add_argument('--end-ms', type=int)
     result.add_argument('--silent', action='store_true', help='Explicitly omit audio, including missing takes.')
-    result.add_argument('--no-captions', action='store_true', help='Do not burn in the active caption track.')
+    captions = result.add_mutually_exclusive_group()
+    captions.add_argument('--no-captions', action='store_true', help='Omit captions.')
+    captions.add_argument('--subtitle-track', action='store_true', help='MP4 only. Put the active captions in a selectable text track instead of the picture.')
+    result.add_argument('--chapters', action='store_true', help='MP4 only. Embed the included scene titles and times as chapters.')
     result.add_argument('--reduced-motion', action='store_true', help='Use the viewer reduced-motion rendering.')
     return result
 

@@ -1,5 +1,5 @@
 // Local renderer only. This module is never included in the public Pages artifact.
-import {createSample, duration, locate} from './studio-sdk/index.js';
+import {createSample, duration, locate, sceneTimeline} from './studio-sdk/index.js';
 import {createMediaBank, readProjectBundle, digest} from './studio-sdk/media.js';
 import {renderVoiceMix} from './studio-sdk/audio-export.js';
 import {createCanvas, TARGETS, hostCheck, samples} from './studio-view.mjs';
@@ -21,6 +21,33 @@ async function close() {
   closed = true; mix = null; canvas?.destroy(); app?.destroy();
   await bank?.destroy();
 }
+// Use the same validated scene offsets as the canvas. Only explicitly
+// requested text from the exported interval can leave this page.
+function timedText(config, endMs) {
+  const scenes = sceneTimeline(project);
+  const chapters = [], cues = [];
+  function add(list, start, end, text) {
+    const left = Math.max(start, config.startMs), right = Math.min(end, endMs);
+    if (left < right) list.push({start: left - config.startMs, end: right - config.startMs, text});
+  }
+  if (config.chapters) {
+    for (const scene of scenes) add(chapters, scene.startMs, scene.endMs, scene.title);
+  }
+  let language = '';
+  if (config.subtitleTrack) {
+    const track = project.tracks.find(t => t.kind === 'captions' && t.id === project.captionTrack);
+    check(track?.enabled, 'Enable the selected caption track before exporting subtitles.');
+    language = track.language ?? 'und';
+    const offsets = new Map(scenes.map(scene => [scene.id, scene.startMs]));
+    for (const clip of track.clips) {
+      const start = offsets.get(clip.sceneId) + clip.startMs;
+      add(cues, start, start + clip.durationMs, clip.text);
+    }
+    check(cues.length, 'No captions intersect this export range.');
+    cues.sort((a, b) => a.start - b.start);
+  }
+  return {chapters, cues, language};
+}
 async function prepare(config) {
   check(!project && !closed, 'A renderer can prepare only one project.');
   options = config;
@@ -35,6 +62,7 @@ async function prepare(config) {
   if (host === 'earth') app = createEarthApp({root:$('scene'), interactive:false});
   if (host === 'sky' || host === 'run') {
     $('scene').className = 'bay-app';
+    $('scene').toggleAttribute('data-subtitle-space', Boolean(config.subtitleTrack));
     // Always choose a single rendering path for a file. Throughput changes
     // while encoding must never change the artwork midway through a shot.
     app = createBayApp({root:$('scene'), kind:host, interactive:false, quality:'capture'});
@@ -46,6 +74,7 @@ async function prepare(config) {
   const endMs = config.endMs ?? duration(project);
   check(Number.isInteger(endMs) && config.startMs < endMs && endMs <= duration(project), 'Choose a nonempty range inside the project.');
   check(endMs - config.startMs <= 120000, 'Export at most two minutes at a time.');
+  const tracks = config.chapters || config.subtitleTrack ? timedText(config, endMs) : null;
   signature = JSON.stringify(project);
   const projectSha256 = await digest(new TextEncoder().encode(signature));
   bank = createMediaBank({resolveSample: id => {
@@ -67,7 +96,7 @@ async function prepare(config) {
     audio: mix ? {bytes: mix.wav.byteLength, sampleRate: mix.sampleRate, channels: mix.channels, peak: mix.peak,
       clippedSamples: mix.clippedSamples, clipCount: mix.clipCount} : null};
   await frame(config.startMs);
-  return metadata;
+  return {...metadata, tracks};
 }
 async function frame(timeMs) {
   check(canvas && !closed && Number.isFinite(timeMs) && timeMs >= 0 && timeMs <= duration(project), 'Invalid render frame.');
