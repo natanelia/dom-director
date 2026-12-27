@@ -51,6 +51,7 @@ export function bindInputs({root, ui, racing, enabled, take, press, change, on, 
   });
   on(window, 'keyup', event => held.delete(event.code));
   on(window, 'mouseup', event => {
+    if (event.button !== 0) return;
     const name = held.get(mouse);
     // A mouse-only drag can release outside the original button. In that
     // case there is no following click to clear its compatibility guard.
@@ -117,6 +118,8 @@ export function bindInputs({root, ui, racing, enabled, take, press, change, on, 
     return b && Math.hypot(a.x-b.x, a.y-b.y);
   };
   function beginDrag(event, id) {
+    // Keep a mouse drag exclusive so an incidental finger cannot start a pinch.
+    if (fingers.has(mouse)) return;
     if (!active() || !event.isTrusted || event.button !== 0 || fingers.size >= 2) return;
     take();
     viewport.focus({preventScroll: true});

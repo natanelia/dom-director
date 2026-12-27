@@ -38,6 +38,7 @@ function controls(t, racing = true) {
 test('a mouse-only hold released outside can be pressed again without a click', t => {
   const {fire, input, presses, throttle, boost} = controls(t);
   fire(throttle, 'mousedown');
+  fire(window, 'mouseup', {target:boost, button:2, buttons:1});
   assert.equal(input.values().throttle, 1);
   fire(window, 'mouseup', {target:boost});
   assert.equal(input.driving(), false);
@@ -79,6 +80,7 @@ test('a drag steers only on a horizontal change and releases outside the viewpor
   fire(window, 'mousemove', {...point, clientY:50});
   assert.equal(presses.length, 0);
   fire(window, 'mousemove', {...point, clientX:50});
+  fire(window, 'mouseup', {button:1, buttons:1});
   assert.equal(input.values().turn, .5);
   fire(window, 'mousemove', point);
   assert.equal(input.values().turn, 0);
@@ -99,7 +101,10 @@ test('the flight camera moves once with either mouse-only or paired pointer and 
   const from = {clientX:10, clientY:20, buttons:1};
   const to = {...from, clientX:60, clientY:70};
   fire(viewport, 'mousedown', from);
+  // A touch on a hybrid display cannot turn a mouse drag into a pinch.
+  fire(viewport, 'pointerdown', {...from, clientX:100, pointerId:3, pointerType:'touch'});
   fire(window, 'mousemove', to);
+  fire(window, 'pointerup', {pointerId:3});
   fire(window, 'mouseup');
   fire(viewport, 'pointerdown', {...from, pointerId:0});
   fire(viewport, 'mousedown', from);
