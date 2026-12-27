@@ -317,7 +317,7 @@ body.sdk-site { margin: 0; background: var(--page); color: var(--ink); font: 16p
 .bay-demo:not(.cover) .screen { border-radius: 10px; }
 .bay-demo:not(.cover) #experience { scroll-margin-top: 0; }
 .bay-demo.cover #experience {
-  --cover-height: clamp(500px, calc(100svh - 188px), 820px);
+  --cover-height: clamp(353px, calc(100svh - 188px), 820px);
   position: relative; width: 100%; display: flex; flex-direction: column;
   border-bottom: 1px solid var(--hairline);
 }
@@ -328,8 +328,8 @@ body.sdk-site { margin: 0; background: var(--page); color: var(--ink); font: 16p
 .cover.bay-demo #stage, .cover.bay-demo #scene { width: 100%; height: var(--cover-height); }
 .cover .screen::after {
   content: ''; position: absolute; inset: 0; pointer-events: none;
-  background: linear-gradient(90deg, #091015ed 0%, #091015c7 19%, #091015a8 39%, #0910150c 66%),
-    linear-gradient(0deg, #06121b78, transparent 22%);
+  background: linear-gradient(90deg, #091015ed 0%, #091015c7 19%, #091015b6 39%, #0910150c 66%),
+    linear-gradient(0deg, #06121bc9 18px, transparent max(130px, 22%));
 }
 .cover #scene:not(.bay-app), .cover #scene > :not(.bay-viewport) { visibility: hidden; }
 .cover .bay-viewport { touch-action: pan-y; }
@@ -340,9 +340,10 @@ body.sdk-site { margin: 0; background: var(--page); color: var(--ink); font: 16p
   flex-direction: column; align-items: start; justify-content: center; pointer-events: none;
 }
 .cover .opening h1 {
-  font: 650 clamp(60px, 6.65vw, 102px)/.96 var(--sans);
+  font: 650 clamp(60px, min(6.65vw, 12svh), 102px)/.96 var(--sans);
   color: #fffefa; letter-spacing: -.051em; text-wrap: unset;
 }
+.cover .opening h1 span { color: #ff9266; }
 .cover .opening-pitch { margin: 0; padding: 0; max-width: min(36vw, 412px); }
 .cover .opening-pitch p { font-size: clamp(17px,1.4vw,21px); line-height: 1.45; color: #f3f2ee; }
 .cover .actions { gap: 24px; margin-top: 34px; pointer-events: auto; }
@@ -389,7 +390,7 @@ body.sdk-site { margin: 0; background: var(--page); color: var(--ink); font: 16p
 @media (max-width: 820px), (max-aspect-ratio: 11/10) {
   .cover #experience { --poster: clamp(248px, 42svh, 500px); }
   .cover.bay-demo #experience { --cover-height: var(--poster); }
-  .cover .screen::after { background: linear-gradient(0deg,#101213,transparent 24%); }
+  .cover .screen::after { background: linear-gradient(0deg, #101213 6px, transparent max(72px, 24%)); }
   .cover .opening { position: relative; height: auto; gap: 16px; padding-block: 10px 24px; }
   .cover .opening h1 { font-size: clamp(43px, 8.6vw, 71px); }
   .cover .opening-pitch { max-width: 460px; }
@@ -463,7 +464,7 @@ body.sdk-site { margin: 0; background: var(--page); color: var(--ink); font: 16p
   }
   .cover .screen::after {
     background: linear-gradient(90deg, #091015ee, #091015b3 37%, transparent 70%),
-      linear-gradient(0deg, #06121b70, transparent 23%);
+      linear-gradient(0deg, #06121bc9 9px, transparent max(76px, 23%));
   }
   .cover .opening h1 { font-size: clamp(28px, min(5.9vw, 10svh), 53px); }
   .cover .opening-pitch { max-width: min(44vw, 360px); }

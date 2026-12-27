@@ -272,8 +272,15 @@ class PublicSDKTests(unittest.TestCase):
         self.assertEqual(self.page.locator('#stage').get_attribute('data-reduced-motion'),'true')
         self.page.keyboard.press('Escape');self.assertEqual(self.page.locator('#stage').get_attribute('data-state'),'paused')
     def test_canonical_export_and_transcript_remain_accessible(self):
-        self.page.locator('#script-open').click();script=json.loads(self.page.locator('#script-json').inner_text())
-        self.assertEqual(script['schemaVersion'],'0.1.0-draft.1');self.assertEqual(len(script['scenes']),6)
+        self.page.locator('#script-open').press('Enter')
+        panel = self.page.get_by_role('region', name='Tour JSON', exact=True)
+        self.page.locator('#download-script').press('Tab')
+        self.assertTrue(panel.evaluate('el => el === document.activeElement'))
+        self.page.keyboard.press('PageDown')
+        self.page.wait_for_function("document.querySelector('#script-json').scrollTop > 0")
+        script = json.loads(panel.inner_text())
+        self.assertEqual(script['schemaVersion'], '0.1.0-draft.1')
+        self.assertEqual(len(script['scenes']), 6)
         self.page.keyboard.press('Escape');self.assertTrue(self.page.locator('#script-open').evaluate('el=>el===document.activeElement'))
         self.page.locator('#transcript-toggle').click();self.assertEqual(self.page.locator('#transcript button').count(),6)
     def test_persisted_navigation_keeps_orbit_paused_and_usable(self):
