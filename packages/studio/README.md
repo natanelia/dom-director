@@ -2,7 +2,11 @@
 
 Optional rich-project authoring and presentation primitives, separate from the existing small core player. This package is private and unpublished. The owner approved implementation of design PR #22 on 7 November 2026; this is an incremental implementation, not a claim that every design stage is finished.
 
-`createEarthSample()` provides the default eight-scene Earth statistics story, with four tracks and caption-first voice scripts (no audio asset). The shared `EARTH_CHECKPOINTS` data describes the live tutorial. See [Earth demo](../../docs/earth-demo.md) for real controls, host compatibility and state boundaries.
+Use `createBaySample('sky')` or `createBaySample('run')` from `@dom-director/studio` for six scenes with timed captions and prepared take references. Pass `{narrated:false}` as the second argument for scripts only. The host uses `BAY_STORIES` and `BAY_TARGETS` to connect the [Marina Bay examples](../../docs/marina-bay.md). The sample metadata grants no media access or application effects.
+
+`briefContext` and `compileBrief` from `@dom-director/studio/brief` turn a host-approved catalog and a [versioned reply](../../docs/agent-brief.md) into a linear core Tour and a rich, independently editable Studio project. Review before loading. The [offline command](../../docs/brief-cli.md) uses the same implementation.
+
+`createEarthSample()` provides the eight-scene Earth statistics story with text scripts by default. `createEarthSample({narrated:true})` references eight local takes and their phrase captions. The shared `EARTH_CHECKPOINTS` data describes the live tutorial. See the [Earth demo](../../docs/earth-demo.md) for controls and host state boundaries.
 
 Each Earth checkpoint's pointer lands at 1.4 seconds and shows a 700 ms click ring starting at 1.8 seconds. The ring follows presentation time in Studio preview and video export, including when seeking. These visual gestures do not dispatch input or authorize an application action; reduced motion hides them.
 

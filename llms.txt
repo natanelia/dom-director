@@ -12,6 +12,13 @@
 - [Agent command schema](schemas/agent-command.schema.json)
 - [Canonical Orbit walkthrough](site/orbit.tour.json)
 - [Agent consumer](site/agent.mjs)
+- [Compact scene briefs and approval boundary](docs/agent-brief.md)
+- [Brief schema](schemas/brief.schema.json)
+- [Offline context, validation and build commands](docs/brief-cli.md)
+- [Studio authoring and local files](docs/studio-workspace.md)
+- [Marina Bay demos and controls](docs/marina-bay.md)
+- [Bounded effect safety model](verification/effect-safety/README.md)
+- [Product review and validation scope](docs/product-reassessment.md)
 - [Release evidence and limitations](docs/release-candidate.md)
 - [Agent working agreement](AGENTS.md)
 

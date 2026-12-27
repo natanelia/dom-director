@@ -1,6 +1,6 @@
 # Public SDK demo deployment
 
-The authorized site is `https://natanelia.github.io/dom-director/`. The SDK-backed Orbit experience is built from `site/`; the original self-contained prototype is preserved under `/prototype/`. The agent consumer is `/agent.html` and is explicitly not a live model provider.
+The authorized destination is `https://natanelia.github.io/dom-director/`. In this checkout the player and Studio lead with Skyline flight and Bay Run. Earth and Orbit use explicit example parameters. The preserved standalone prototype lives at `prototype/`. Agent lab runs at `agent.html`. These changes to the source and staging inventory do not establish that this revision is live.
 
 ## Build locally
 
@@ -14,9 +14,20 @@ python3 -m http.server 8080 --directory site-dist
 
 `site-dist` must not exist before the build. Remove only your own previous generated output or select another new output path. The builder stages first-party SDK modules, authored pages, canonical script, prepared narration, the original prototype and the license. It never uploads the repository tree, test dependencies, credentials or release keys.
 
+## Staged inventory changes
+
+[The builder](tools/build_site.py) and [byte verifier](site-tests/deployed_smoke.py) carry the exact path lists. The candidate adds the following public inputs to the earlier Earth and Orbit build.
+
+- `site/index.html` is a source template for the existing page. `player-view.mjs` and `bay-demo.mjs` share the transport and mount the chosen game.
+- The `bay/` directory includes `game.css` and only the following ES modules with the `.mjs` suffix. They are `game`, `input`, `instruments`, `graphics`, `simulation`, `shots`, `entities`, `map`, `projection`, `world`, `landmarks`, `gpu`, `shaders`, `post`, `software` and `grade`.
+- `studio-brief.mjs`, `studio-sdk/brief.js` and `studio-sdk/bay.js` supply the reviewed draft flow and film data.
+- `assets/` gains twelve fixed `voice.bay.*.mp3` files and eight fixed `voice.earth.*.mp3` files. The exact names come from the three sample lists. The builder never globs this directory. The [voice inventory](THIRD_PARTY_NOTICES.md) records their provenance. The six existing Orbit cuts are retained.
+
+The offline commands, local project files, test-only probes, recordings and benchmark outputs stay outside the site. Review the inventory and the manifest when changing any shipped path.
+
 ## Acceptance and publication
 
-The deployment workflow tests the staged SDK consumer in Chromium, Firefox and WebKit. The staged verifier exercises a project subpath, checks exact first-party bytes against the source checkout, validates an exact artifact-path allowlist, and tests sustained playback, stable pause, a real mobile/reduced-motion task and the reviewed agent flow. A successful page fetch alone is insufficient.
+The deployment workflow tests the staged SDK consumer in Chromium, Firefox and WebKit. The staged verifier exercises a project subpath, checks exact first-party bytes against the source checkout, validates an exact artifact-path allowlist, and tests both Marina Bay handoffs, sustained Orbit playback, stable pause, a real mobile/reduced-motion task and the reviewed agent flow. A successful page fetch alone is insufficient.
 
 Only the main-branch deployment job receives Pages and identity-token write permissions. Pull requests can run acceptance but cannot publish. Publication requires all browser acceptance jobs. Repository visibility and initial Pages activation are administrator settings, not changed by application code.
 

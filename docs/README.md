@@ -6,6 +6,10 @@ The reusable core, React bindings and SDK-backed consumer now exist. Start with 
 
 The 22 design chapters below preserve the original vision and trade-offs. They distinguish decided architecture, proposed behavior, deferred extensions and unproven hypotheses. A design statement containing “must” is an acceptance requirement, not automatic proof of implementation. The [milestone ledger](16-roadmap.md) connects shipped slices to their PRs; the original requirements/backlog register remains broader than the candidate.
 
+## Build a walkthrough
+
+Start with the [two playable Marina Bay tours](marina-bay.md). Use a [compact agent reply](agent-brief.md) in Studio or [build the files offline](brief-cli.md). The [product checklist](product-reassessment.md) tracks validation, including the [bounded effect model](../verification/effect-safety/README.md).
+
 ## Video-style Studio
 
 Start with the [Studio workspace guide and implementation boundaries](studio-workspace.md) for the four-track editor, captions, voice takes, cursor/camera keyframes, project files and current verification commands. The rich Studio project is not the older core Tour or compact storyboard format. The public workspace entry is `studio.html`; inspect the current deployment before assuming a particular revision is live.

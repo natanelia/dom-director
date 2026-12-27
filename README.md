@@ -1,6 +1,6 @@
 # DOM Director
 
-Cinematic walkthroughs of a living interface. Pan and zoom real DOM, synchronize prepared narration and captions, simulate a pointer, and hand control back to the user without turning the application into a recording.
+Show a workflow in a real web app, then let the viewer finish it. Direct camera moves, pointer gestures, captions and optional narration. When the interface changes, update the affected target or scene and keep the rest of the walkthrough.
 
 **Implementation candidate: `0.1.0-rc.0`.** The framework-neutral core, optional React adapter and Studio editing packages are implemented and tested from source and packed tarballs. All packages remain private: these names are not a claim of npm availability. The [release-candidate report](docs/release-candidate.md) and [Studio guide](docs/studio-workspace.md) separate automated evidence, supported integration boundaries, and outstanding work.
 
@@ -12,7 +12,11 @@ Studio is the creator-facing video-style workspace: a real-DOM canvas, scene rai
 
 Save project downloads a `.director` file with the rich project and local audio. Open validates it before replacing the current draft. VTT/SRT exports preserve caption text and timing, not the visual theme. Save before refreshing; this build has no autosave.
 
-The public Studio opens a controlled [3D Earth statistics example](docs/earth-demo.md), with eight checkpoints that introduce real globe controls. The original Orbit sample remains available and existing projects open in their matching host. Voice import and permissioned recording are available where supported; **no generation service is connected publicly**. A host can connect a provider that declares its voices and delivery styles. A [local video renderer](docs/video-export.md) exports supported Earth and Orbit projects to MP4/WebM using the same canvas and voice mix. Browser-only video export, interactive branch authoring, automatic speech alignment and cloud collaboration are not implemented. The [Studio guide](docs/studio-workspace.md) records the exact boundaries. The original compact [storyboard editor](docs/visual-storyboard.md) remains in Agent lab for compatibility, not as the recommended creator entry.
+This checkout opens [Skyline flight and Bay Run](docs/marina-bay.md), two 42-second interactive tours of a hand-built Singapore waterfront. Watch a scene, fly the camera or steer the boat. Try waits for real input. Guide adds a pause between steps. Use `?example=earth` for [Earth Observatory](docs/earth-demo.md) and `?example=orbit` for the route dashboard. Existing projects open in the matching host.
+
+**Start with your agent.** In Studio choose **Agent draft**, enter a goal and copy the approved controls. Paste the [compact JSON reply](docs/agent-brief.md), review the scenes, then decide whether to use them. A local example works without a model. The [offline CLI](docs/brief-cli.md) creates a project, a linear Watch Tour and subtitles from the same brief. Editing the project preserves its richer tracks. An application developer must still bind targets and approve any effects.
+
+Prepared synthetic voice is opt-in. Import or record a replacement where the browser permits it. The public app has no model or speech-generation service. The [local video renderer](docs/video-export.md) exports supported projects to MP4 or WebM. Share the player when the audience needs to take control. See the [product review and delivery checklist](docs/product-reassessment.md) for scope, evidence and outstanding human checks.
 
 ## Try the source checkout
 
@@ -98,6 +102,6 @@ Reduced motion, keyboard controls, captions and exit are part of the implementat
 
 ## Evidence and development
 
-See [compatibility and acceptance](docs/release-candidate.md), [Studio implementation and tests](docs/studio-workspace.md), [performance evidence](docs/evidence/performance.json), [security](SECURITY.md), [contribution commands](CONTRIBUTING.md), [agent working agreement](AGENTS.md), and [license inventory](THIRD_PARTY_NOTICES.md).
+See [compatibility and acceptance](docs/release-candidate.md), [bounded effect verification](verification/effect-safety/README.md), [Studio implementation and tests](docs/studio-workspace.md), [performance methods](performance/README.md), [security](SECURITY.md), [deployment](DEPLOYMENT.md), [contribution commands](CONTRIBUTING.md), [agent working agreement](AGENTS.md) and [asset inventory](THIRD_PARTY_NOTICES.md).
 
 The 22-chapter design atlas and its 48 use cases remain useful product direction. They do not imply that every proposed requirement or optional extension is shipped. In-browser video export, general-host video rendering, interaction recording, advanced branch/wait editing, remote MCP transport, a connected live TTS service, collaboration and geographic/3D adapters remain separate work.

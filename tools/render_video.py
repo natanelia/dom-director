@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Render an Earth or Orbit Studio project to MP4/WebM locally. No screen capture or uploads.
+"""Render a Marina Bay, Earth or Orbit Studio project to MP4/WebM locally. No screen capture or uploads.
 
 Requires a built site-dist, Playwright Chromium, ffmpeg and ffprobe. The application
 is rendered at exact timeline positions; wall-clock rendering speed is irrelevant.

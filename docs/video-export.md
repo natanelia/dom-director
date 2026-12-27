@@ -1,7 +1,7 @@
 # Local video export: real DOM frames, not a screen recording
 
-`tools/render_video.py` renders a saved Studio project for the controlled Orbit
-host into MP4 (H.264/AAC) or WebM (VP9/Opus). It uses the existing Studio canvas,
+`tools/render_video.py` renders a saved Studio project for Skyline flight, Bay Run,
+Earth or Orbit into MP4 (H.264/AAC) or WebM (VP9/Opus). It uses the existing Studio canvas,
 camera/cursor evaluator, caption renderer and offline voice mix. Rendering samples
 the project at exact frame times; a slow machine does not slow down the finished
 walkthrough. No screen picker, microphone, provider, remote rendering service or
@@ -146,6 +146,17 @@ Platform references, consulted 8 November 2026:
 [Playwright screenshot API](https://playwright.dev/python/docs/api/class-locator#locator-screenshot),
 [FFmpeg input/encoding options](https://ffmpeg.org/ffmpeg.html), and
 [FFmpeg image-sequence formats](https://ffmpeg.org/ffmpeg-formats.html#image2).
+
+## Marina Bay
+
+Save the Skyline flight or Bay Run project in Studio. Render that file with
+`--project`. The shorter `--sample` command selects the historical Orbit fixture.
+The local renderer samples the [same shot paths](marina-bay.md) as Studio at
+exact frame times. It uses detailed software geometry, reflections, bloom and
+color grading with a fixed pixel budget. This keeps the look stable if the
+machine gets busy. The saved tracks drive the cursor and subtitles. The built
+site supplies the named sample takes. A manual lap or free flight stays in the
+live app. The resulting movie cannot take input.
 
 ## Earth example
 

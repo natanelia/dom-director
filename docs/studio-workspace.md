@@ -2,7 +2,9 @@
 
 Implementation candidate from design #22, model/media work #23–#25, and workspace #26. Check the current PR, deployment and public-verification runs before treating a particular revision as published. Studio packages remain private and unpublished to npm.
 
-The new creator entry is `studio.html`, separate from the original agent playground. The author edits a real, controlled Orbit DOM surface with one playhead and camera, cursor, voiceover and closed-caption tracks. No application actions run during visual playback. This is an implemented slice of the approved design, not completion of every proposed capability.
+Open `studio.html` for Skyline flight or `studio.html?example=run` for Bay Run. The [two Marina Bay films](marina-bay.md) share a playable city. The scene rail previews each supported shot. **Try controls** pauses the preview to let you use the actual app. Return to editing to restore the directed view. Use `?example=earth` or `?example=orbit` for the older fixtures. The playhead synchronizes the camera, cursor, voiceover and closed captions. Visual playback never dispatches application actions.
+
+**Agent draft** supplies a goal, approved target labels and [reply instructions](agent-brief.md). Paste the response or load a local example. Check the proposed scenes before using the draft or downloading the reviewed Tour. Changing the inputs invalidates the review. Save the rich project to keep later edits. A Tour records the linear review, while a project can contain local takes, word links and extra tracks. The [offline CLI](brief-cli.md) supports the same brief.
 
 ## Use the workspace
 
@@ -36,7 +38,7 @@ VTT/SRT export carries caption text and timing, not Studio appearance, camera mo
 
 ## Current limits
 
-The [local video renderer](video-export.md) exports supported Orbit projects to MP4/WebM. This build does not provide browser-only video rendering, interactive project publishing, branch/wait authoring, a full audio-mixer workspace with buses/effects, automatic speech alignment, a built-in paid voice provider, arbitrary-site capture, cloud storage or collaboration. The public fixture has a fixed 960 × 540 Orbit surface and approved target names. Adopting applications need their own deliberate host integration.
+The [local video renderer](video-export.md) exports compatible Marina Bay, Earth and Orbit projects to MP4/WebM. This build does not provide browser-only video rendering, interactive project publishing, branch/wait authoring, a full audio-mixer workspace with buses/effects, automatic speech alignment, a built-in paid voice provider, arbitrary-site capture, cloud storage or collaboration. The public fixture has a 960 × 540 editing surface and approved target names. Adopting applications need their own deliberate host integration.
 
 Physical-device microphone codecs, download behavior, on-screen keyboards, assistive technology and real-user usability remain manual acceptance work under issue #19. Linux browser-engine tests do not certify physical Safari/iOS/Android or screen readers. The Studio audit retains both automated violations and incomplete findings; user-chosen caption themes can still require contrast review.
 
