@@ -18,7 +18,9 @@ if [[ "${GITHUB_ACTIONS:-}" == 'true' && "$browser" == 'firefox' ]]; then
   # Use a user-owned null sink, not fake media clocks or disabled autoplay policy.
   timeout 180 sudo apt-get install --yes --no-install-recommends pulseaudio
   pulseaudio --start --exit-idle-time=-1
-  pactl load-module module-null-sink sink_name=director_test_output
+  # Keep the output buffer short. The default rewind buffer can leave
+  # Firefox's media clock at zero for a second after the playing event.
+  pactl load-module module-null-sink sink_name=director_test_output norewinds=1
   pactl set-default-sink director_test_output
   pactl list short sinks
 fi
