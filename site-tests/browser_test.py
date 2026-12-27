@@ -109,8 +109,8 @@ class PublicSDKTests(unittest.TestCase):
         self.page.locator('#stage').scroll_into_view_if_needed()
 
         def sample(scene_id,local_ms):
-            # The public scrubber has a 10 ms step; round upward so a scene's
-            # first sample cannot accidentally land in its preceding scene.
+            # Sample on 10 ms boundaries. Round up so the first sample
+            # cannot accidentally land in the preceding scene.
             at=math.ceil((scenes[scene_id]['startMs']+local_ms)/10)*10
             cue=[cue for cue in scenes[scene_id]['cues'] if cue['kind']=='cursor' and cue['at']<=local_ms][-1]
             frame=self.page.locator('#seek').evaluate('''(field, {at,target}) => {
@@ -208,6 +208,10 @@ class PublicSDKTests(unittest.TestCase):
         self.assertGreaterEqual(len({frame['camera'] for frame in playback['frames']}),3,playback)
         early=[frame for frame in playback['frames'] if frame['cue']=='cursor.travel.story']
         self.assertGreater(len(early),2,playback)
+        arrivals=[frame for frame in playback['frames'] if frame['cue']=='cursor.story']
+        self.assertTrue(arrivals,playback)
+        self.assertGreaterEqual(arrivals[0]['timeMs']-story['startMs'],cursor_at-.5,
+                                'The range input still showed travel after the pointer arrived.')
         self.assertTrue(any(frame['camera']!=early[0]['camera'] and distance(early[0],frame)>1
                             for frame in early[1:]),
                         'Live playback kept the cursor still while the camera was panning: '+str(early))

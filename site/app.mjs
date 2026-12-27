@@ -11,7 +11,7 @@ $('orbit-link').setAttribute('aria-current','page');
 $('reset-fixture').hidden=false;
 $('easing-label').hidden=false;
 $('takeover').textContent='Review route';
-let script=ORBIT_TOUR,started=false,busy=false,disposed=false,toastTimer=0,saved=null,lastUi=-Infinity,lastSignature='';
+let script=ORBIT_TOUR,started=false,busy=false,disposed=false,toastTimer=0,saved=null,lastPosition=null,lastSignature='';
 const guidance=createGuidance({
   authorize:req=>req.capability.startsWith('mode:')||req.capability==='condition:orbit.approved'||(req.capability==='fixture:reset'&&req.mode==='try'),
   conditions:{'orbit.approved':{label:'The isolated route is approved',evidence:'domain',trigger:'level',
@@ -42,12 +42,15 @@ function renderFixture(){
 function isPlaying(state=director.inspect()){return ['playing','buffering'].includes(state.status);}
 function render(state=director.inspect()){
   if (disposed) return;
-  const now = performance.now();
+  // A short camera pan can cross a cue between throttled UI refreshes.
+  // Present the same time as the cursor. Other controls only change on events.
+  const position = Math.round(story.position(state));
+  if (position !== lastPosition) {
+    renderPosition(position, story.total);
+    lastPosition = position;
+  }
   const signature = [state.revision, state.sceneId, state.status, state.reducedMotion, started, busy,
     state.narration.authority, state.narration.error, state.caption, state.rate, !!saved].join('|');
-  if (signature === lastSignature && now - lastUi < 80) return;
-  renderPosition(story.position(state), story.total);
-  lastUi = now;
   if (signature === lastSignature) return;
   lastSignature = signature;
   const index = script.scenes.findIndex(scene=>scene.id===state.sceneId);
@@ -80,7 +83,14 @@ function render(state=director.inspect()){
 function refresh(){if(disposed)return;renderFixture();render();}
 function play(){started=true;result(director.play());render();}
 function pause(){result(director.pause());render();}
-function seek(ms,resume=false){started=true;const ok=result(director.seek(story.locate(ms)));render();if(ok&&resume)play();return ok;}
+function seek(ms, resume = false) {
+  started = true;
+  lastPosition = null; // Restore the thumb even when a checkpoint rejects the seek.
+  const ok = result(director.seek(story.locate(ms)));
+  render();
+  if (ok && resume) play();
+  return ok;
+}
 function begin(){if(!busy){scrollToDemo();if(seek(0))play();}}
 async function transaction(work,message){
   if(busy||disposed)return false;
