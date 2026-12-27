@@ -1,0 +1,9 @@
+{
+  "goal": "In three scenes, help a dispatcher locate the last unchecked stop on West Loop and find where to review it before clearing the route.",
+  "catalog": [
+    {"id": "orbit.metrics", "label": "Route metrics with 24 of 25 checkpoints cleared"},
+    {"id": "orbit.map", "label": "West Loop map with an amber review point"},
+    {"id": "orbit.review", "label": "Review panel containing the checkpoint button"},
+    {"id": "orbit.action", "label": "Review checkpoint"}
+  ]
+}

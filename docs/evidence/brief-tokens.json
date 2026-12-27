@@ -1,0 +1,109 @@
+{
+  "tokenizer": {
+    "library": "tiktoken",
+    "version": "0.12.0",
+    "encoding": "o200k_base"
+  },
+  "serialization": "Compact UTF-8 JSON, no framing newline. Each message counted separately.",
+  "stories": [
+    {
+      "example": "orbit",
+      "scenes": 3,
+      "context": {
+        "bytes": 1106,
+        "tokens": 255,
+        "sha256": "9ae04b2ffd2f910e427c4ad3fc93261ed8cebaf0820abc281480a04a884a3aa5"
+      },
+      "reply": {
+        "bytes": 473,
+        "tokens": 112,
+        "sha256": "ba2044dc3b8ca5c8259da977af646834501810ca90dbf58f7982f0df89edcbb4"
+      },
+      "tour": {
+        "bytes": 2917,
+        "tokens": 799,
+        "sha256": "4a79eaaa76b27f0e51faa681e2de6aa18151a384689bb3cc19212fed3b8c57c6"
+      },
+      "project": {
+        "bytes": 4286,
+        "tokens": 1329,
+        "sha256": "2d67d3cdf832882f59392d2dd33ac1391bcb1dab51c7b4232ac244f02394ece1"
+      },
+      "exchange": {
+        "bytes": 1579,
+        "tokens": 367
+      },
+      "fewerTokensThan": {
+        "tour": 432,
+        "project": 962,
+        "both": 1761
+      }
+    },
+    {
+      "example": "energy",
+      "scenes": 6,
+      "context": {
+        "bytes": 1223,
+        "tokens": 291,
+        "sha256": "fa6d087cfaaea4b0549a49c84296c52b614ddc6aefbdc3ac054526bd06d33668"
+      },
+      "reply": {
+        "bytes": 870,
+        "tokens": 204,
+        "sha256": "88e5a64b1270916e4ef5b75f74456e302949fc91e740bfef29fde7f5e1d68df3"
+      },
+      "tour": {
+        "bytes": 5315,
+        "tokens": 1480,
+        "sha256": "2c3b0645df0d4720729373e4a4a9fbde6f5410a0cf4009feb84bb2092d604125"
+      },
+      "project": {
+        "bytes": 7603,
+        "tokens": 2375,
+        "sha256": "0b9116ddfde7f418c0c8c120e86ed911ade8f9266e712cb162cee015c0328d66"
+      },
+      "exchange": {
+        "bytes": 2093,
+        "tokens": 495
+      },
+      "fewerTokensThan": {
+        "tour": 985,
+        "project": 1880,
+        "both": 3360
+      }
+    },
+    {
+      "example": "earth",
+      "scenes": 8,
+      "context": {
+        "bytes": 1536,
+        "tokens": 353,
+        "sha256": "f0c1c9c2d59555b42e7c15ad989d341234d93a6f1320c17e669f38f3e5270d00"
+      },
+      "reply": {
+        "bytes": 1193,
+        "tokens": 285,
+        "sha256": "24afd81b10a0a42592361573b437a06825a649d3a42eebbf4c6fee57e864785e"
+      },
+      "tour": {
+        "bytes": 7121,
+        "tokens": 1989,
+        "sha256": "9cde77c1a93c4166251519bc473a1d22766681f34d7e42e6da350d369fafc0d3"
+      },
+      "project": {
+        "bytes": 9543,
+        "tokens": 3053,
+        "sha256": "3447eb36af1ae24c4163332d3d21c2cad7c9ef550bafe45e424543fa56cb84e6"
+      },
+      "exchange": {
+        "bytes": 2729,
+        "tokens": 638
+      },
+      "fewerTokensThan": {
+        "tour": 1351,
+        "project": 2415,
+        "both": 4404
+      }
+    }
+  ]
+}

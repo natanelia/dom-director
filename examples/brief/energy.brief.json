@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "title": "Compare clean energy across two years",
+  "scenes": [
+    {"id": "measure", "target": "earth.metric", "frame": "earth.detail", "click": true, "line": "Choose Energy to see how much electricity comes from clean sources."},
+    {"id": "region", "target": "earth.region", "frame": "earth.detail", "line": "Select Asia Pacific so both readings cover the same group of sample cities."},
+    {"id": "baseline", "target": "earth.year", "frame": "earth.detail", "line": "Move the slider all the way left to start in 2000."},
+    {"id": "record", "target": "earth.globe", "line": "Pick a pillar near the coast. Note its height and position."},
+    {"id": "repeat", "target": "earth.year", "frame": "earth.detail", "line": "Keep the region and metric fixed. Change only the year, this time to 2025."},
+    {"id": "compare", "target": "earth.globe", "line": "Find the same city. A taller pillar means its clean energy share grew."}
+  ]
+}
