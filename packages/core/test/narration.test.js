@@ -72,6 +72,39 @@ test('a seekable take observes precise authored seeks even near the current posi
   assert.equal(f.clock.read(),1800);
 });
 
+test('partial and disjoint media ranges cannot start a take at the wrong cue', async () => {
+  for (const [intervals, requested] of [
+    [[[0, 2]], 3500], [[[0, 2], [3, 5]], 2500], [[[1, 5]], 300], [[[1, 5]], 0], [[], 2100],
+  ]) {
+    const f = fixture({enabled:true, onFailure:'text'});
+    f.audio.currentTime = 1.2;
+    f.audio.seekable = {length:intervals.length, start:i=>intervals[i][0], end:i=>intervals[i][1]};
+    let plays = 0;
+    f.audio.play = () => { plays++; return Promise.resolve(); };
+    f.clock.setTime(requested);
+    f.clock.start(); await flush();
+    assert.equal(plays,0);
+    assert.equal(f.audio.currentTime,1.2);
+    assert.equal(f.clock.inspect().error,'MEDIA_SEEK_UNAVAILABLE');
+    assert.equal(f.clock.inspect().authority,'text');
+    assert.equal(f.clock.read(),requested);
+  }
+});
+
+test('a later seekable interval can start exactly and a gap honors pause-on-failure', async () => {
+  const f = fixture({enabled:true});
+  f.audio.seekable = {length:2, start:i=>[0,3][i], end:i=>[2,5][i]};
+  f.clock.setTime(3550);
+  f.clock.start(); await flush();
+  assert.equal(f.audio.currentTime,3.55);
+  assert.equal(f.clock.inspect().authority,'audio');
+  f.clock.setTime(2500); await flush();
+  f.advance(500);
+  assert.equal(f.clock.read(),2500);
+  assert.equal(f.clock.inspect().error,'MEDIA_SEEK_UNAVAILABLE');
+  assert.equal(f.audio.paused,true);
+});
+
 test('progressive media resumes without seeking back through the live edge of the buffer', async () => {
   const f = fixture({enabled:true});
   f.clock.start(); await flush();

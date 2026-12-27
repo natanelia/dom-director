@@ -339,3 +339,55 @@ test('coincident action and practice gate never restart media between barriers',
   assert.equal(session.time,400);
   session.destroy();
 });
+
+test('Play after a seek and from a completion callback cannot start audio between coincident cues', async () => {
+  const data = script();
+  data.capabilities = ['action:turn', 'condition:turned'];
+  data.scenes[0].cues = [
+    {id:'turn',kind:'action',at:300,actionRef:'turn',args:{},timeoutMs:1000},
+    {id:'turned',kind:'gate',at:300,conditionRef:'turned',instruction:'Turn it.',timeoutMs:1000,onTimeout:'pause'},
+  ];
+  const order = [];
+  const clock = new TimelineClock(() => 0);
+  const start = clock.start.bind(clock);
+  clock.start = () => { order.push('play ' + clock.read()); start(); };
+  const {session} = setup(data, {
+    clock,
+    onEvent(event) { if (event.type === 'action-completed') session.play(); },
+    barriers:{enter(cue) { order.push(cue.kind); return {completed:true}; }},
+  });
+  session.seek({timeMs:300});
+  assert.deepEqual(order, []);
+  session.play(); await flush();
+  assert.deepEqual(order, ['action', 'gate', 'play 300']);
+  session.destroy();
+});
+
+for (const route of ['automatic', 'choice', 'guide']) {
+  test(route + ' scene entry keeps the clock paused at an unresolved opening gate', async () => {
+    const data = script();
+    if (route === 'choice') {
+      delete data.scenes[0].next;
+      data.scenes[0].choices = [{id:'open-b',label:'Open B',next:'b'}];
+    }
+    data.capabilities = ['condition:ready'];
+    data.scenes[1].cues = [{id:'ready',kind:'gate',at:0,conditionRef:'ready',instruction:'Ready?',timeoutMs:1000}];
+    const {session, advance} = setup(data, {
+      mode:route === 'guide' ? 'guide' : 'watch', barriers:{enter:()=>({completed:true})},
+    });
+    session.play();
+    advance(1000);
+    if (route === 'choice') session.choose('open-b');
+    if (route === 'guide') session.next();
+    assert.equal(session.scene.id, 'b');
+    assert.equal(session.clock.running, false);
+    advance(500);
+    assert.equal(session.time, 0);
+    assert.equal(session.status, 'waiting');
+    await flush();
+    assert.equal(session.clock.running, true);
+    advance(20);
+    assert.equal(session.time, 20);
+    session.destroy();
+  });
+}

@@ -31,13 +31,19 @@ export class Session {
   frame(){if(!this.destroyed)this.onFrame(this.inspect());}
   key(cue,visit=this.path[this.cursor]){return visit.visitId+'/'+cue.id;}
   firstBarrier(scene,time,visit){return scene.cues.find(c=>(c.kind==='action'||c.kind==='gate')&&c.atMs<=time&&!this.resolved.has(this.key(c,visit)));}
+  // Playback intent can resume before the next tick. A seek to a barrier,
+  // a scene starting with a gate, and an observer calling play during an
+  // action completion must all leave audio frozen until the cue clears.
+  #startClock(){
+    if(this.running&&!this.firstBarrier(this.scene,this.time,this.path[this.cursor]))this.clock.start();
+  }
   cancelPending(){this.epoch++;this.barrierResumePending=false;if(this.pending){this.pending.controller.abort();this.pending=null;}this.reasons.delete('barrier');}
   play(){
     this.live();this.controlEpoch++;this.ready=false;
     if(this.reasons.has('complete')){this.seek({sceneId:this.plan.entryScene,timeMs:0});this.reasons.delete('complete');}
     this.reasons.delete('user');this.reasons.delete('hidden');
     if(this.reasons.has('step')){this.reasons.delete('step');this.enter(this.scene.next);}
-    if(this.running){this.barrierResumePending=false;this.clock.setTime(this.time);this.clock.start();this.emit('playback-started');this.tick();}
+    if(this.running){this.barrierResumePending=false;this.clock.setTime(this.time);this.#startClock();this.emit('playback-started');this.tick();}
     else this.emit('playback-blocked');return this.inspect();
   }
   pause(reason='user'){
@@ -55,7 +61,7 @@ export class Session {
       this.emitSceneBoundary('scene-completed');
       if(this.destroyed||!this.running||controlEpoch!==this.controlEpoch)return;
       if(this.scene.choices){this.reasons.add('choice');this.emit('choice-required');}
-      else if(this.scene.next){if(this.mode==='guide'){this.reasons.add('step');this.emit('step-required');}else{this.enter(this.scene.next);if(this.running)this.clock.start();}}
+      else if(this.scene.next){if(this.mode==='guide'){this.reasons.add('step');this.emit('step-required');}else{this.enter(this.scene.next);this.#startClock();}}
       else{this.reasons.add('complete');this.emit('completed');}
     }
   }
@@ -97,10 +103,7 @@ export class Session {
       }
       if(this.running){
         this.clock.setTime(this.time);
-        // Actions and their practice gates can share a timestamp. Keep the
-        // clock frozen until the next tick has processed the remaining cue.
-        // Starting it here would play audio between two coincident barriers.
-        if(!this.firstBarrier(this.scene,this.time,this.path[this.cursor]))this.clock.start();
+        this.#startClock();
       }
       if(control===this.controlEpoch)this.frame();
     }).catch(error=>{
@@ -132,9 +135,9 @@ export class Session {
   choose(id){
     this.live();this.controlEpoch++;requireValue(this.reasons.has('choice'),'CHOICE_UNAVAILABLE','No branch choice is pending.');
     const choice=this.scene.choices.find(c=>c.id===id);requireValue(choice,'CHOICE_UNAVAILABLE','Choice is not defined.');
-    this.reasons.delete('choice');this.enter(choice.next);if(this.running)this.clock.start();this.emit('choice-selected');return this.inspect();
+    this.reasons.delete('choice');this.enter(choice.next);this.#startClock();this.emit('choice-selected');return this.inspect();
   }
-  next(){this.live();this.controlEpoch++;requireValue(this.reasons.has('step'),'STEP_UNAVAILABLE','No scene boundary is waiting.');this.reasons.delete('step');this.enter(this.scene.next);if(this.running)this.clock.start();return this.inspect();}
+  next(){this.live();this.controlEpoch++;requireValue(this.reasons.has('step'),'STEP_UNAVAILABLE','No scene boundary is waiting.');this.reasons.delete('step');this.enter(this.scene.next);this.#startClock();return this.inspect();}
   setRate(rate){this.live();requireValue(Number.isFinite(rate)&&rate>=.25&&rate<=4,'INVALID_RATE','Playback rate must be between 0.25 and 4.');// Resampling a paused scene boundary from its observer could recursively
     // complete the scene or override the explicit skip transition.
     // An ordinary completion observer also runs with the clock paused.

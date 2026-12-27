@@ -11,15 +11,25 @@ const playOwners=new WeakMap();
 // clock tolerance or apply the host's failure policy before playing any audio.
 function positionTake(media, timeMs) {
   const ranges = media.seekable;
-  if (timeMs > 0 && media.readyState >= 2 && ranges) {
-    const end = ranges.length ? ranges.end(ranges.length - 1) : 0;
+  const seconds = timeMs / 1000;
+  if (media.readyState >= 1 && ranges) {
     const aligned = Math.abs(media.currentTime * 1000 - timeMs) <= 100;
-    if (end === 0) return aligned;
-    // A progressive stream may expose only the bytes already played. A seek
-    // at that moving edge can stall the decoder while the audio runs ahead.
-    if (aligned && end <= media.currentTime + .1) return true;
+    // A duration or the end of the last interval says nothing about gaps.
+    // A browser can silently clamp a seek outside the advertised intervals.
+    let available = false;
+    for (let i = 0; i < ranges.length; i++) {
+      const start = ranges.start(i), end = ranges.end(i);
+      if (seconds < start) break;
+      if (seconds > end) continue;
+      // A progressive stream may expose only the bytes already played. A
+      // redundant seek at that moving edge can stall the decoder.
+      if (aligned && end <= media.currentTime + .1) return true;
+      available = true;
+      break;
+    }
+    if (!available) return aligned;
   }
-  media.currentTime = timeMs / 1000;
+  media.currentTime = seconds;
   return true;
 }
 
