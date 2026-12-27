@@ -22,7 +22,11 @@ async () => {
       if(typeof value!=='function')return value;
       return (...args)=>{
         counts[name]=(counts[name]||0)+1;
-        if(fault===name&&hit===counts[name])return name==='checkFramebufferStatus'?target.FRAMEBUFFER_INCOMPLETE_ATTACHMENT:null;
+        if(fault===name&&hit===counts[name]) {
+          if(name==='checkFramebufferStatus') return target.FRAMEBUFFER_INCOMPLETE_ATTACHMENT;
+          if(name==='getError') return target.OUT_OF_MEMORY;
+          return null;
+        }
         const result=value.apply(target,args);
         if(name.startsWith('create')&&result)active.set(result,name.slice(6));
         if(name.startsWith('delete')&&args[0])active.delete(args[0]);
@@ -42,7 +46,7 @@ async () => {
     return {active,counts,gl,binds,shadowScales};
   }
   let faults=0;
-  for(const [fault,hit] of [['createProgram',2],['createShader',4],['createVertexArray',2],['createTexture',1],['createTexture',2],['createTexture',3],['checkFramebufferStatus',1],['createRenderbuffer',1],['createProgram',4]]) {
+  for(const [fault,hit] of [['createProgram',2],['createShader',4],['createVertexArray',2],['createTexture',1],['createTexture',2],['createTexture',3],['getError',1],['checkFramebufferStatus',1],['createRenderbuffer',1],['createProgram',4]]) {
     const {gl,active,counts}=instrument(fault,hit);
     let failed=false;
     try{ createGPU(cv,gl,{faces:[]}); }catch {failed=true;}

@@ -1,4 +1,4 @@
-import {QUAY_SIZE as SHADOW_SIZE, QUAY_SPACING as SHADOW_SCALE, quayLighting} from './world.mjs';
+import {QUAY_SIZE as SHADOW_SIZE, QUAY_SPACING as SHADOW_SCALE, quayLighting, sampleQuayLighting} from './world.mjs';
 import {createGrade} from './grade.mjs';
 import {cameraBasis, smooth, sunlight} from './projection.mjs';
 
@@ -221,15 +221,6 @@ function scanEdges(t, p, size, det) {
   t.lo = lo; t.hi = hi;
 }
 
-// Bilinear sampling keeps the light stationary on the pavement as the
-// camera glides over it. The field's outermost texels are always black.
-function pavementLight(map, x, y) {
-  const u = x - .5, v = y - .5;
-  const i = u | 0, j = v | 0, a = u - i, b = v - j;
-  const lo = j * SHADOW_SIZE + i, hi = lo + SHADOW_SIZE;
-  return (1-b) * (map[lo]*(1-a) + map[lo+1]*a) + b * (map[hi]*(1-a) + map[hi+1]*a);
-}
-
 function raster(f, t, p, size, mirror, field, focal) {
   const {width, left, right, depth, pixels} = t;
   const {noise, rooms, shadows, cast, shadowPower, quay, power} = field;
@@ -285,9 +276,9 @@ function raster(f, t, p, size, mirror, field, focal) {
             const texel = (ty | 0) * SHADOW_SIZE + (tx | 0);
             const shade = shadows[texel] + (cast[texel] * shadowPower >> 4);
             if (shade) tint = blend(tint, f.shade, shade);
-            if (power && quay[texel]) {
-              const light = pavementLight(quay, tx, ty) * power;
-              tint = blend(tint, field.lamp, light | 0);
+            if (power) {
+              const light = sampleQuayLighting(quay, tx, ty) * power;
+              if (light >= 1) tint = blend(tint, field.lamp, light | 0);
             }
           }
           pixels[index] = haze ? blend(tint, sky, haze) : tint;

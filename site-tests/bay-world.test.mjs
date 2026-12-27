@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {BASIN, COURSE, LANDMARKS} from '../site/bay/map.mjs';
-import {buildWorld, QUAY_SIZE, QUAY_SPACING, quayLighting} from '../site/bay/world.mjs';
+import {buildWorld, QUAY_SIZE, QUAY_SPACING, quayLighting, sampleQuayLighting} from '../site/bay/world.mjs';
 
 const materials = new Set(['solid','glass','lit','park','road','light','roof','facade','steel','pool']);
 const subtract = (a, b) => a.map((v, i) => v - b[i]);
@@ -161,4 +161,17 @@ test('light pools follow low fixtures, preserve a dark border and ignore high be
   assert.ok(edge.some(Boolean));
   assert.equal(edge.slice(0,QUAY_SIZE).some(Boolean),false);
   assert.equal(edge.slice(-QUAY_SIZE).some(Boolean),false);
+});
+
+test('the light field fades across a dark cell and clamps outside its border', () => {
+  const field = new Uint8Array(QUAY_SIZE ** 2);
+  field[17*QUAY_SIZE + 23] = 192;
+  assert.equal(sampleQuayLighting(field,23.5,17.5),192);
+  assert.equal(sampleQuayLighting(field,24.25,17.5),48);
+  assert.equal(sampleQuayLighting(field,24.25,16.75),12);
+  assert.equal(sampleQuayLighting(field,24.5,17.5),0);
+  for (const x of [-1,0,.25,.5,QUAY_SIZE-.5,QUAY_SIZE-.1,QUAY_SIZE,QUAY_SIZE+1]) {
+    assert.equal(sampleQuayLighting(field,x,17.5),0);
+    assert.equal(sampleQuayLighting(field,23.5,x),0);
+  }
 });

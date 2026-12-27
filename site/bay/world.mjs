@@ -432,3 +432,16 @@ export function quayLighting(faces) {
   }
   return map;
 }
+
+// Match the GPU's linear filter, including light spilling across a dark
+// texel. Inputs are in field coordinates. The outermost ring is black.
+export function sampleQuayLighting(map, x, y) {
+  const u = x - .5, v = y - .5;
+  if (u <= 0 || v <= 0 || u >= QUAY_SIZE-1 || v >= QUAY_SIZE-1) return 0;
+  const i = u | 0, j = v | 0;
+  const lo = j * QUAY_SIZE + i, hi = lo + QUAY_SIZE;
+  const nw = map[lo], ne = map[lo+1], sw = map[hi], se = map[hi+1];
+  if (!(nw | ne | sw | se)) return 0;
+  const a = u-i, b = v-j;
+  return (1-b) * (nw*(1-a) + ne*a) + b * (sw*(1-a) + se*a);
+}

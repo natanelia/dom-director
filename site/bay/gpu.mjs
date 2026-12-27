@@ -224,6 +224,8 @@ export function createGPU(canvas, gl, world) {
     linearTexture(gl,own);
     gl.texImage2D(gl.TEXTURE_2D,0,gl.R8,QUAY_SIZE,QUAY_SIZE,0,gl.RED,gl.UNSIGNED_BYTE,quayLighting(world.faces));
     gl.activeTexture(gl.TEXTURE0);
+    // This standalone texture has no framebuffer completeness check.
+    if (gl.getError() !== gl.NO_ERROR) throw Error('Bay lighting field unavailable.');
     post = createPost(gl,program);
     cleanup.push(() => post.destroy());
   } catch (error) {
