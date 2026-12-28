@@ -110,6 +110,23 @@ for (const kind of ['sky','run']) {
   });
 }
 
+test('flight carries camera and focus velocity across every internal chapter', () => {
+  const steps = BAY_STORIES.sky;
+  const at = (step, ms) => skyCamera(sampleShot('sky', step.id, ms, step.durationMs));
+  const velocity = (a, b) => b.map((value, i) => (value - a[i]) * 1000);
+  for (let i = 1; i < steps.length; i++) {
+    const previous = steps[i-1], next = steps[i];
+    const before = at(previous, previous.durationMs - 1);
+    const joint = at(next, 0), after = at(next, 1);
+    for (const key of ['eye', 'center']) {
+      const incoming = velocity(before[key], joint[key]);
+      const outgoing = velocity(joint[key], after[key]);
+      assert.ok(Math.hypot(...incoming) > 1, next.id + ' stops the ' + key);
+      incoming.forEach((v, j) => near(v, outgoing[j], .1));
+    }
+  }
+});
+
 test('all eight aerial destinations are stable, bounded and explicitly selected', () => {
   for (const id of Object.keys(LANDMARKS)) {
     const initial = skyView(id);
