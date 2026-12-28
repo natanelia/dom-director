@@ -33,7 +33,7 @@ Open `studio.html` or `studio.html?example=run`. Sound starts off even with the 
 
 Stock scene IDs retain their original shots. A custom or duplicated scene can reuse a shot by pointing every enabled cursor clip in that scene at the same supported destination. Ambiguous or unrecognized destinations have no special camera path. The overview remains available. No application interaction is inferred. The interactive lessons are host-authored and separate from an agent's linear Watch Tour.
 
-The Studio preview and local video host use the same scene sampler. Local exports use detailed software geometry with a fixed pixel budget to avoid changing renderer mid-film. The exported video is a flat recording, while the hosted player keeps the live controls.
+The Studio preview and local video host use the same scene sampler. Local exports use detailed software geometry with a fixed pixel budget to avoid changing renderer mid-film. The exported video is a flat recording, while the hosted player keeps the live controls. For optional captions in a local MP4, use [`--subtitle-track`](video-export.md#choose-how-viewers-read-the-film). It raises the lower controls, keeps the cursor anchored to them and darkens the strip underneath. Add `--chapters` to share the scene titles as chapter markers. These are explicit command-line options.
 
 Previously saved projects still open. The globe and route dashboard remain available at `?example=earth` and `?example=orbit` in the player and Studio. The historical prototype remains at `prototype/`.
 
@@ -56,3 +56,11 @@ The moving boat, course, buildings and cameras use local metres. The boat suppli
 Glass, shadow, distance haze and water are evaluated before the color pass. Both paths leave highlight headroom for the pale roof, mix light into nearby darker areas and keep the corners slightly darker. The detailed software path for settled covers and export also compares nearby depths to add shading where surfaces meet. Flat inclines and large depth discontinuities are excluded. The interactive software path skips this extra calculation. The [benchmark](../performance/README.md) reports software draw, scheduling and isolated color-pass times separately.
 
 The [source inventory](../DEPLOYMENT.md) and [synthetic narration inventory](../THIRD_PARTY_NOTICES.md) list what enters the static build. None of the games requires a map key, external model, remote texture or third-party renderer.
+
+### Light at the water's edge
+
+The renderer bakes a single-channel, 768 by 768 light field from the low lamps, luminous rails and storefronts. Each texel spans three local metres. The 576 KiB field remains in place as the camera or time of day changes. Its outer ring is dark so clamped samples outside the model cannot light up the horizon. WebGL samples it on pavement, low surfaces and nearby water. Software uses the same field with bilinear sampling on the pavement and separate projected lamp halos. Rooms vary in brightness, the far shore has staggered tower clusters and the haze thins near the top of the skyline.
+
+The detailed software path also keeps one row of original pixels to soften thin, high-contrast edges before the color transform. This protects the appearance of closely spaced rails and window frames. The interactive software renderer omits that pass to conserve frame time. Controls, pointer, transcript and caption text remain separate from the picture. These are approximations of lighting and lens behavior. The scene is procedurally modeled and does not reproduce surveyed buildings, a physical weather model or a live Singapore feed.
+
+For local voice playback, [start the preview server](../DEPLOYMENT.md#build-locally). It supports byte ranges so the browser can start in the middle of a newly selected take. With other hosts, check that the active voice status survives jumps to an unloaded chapter. A media failure keeps the tour usable with captions.

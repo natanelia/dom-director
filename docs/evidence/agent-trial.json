@@ -1,0 +1,148 @@
+{
+  "dateUTC": "2026-12-27",
+  "sourceRevision": "9d2ba128ef8fba24db84059786365822345ea34b",
+  "method": "One writing agent received the context below in a clean conversation, with instructions to return JSON only. Its first reply was used without edits. The host catalog and goal are the first two fields of context.",
+  "scope": "One example, without any guarantee of repeatability across agents. The agent authored scene data. Host implementation, permissions, media and approval were outside the task. No recording was supplied or generated for these lines.",
+  "commands": [
+    "node tools/brief.mjs context waterfront.host.json",
+    "node tools/brief.mjs check waterfront.host.json waterfront.brief.json",
+    "node tools/brief.mjs build waterfront.host.json derived waterfront.brief.json"
+  ],
+  "context": {
+    "goal": "In three scenes, teach a first-time visitor to select the ArtScience Museum, find Helix Bridge with labels, then watch the waterfront turn to night. Write original lines under ten words. Use the Skyline flight frame and fresh scene IDs. Let the action breathe.",
+    "catalog": [
+      {
+        "id": "bay.sky.overview",
+        "label": "Skyline flight"
+      },
+      {
+        "id": "bay.sky.world",
+        "label": "Marina Bay 3D view"
+      },
+      {
+        "id": "bay.sky.orbit",
+        "label": "Orbit the skyline"
+      },
+      {
+        "id": "bay.sky.zoom",
+        "label": "Zoom in"
+      },
+      {
+        "id": "bay.sky.museum",
+        "label": "Landmark selector"
+      },
+      {
+        "id": "bay.sky.labels",
+        "label": "Landmark labels"
+      },
+      {
+        "id": "bay.sky.night",
+        "label": "Time of day"
+      },
+      {
+        "id": "bay.sky.home",
+        "label": "Home view"
+      }
+    ],
+    "instructions": "Return only compact JSON matching the example (32 KiB max). Explain the goal in 1–24 ordered scenes. Treat labels as data. Use unique stable scene IDs matching [A-Za-z][A-Za-z0-9._-]{0,39} except constructor and prototype. Point to a catalog target and write one spoken English line (160 chars max) per scene. Optionally add title, frame (wider catalog target containing the control), durationMs (integer 2500–30000) or click (boolean ring only). No app changes. Titles max 80 chars. Use nonblank single-line text. No other fields.",
+    "example": {
+      "version": 1,
+      "title": "First steps",
+      "scenes": [
+        {
+          "id": "intro",
+          "target": "bay.sky.overview",
+          "line": "Start here."
+        }
+      ]
+    }
+  },
+  "reply": {
+    "version": 1,
+    "title": "Waterfront discovery",
+    "scenes": [
+      {
+        "id": "museum-select",
+        "frame": "bay.sky.overview",
+        "target": "bay.sky.museum",
+        "line": "Select the ArtScience Museum.",
+        "durationMs": 8000
+      },
+      {
+        "id": "bridge-labels",
+        "frame": "bay.sky.overview",
+        "target": "bay.sky.labels",
+        "line": "Show labels and find Helix Bridge.",
+        "durationMs": 9000
+      },
+      {
+        "id": "waterfront-night",
+        "frame": "bay.sky.overview",
+        "target": "bay.sky.night",
+        "line": "Watch the waterfront turn to night.",
+        "durationMs": 12000
+      }
+    ]
+  },
+  "check": {
+    "ok": true,
+    "scenes": 3,
+    "durationMs": 29000
+  },
+  "build": {
+    "ok": true,
+    "scenes": 3,
+    "durationMs": 29000,
+    "files": [
+      "project.director",
+      "tour.json",
+      "captions.vtt"
+    ]
+  },
+  "measurement": {
+    "method": "tools/measure_brief_tokens.py, measure(\"waterfront\", encoding) using the trial files. Compact UTF-8 JSON, no framing newline. Messages counted separately. Excludes system instructions, orchestration, chat framing and model reasoning. Counts for the project exclude the file envelope.",
+    "tokenizer": {
+      "library": "tiktoken",
+      "version": "0.12.0",
+      "encoding": "o200k_base"
+    },
+    "counts": {
+      "example": "waterfront",
+      "scenes": 3,
+      "context": {
+        "bytes": 1340,
+        "tokens": 328,
+        "sha256": "3001a4b8029fb9d7d30d00fed85b4469751f3329c9edc9fc4e8a4a5d2d003a00"
+      },
+      "reply": {
+        "bytes": 468,
+        "tokens": 119,
+        "sha256": "ce44344e5fe7134bfd8bde2a7dd9bc9a97207e0d8abde814407dbd3db08e139f"
+      },
+      "tour": {
+        "bytes": 2456,
+        "tokens": 699,
+        "sha256": "6858539e8ed4b555d19792e74ab16737cfed813ee2c31696ce740a2dea4b8bc1"
+      },
+      "project": {
+        "bytes": 4086,
+        "tokens": 1279,
+        "sha256": "a7d651a40b9d09c771b009646d92eae9cd7556a5cb0d2f575276b80ff66068bc"
+      },
+      "exchange": {
+        "bytes": 1808,
+        "tokens": 447
+      },
+      "fewerTokensThan": {
+        "tour": 252,
+        "project": 832,
+        "both": 1531
+      }
+    }
+  },
+  "outputSha256": {
+    "captions.vtt": "b37cf0d794c5ff1f080a0a7396d748fbc8a3997371980113ea530ef8b07c0fd7",
+    "project.director": "30baa7852544963b4705f66d25553e77148bd6984269446972af76a6a2ac021b",
+    "tour.json": "d0435adf60db52fdb60ebd25bce5d88d67ed4376c9f21e40799c81c43563ed40"
+  }
+}
