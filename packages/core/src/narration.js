@@ -68,6 +68,7 @@ export class NarrationClock {
     const media=this.createAudio();
     requireValue(media&&typeof media.play==='function'&&typeof media.pause==='function'&&typeof media.addEventListener==='function','MEDIA_OPTIONS','The media factory must return an audio element.');
     this.media=media;
+    this.hasPlayed=false;
     const listen=(type,fn)=>{media.addEventListener(type,fn);this.cleanups.push(()=>media.removeEventListener(type,fn));};
     const active=()=>!this.dead&&this.running&&this.authority==='audio'&&this.media===media&&!this.error;
     listen('waiting',()=>{if(active()&&!this.buffering){this.buffering=true;this.progressWall=this.now();this.notify('narration-buffering');}});
@@ -96,6 +97,7 @@ export class NarrationClock {
       this.authority='text';this.text.setTime(this.last);this.text.start();return;
     }
     this.authority='audio';this.buffering=true;this.text.pause();
+    this.resumeSample=null;
     const epoch=++this.epoch;
     try{
       this.ensureMedia();const media=this.media;
@@ -106,6 +108,8 @@ export class NarrationClock {
       const owner=Symbol('media play');playOwners.set(media,owner);
       Promise.resolve(media.play()).then(()=>{
         if(this.dead||epoch!==this.epoch){if(playOwners.get(media)===owner)media.pause();return;}
+        if(this.timer===null)return; // Already confirmed by decoded progress.
+        this.hasPlayed=true;
         this.clearTimeout();this.buffering=media.readyState<3;this.progressWall=this.now();this.notify('narration-playing');
       },()=>{if(!this.dead&&epoch===this.epoch)this.fault('MEDIA_PLAY_REJECTED');});
     }catch{if(epoch===this.epoch)this.fault('MEDIA_UNAVAILABLE');}
@@ -129,17 +133,29 @@ export class NarrationClock {
     if(this.buffering||media.seeking){
       if(now-this.progressWall>this.stallMs){this.fault('MEDIA_STALLED');return this.last;}
       // After a seek WebKit can emit waiting, then decode continuously at
-      // HAVE_CURRENT_DATA without another playing event. Only a settled play
-      // and actual clock progress can resume the presentation in that case.
-      if(this.timer!==null||media.seeking||media.paused||media.ended||
+      // HAVE_CURRENT_DATA without another playing event.
+      if(media.seeking||media.paused||media.ended||
          media.readyState<2||value<=this.last){
         // A wait must not increase the allowance for a later clock jump.
+        this.resumeSample=null;
         this.origin=this.last;
         this.wall=now;
         return this.last;
       }
+      if(this.timer!==null&&!this.hasPlayed)return this.last;
     }
     if(!Number.isFinite(value)||value<0||value<this.last-100||value>this.origin+(now-this.wall)*this.rate+200){this.fault('MEDIA_CLOCK_INVALID');return this.last;}
+    if(this.buffering&&this.timer!==null){
+      // WebKit can also leave play() pending on resume. Require a prior
+      // successful play of this source and two advancing, validated samples.
+      // A seek alone can change currentTime once, even on a stalled decoder.
+      if(this.resumeSample===null){
+        this.resumeSample=value;
+        return this.last;
+      }
+      if(value<=this.resumeSample)return this.last;
+      this.clearTimeout();
+    }
     if(value>this.last){this.last=value;this.progressWall=now;}
     else if(now-this.progressWall>this.stallMs)this.fault('MEDIA_STALLED');
     if(this.buffering&&!this.error){

@@ -78,6 +78,9 @@ test('waiting cannot build up credit for a clock jump or bypass a pending play',
   f.audio.currentTime = .1;
   f.advance(100);
   assert.equal(f.clock.read(), 0);
+  f.audio.currentTime = .2;
+  f.advance(100);
+  assert.equal(f.clock.read(), 0, 'A new take must complete its first play.');
   resolvePlay();
   await flush();
   f.audio.currentTime = 0;
@@ -87,6 +90,58 @@ test('waiting cannot build up credit for a clock jump or bypass a pending play',
   f.advance(20);
   assert.equal(f.clock.read(), 0);
   assert.equal(f.clock.error, 'MEDIA_CLOCK_INVALID');
+});
+
+test('an already playing take can prove a pending resume by consecutive decoded samples', async () => {
+  const f = fixture({enabled:true});
+  f.clock.start();
+  await flush();
+  f.advance(2700);
+  f.audio.currentTime = 2.7;
+  f.clock.pause();
+
+  let resolveResume;
+  f.audio.play = () => {
+    f.audio.paused = false;
+    return new Promise(resolve => {resolveResume = resolve;});
+  };
+  f.audio.readyState = 2;
+  f.clock.start();
+  f.audio.dispatchEvent(new Event('waiting'));
+  f.advance(100);
+  f.audio.currentTime = 2.8;
+  assert.equal(f.clock.read(), 2700);
+  assert.equal(f.timers.size, 1);
+  f.advance(20);
+  assert.equal(f.clock.read(), 2700);
+  f.advance(80);
+  f.audio.currentTime = 2.9;
+  assert.equal(f.clock.read(), 2900);
+  assert.equal(f.timers.size, 0);
+  assert.equal(f.clock.buffering, false);
+  resolveResume();
+  await flush();
+  assert.equal(f.clock.buffering, false);
+  f.advance(2600);
+  f.audio.currentTime = 5.5;
+  assert.equal(f.clock.read(), 5500);
+  assert.equal(f.clock.error, null);
+});
+
+test('a single seek offset on a stalled resume still times out', async () => {
+  const f = fixture({enabled:true});
+  f.clock.start();
+  await flush();
+  f.clock.pause();
+  f.audio.play = () => {f.audio.paused = false;return new Promise(()=>{});};
+  f.clock.start();
+  f.audio.currentTime = .015;
+  for (let i=0; i<3; i++) {
+    f.advance(100);
+    assert.equal(f.clock.read(), 0);
+  }
+  [...f.timers.values()][0]();
+  assert.equal(f.clock.error, 'MEDIA_START_TIMEOUT');
 });
 
 test('a cold chapter seek sets the start position without polling ranges before metadata', async () => {
