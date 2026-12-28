@@ -76,26 +76,33 @@ class PublicSDKTests(unittest.TestCase):
         self.assertEqual(self.page.evaluate('testAudio.length'),1)
         self.assertLess(self.position(),11)
     def test_camera_animates_without_changing_scene_layout(self):
+        chapter=self.page.locator('.chapter-button[data-scene="signal"]')
+        chapter.scroll_into_view_if_needed()
         before=self.page.locator('#scene').evaluate('el=>[el.offsetWidth,el.offsetHeight]')
-        # Inspect actual painted transforms from the first frame of the pan.
-        # Two out-of-process reads can both arrive after the 1.2s motion.
-        self.page.evaluate("""() => {
+        # The chapter handler sets the initial transform synchronously. Capture
+        # it on the same click, then let the frame observer record the endpoint
+        # before returning, even when WebKit is slow to paint the first frame.
+        chapter.evaluate("""chapter => {
           const scene = document.querySelector('#scene'), stage = document.querySelector('#stage');
-          window.panFrames = [];
+          const seek = document.querySelector('#seek');
+          const pan = window.cameraPan = {frames: [], done: false};
           function sample() {
             if (stage.dataset.scene === 'signal') {
-              panFrames.push([scene.style.transform, [scene.offsetWidth,scene.offsetHeight]]);
-              if (+document.querySelector('#seek').value >= 8.2) return;
+              pan.frames.push([+seek.value, scene.style.transform, [scene.offsetWidth, scene.offsetHeight]]);
+              if (+seek.value >= 8.2) {
+                pan.done = true;
+                return;
+              }
             }
             requestAnimationFrame(sample);
           }
-          requestAnimationFrame(sample);
+          chapter.addEventListener('click', sample, {once: true});
         }""")
-        self.page.locator('[data-scene="signal"]').click()
-        self.page.wait_for_function("panFrames.length && +document.querySelector('#seek').value >= 8.2")
-        frames = self.page.evaluate('panFrames')
-        self.assertGreaterEqual(len({transform for transform, _ in frames}), 3)
-        for _, size in frames:
+        chapter.click()
+        self.page.wait_for_function("cameraPan.done")
+        frames = self.page.evaluate('cameraPan.frames')
+        self.assertGreaterEqual(len({transform for _, transform, _ in frames}), 3, frames)
+        for _, _, size in frames:
             self.assertEqual(size, before)
         self.assertEqual(before, self.page.locator('#scene').evaluate('el=>[el.offsetWidth,el.offsetHeight]'))
         self.assertEqual(self.page.locator('#flag-count').inner_text(),'01')

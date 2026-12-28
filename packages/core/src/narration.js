@@ -10,9 +10,11 @@ const playOwners=new WeakMap();
 // A barrier can stop between presentation frames. Stay within the existing
 // clock tolerance or apply the host's failure policy before playing any audio.
 function positionTake(media, timeMs) {
-  const ranges = media.seekable;
+  // Before metadata, currentTime sets the default start position. Querying
+  // ranges while WebKit is opening a stream can leave it unseekable.
+  const ranges = media.readyState >= 1 ? media.seekable : null;
   const seconds = timeMs / 1000;
-  if (media.readyState >= 1 && ranges) {
+  if (ranges) {
     const aligned = Math.abs(media.currentTime * 1000 - timeMs) <= 100;
     // A duration or the end of the last interval says nothing about gaps.
     // A browser can silently clamp a seek outside the advertised intervals.
@@ -122,11 +124,28 @@ export class NarrationClock {
     if(this.authority==='text'){this.last=this.text.read();return this.last;}
     const now=this.now();
     if(this.error)return this.last;
-    if(this.buffering||this.media.seeking){if(now-this.progressWall>this.stallMs)this.fault('MEDIA_STALLED');return this.last;}
-    const value=this.media.currentTime*1000;
+    const media=this.media;
+    const value=media.currentTime*1000;
+    if(this.buffering||media.seeking){
+      if(now-this.progressWall>this.stallMs){this.fault('MEDIA_STALLED');return this.last;}
+      // After a seek WebKit can emit waiting, then decode continuously at
+      // HAVE_CURRENT_DATA without another playing event. Only a settled play
+      // and actual clock progress can resume the presentation in that case.
+      if(this.timer!==null||media.seeking||media.paused||media.ended||
+         media.readyState<2||value<=this.last){
+        // A wait must not increase the allowance for a later clock jump.
+        this.origin=this.last;
+        this.wall=now;
+        return this.last;
+      }
+    }
     if(!Number.isFinite(value)||value<0||value<this.last-100||value>this.origin+(now-this.wall)*this.rate+200){this.fault('MEDIA_CLOCK_INVALID');return this.last;}
     if(value>this.last){this.last=value;this.progressWall=now;}
     else if(now-this.progressWall>this.stallMs)this.fault('MEDIA_STALLED');
+    if(this.buffering&&!this.error){
+      this.buffering=false;
+      this.notify('narration-playing');
+    }
     return this.last;
   }
   pause(){

@@ -13,14 +13,15 @@ PY
 fi
 # This bounds infrastructure setup only, not test execution or assertions.
 timeout 480 python3 -m playwright install --with-deps "$browser"
-if [[ "${GITHUB_ACTIONS:-}" == 'true' && "$browser" == 'firefox' ]]; then
-  # Real audio tests need a working output device on the headless Linux runner.
-  # Use a user-owned null sink, not fake media clocks or disabled autoplay policy.
+if [[ "${GITHUB_ACTIONS:-}" == 'true' && ( "$browser" == 'firefox' || "$browser" == 'webkit' ) ]]; then
+  # Give Firefox and WebKit's GStreamer backend a clocked output device
+  # on headless Linux. Keep the browser's own media clock and autoplay policy.
   timeout 180 sudo apt-get install --yes --no-install-recommends pulseaudio
   pulseaudio --start --exit-idle-time=-1
   # Keep the output buffer short. The default rewind buffer can leave
   # Firefox's media clock at zero for a second after the playing event.
   pactl load-module module-null-sink sink_name=director_test_output norewinds=1
   pactl set-default-sink director_test_output
+  test "$(pactl get-default-sink)" = director_test_output
   pactl list short sinks
 fi

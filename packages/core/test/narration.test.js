@@ -39,6 +39,82 @@ test('scene transition detaches old media callbacks',async()=>{const f=fixture({
 test('volume validation and playback sample storage are bounded',async()=>{const f=fixture({enabled:true});assert.throws(()=>f.clock.setVolume(2));f.clock.setVolume(.3);f.clock.start();await flush();assert.equal(f.audio.volume,.3);for(let i=0;i<1000;i++)f.clock.observePresentation(0);assert.equal(f.clock.inspect().samples,512);});
 test('WebVTT export escapes markup, arrows, and multiline cue injection',()=>{const vtt=captionsToVTT([{startMs:0,endMs:1234,text:'<b>A</b>\n\n00:00:00.000 --> 09:00:00.000'}]);assert.match(vtt,/00:00:00.000 --> 00:00:01.234/);assert.ok(!vtt.includes('<b>'));assert.equal(vtt.match(/-->/gu).length,1);assert.throws(()=>captionsToVTT([{startMs:1,endMs:0,text:'bad'}]));});
 
+test('verified audio progress after a seek can end a wait without another playing event', async () => {
+  const f = fixture({enabled:true});
+  f.clock.setTime(1800);
+  f.clock.start();
+  await flush();
+  f.audio.dispatchEvent(new Event('playing'));
+  f.audio.readyState = 2;
+  f.audio.seeking = true;
+  f.audio.dispatchEvent(new Event('waiting'));
+  f.advance(50);
+  f.audio.currentTime = 1.85;
+  assert.equal(f.clock.read(), 1800);
+  f.audio.seeking = false;
+  f.audio.currentTime = 1.8;
+  f.audio.dispatchEvent(new Event('seeked'));
+  f.advance(1000);
+  assert.equal(f.clock.read(), 1800);
+  assert.equal(f.clock.buffering, true);
+  f.advance(100);
+  f.audio.currentTime = 1.9;
+  assert.equal(f.clock.read(), 1900);
+  assert.equal(f.clock.buffering, false);
+  assert.equal(f.clock.error, null);
+  assert.equal(f.events.at(-1).type, 'narration-playing');
+  f.clock.pause();
+  f.audio.currentTime = 2;
+  assert.equal(f.clock.read(), 1900);
+});
+
+test('waiting cannot build up credit for a clock jump or bypass a pending play', async () => {
+  const f = fixture({enabled:true});
+  let resolvePlay;
+  f.audio.play = () => new Promise(resolve => {resolvePlay = resolve;});
+  f.clock.start();
+  f.audio.paused = false;
+  f.audio.readyState = 2;
+  f.audio.currentTime = .1;
+  f.advance(100);
+  assert.equal(f.clock.read(), 0);
+  resolvePlay();
+  await flush();
+  f.audio.currentTime = 0;
+  f.advance(4000);
+  assert.equal(f.clock.read(), 0);
+  f.audio.currentTime = 4;
+  f.advance(20);
+  assert.equal(f.clock.read(), 0);
+  assert.equal(f.clock.error, 'MEDIA_CLOCK_INVALID');
+});
+
+test('a cold chapter seek sets the start position without polling ranges before metadata', async () => {
+  const f = fixture({enabled:true});
+  let reads = 0;
+  f.audio.readyState = 0;
+  Object.defineProperty(f.audio, 'seekable', {get() {
+    reads++;
+    return {length:1, start:()=>0, end:()=>5};
+  }});
+  f.clock.setTime(1500);
+  f.clock.start();
+  assert.equal(f.audio.paused, false);
+  assert.equal(f.audio.currentTime, 1.5);
+  assert.equal(reads, 0);
+  f.audio.readyState = 4;
+  await flush();
+  f.advance(100);
+  f.audio.currentTime = 1.6;
+  assert.equal(f.clock.read(), 1600);
+  f.clock.pause();
+  f.clock.setTime(2200);
+  f.clock.start();
+  await flush();
+  assert.equal(reads, 1);
+  assert.equal(f.audio.currentTime, 2.2);
+});
+
 test('a fully buffered nonseekable take resumes in place at a nearby action barrier', async () => {
   const f = fixture({enabled:true, onFailure:'text'});
   let seconds = 0;
