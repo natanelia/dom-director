@@ -3,6 +3,16 @@ import {requireValue} from './errors.js';
 import {createGeometryCache} from './targets.js';
 import {sampleVisual,neededTargets,clientBounds} from './visual.js';
 import {cursorTargets,sampleCursor,cursorPosition,cursorAnchor} from './cursor-motion.js';
+// An enlarged scene can extend beyond the host viewport. Express its aperture
+// in highlight-local pixels, including negative insets for a spotlight shadow.
+function highlightClip(target, {origin, box}) {
+  const left = origin.x + box.x - target.x;
+  const top = origin.y + box.y - target.y;
+  const right = target.width - left - box.width;
+  const bottom = target.height - top - box.height;
+  return `inset(${top}px ${right}px ${bottom}px ${left}px)`;
+}
+
 /** One owned overlay subtree; all text is textContent, never executable markup. */
 export function createRenderer(surface,registry){
   const doc=surface.scene.ownerDocument,win=doc.defaultView,root=doc.createElement('div'),nodes=new Map();
@@ -96,15 +106,22 @@ export function createRenderer(surface,registry){
           x=placement==='left'?target.x-324:placement==='right'?target.x+target.width+8:target.x;
           y=placement==='top'?target.y-100:placement==='left'||placement==='right'?target.y:target.y+target.height+8;
           x=Math.max(8,Math.min(x,win.innerWidth-328));y=Math.max(8,Math.min(y,win.innerHeight-160));
-        }else{node.style.width=target.width+'px';node.style.height=target.height+'px';}
+        }else{
+          node.style.width=target.width+'px';node.style.height=target.height+'px';
+          node.style.clipPath=surface.kind==='managed-dom' && bounds[cue.target].space==='scene'
+            ? highlightClip(target, measurement) : '';
+        }
         node.style.transform=`translate(${x}px, ${y}px)`;
       }
       const position=cursorEnabled?cursorPosition(cursor,result.camera,measurement.origin,measurement.box):null;
       if(position){
         // A single neutral pointer survives gaps; gestures keep their authored intervals.
         const cue=cursor.cue||{id:'',kind:'cursor',gesture:'point'},node=nodeFor(cue,pointer);
-        node.dataset.cue=cue.id;node.dataset.gesture=cue.gesture;
-        node.textContent=cue.gesture==='touch'?'◎':'↖';
+        if (node.dataset.cue !== cue.id) node.dataset.cue=cue.id;
+        if (node.dataset.gesture !== cue.gesture) {
+          node.dataset.gesture=cue.gesture;
+          node.textContent=cue.gesture==='touch'?'◎':'↖';
+        }
         node.style.transform=`translate(${position.x}px, ${position.y}px)`;visible.add(pointer);
       }
       for(const [id,node]of nodes)if(!visible.has(id)){node.remove();nodes.delete(id);}

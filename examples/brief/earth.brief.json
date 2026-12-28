@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "title": "Trace city connections after dark",
+  "scenes": [
+    {"id": "orient", "target": "earth.globe", "line": "Drag the globe or use the arrow keys to find the Pacific Ocean."},
+    {"id": "closer", "target": "earth.zoomIn", "frame": "earth.globeFrame", "click": true, "line": "Zoom in once to separate nearby cities."},
+    {"id": "region", "target": "earth.region", "frame": "earth.detail", "line": "Choose Asia Pacific to bring its sample cities to the front."},
+    {"id": "access", "target": "earth.metric", "frame": "earth.detail", "line": "Select Internet. Taller pillars mean a larger share of people have access."},
+    {"id": "date", "target": "earth.year", "frame": "earth.detail", "line": "Set the slider to 2025 to compare cities in the same year."},
+    {"id": "links", "target": "earth.connections", "frame": "earth.detail", "click": true, "line": "Turn on Show connections. Each arc links two cities in this example."},
+    {"id": "night", "target": "earth.lighting", "frame": "earth.detail", "click": true, "line": "Switch to night view and pick a city light at the end of an arc."},
+    {"id": "follow", "target": "earth.zoomOut", "frame": "earth.globeFrame", "click": true, "line": "Zoom out and follow that arc. Does it cross the ocean or stay near the coast?"}
+  ]
+}

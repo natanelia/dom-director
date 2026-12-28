@@ -6,3 +6,8 @@ if(project.assets.length||project.tracks.find(track=>track.kind==='voice').clips
 const restored=await readProjectBundle(await saveProjectBundle(project,{bytes(){throw Error('Unexpected media access');}}));
 if(JSON.stringify(restored.project)!==JSON.stringify(project))throw Error('Earth bundle round-trip failed');
 if(createEvaluator(project).targets.some(target=>!target.startsWith('earth.')))throw Error('Earth target family changed');
+const voiced = createEarthSample({narrated: true});
+if (!validateProject(voiced).ok || voiced.assets.length !== 8) throw Error('Installed narrated Earth sample failed');
+if (voiced.tracks.find(t=>t.kind==='captions').clips.length !== 16) throw Error('Missing Earth phrase captions');
+const saved = await saveProjectBundle(voiced,{bytes(){throw Error('Bundled sample should keep its local reference');}});
+if (JSON.stringify((await readProjectBundle(saved)).project) !== JSON.stringify(voiced)) throw Error('Narrated Earth round-trip failed');

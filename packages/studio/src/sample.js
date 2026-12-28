@@ -13,33 +13,42 @@ function earthShots(control){
 }
 export const EARTH_CHECKPOINTS = Object.freeze([
   {id:'earth.overview',title:'Take the planet for a spin',target:'earth.globe',control:'orbit',durationMs:7000,
-    text:'Meet Earth, a world of data you can touch. Drag the globe, or focus it and use the arrow keys to explore.',
+    speech: ['This globe is live.', 2500, 'Drag it at any point to take over the tour.'],
     instruction:'Drag the globe to rotate it, or focus the globe and press an arrow key.'},
   {id:'earth.zoom-in',title:'Zoom in to the details',target:'earth.zoomIn',control:'zoomIn',durationMs:7000,
-    text:'Move in close. Choose Zoom in to bring the planet forward and see its cities and data in detail.',
+    speech: ['Zoom in.', 2500, 'Those bright pillars mark individual cities.'],
     instruction:'Choose Zoom in, or focus the globe and press +, to bring Earth closer.'},
   {id:'earth.zoom-out',title:'Zoom out to the whole world',target:'earth.zoomOut',control:'zoomOut',durationMs:7000,
-    text:'Now pull back. Choose Zoom out and watch the detail become a whole planet again. Every view remains live.',
+    speech: ['Now pull back.', 2620, 'You can compare cities across the globe.'],
     instruction:'Choose Zoom out, or focus the globe and press −, to see more of the planet.'},
   {id:'earth.metric',title:'See a different world',target:'earth.metric',control:'metric',durationMs:7000,
-    text:'One planet, different stories. Choose Energy to change the color and height of the data pillars.',
+    speech: ['Switch to Energy.', 2710, 'The pillars change color and height.'],
     instruction:'Choose Energy under Choose a story. Watch the pillars change.'},
   {id:'earth.year',title:'Move through time',target:'earth.year',control:'year',durationMs:7000,
-    text:'Move the year slider to reveal how the picture changes. Each pillar responds to the year you choose.',
+    speech: ['Move the slider to twenty twenty-five.', 3780, 'Watch the numbers change with the year.'],
     instruction:'Move the Travel through time slider to 2020 or later.'},
   {id:'earth.region',title:'Bring a region into focus',target:'earth.region',control:'region',durationMs:7000,
-    text:'Choose Asia to turn the globe toward a new perspective. Regional data comes forward while the rest of the world recedes.',
+    speech: ['Choose Asia Pacific.', 2820, 'The globe turns to bring the region into view.'],
     instruction:'Choose Asia Pacific under Find your region. The globe turns toward it.'},
   {id:'earth.connections',title:'Connect the dots',target:'earth.connections',control:'connections',durationMs:7000,
-    text:'Turn on Connections to trace arcs between places. Change the year or region to explore the network.',
+    speech: ['Turn on Connections.', 2830, 'Each arc links two cities across the map.'],
     instruction:'Turn on Connections to draw the network across the globe.'},
   {id:'earth.lighting',title:'Discover the world after dark',target:'earth.lighting',control:'night',durationMs:7000,
-    text:'Switch to Night to bring the lights into view. This is still your app: keep exploring, or reset the view and begin again.',
+    speech: ['Switch to Night view.', 2620, 'The lights come on, and the controls are yours.'],
     instruction:'Turn on Night view to change the lighting and reveal the city lights.'},
-].map(step=>Object.freeze({...step,shots:earthShots(step.control)})));
+].map(({speech, ...step}) => {
+  // The second phrase begins at the measured speech onset in the prepared take.
+  const [first, split, second] = speech;
+  const captions = Object.freeze([
+    Object.freeze({startMs: 0, endMs: split, text: first}),
+    Object.freeze({startMs: split, endMs: step.durationMs, text: second}),
+  ]);
+  return Object.freeze({...step, text: first + ' ' + second, captions, shots: earthShots(step.control)});
+}));
 
-/** Caption-first sample: the old Orbit narration never speaks over the Earth story. */
-export function createEarthSample(){
+/** The default project is caption-first. A narrated cut references only the eight Earth takes. */
+export function createEarthSample({narrated = false} = {}){
+  if (typeof narrated !== 'boolean') throw new TypeError('Choose whether to include Earth narration.');
   const scenes=EARTH_CHECKPOINTS.map(({id,title,durationMs})=>({id,title,durationMs}));
   const common=(s,kind)=>({id:kind+'.'+s.id,sceneId:s.id,startMs:0,durationMs:s.durationMs});
   const cameraPoint=target=>({target,zoom:1,x:0,y:0,easing:'gentle'});
@@ -56,9 +65,20 @@ export function createEarthSample(){
     }
     return keys;
   };
+  const assets = narrated ? scenes.map(scene => ({
+    id: 'audio.' + scene.id, name: 'Earth · ' + scene.title + ' (synthetic voice)',
+    mime: 'audio/mpeg', durationMs: scene.durationMs, source: 'sample', sample: 'voice.' + scene.id,
+  })) : [];
+  const captions = scenes.flatMap((scene, index) => {
+    const step = EARTH_CHECKPOINTS[index];
+    if (!narrated) return [{...common(scene, 'cc'), text: step.text}];
+    return step.captions.map(({startMs, endMs, text}, i) => ({
+      id: 'cc.' + scene.id + '.' + i, sceneId: scene.id, startMs, durationMs: endMs - startMs, text,
+    }));
+  });
   return requireProject({studioVersion:STUDIO_VERSION,id:'earth-studio',title:'Earth · a world you can change',canvas:{width:960,height:540},scenes,
     captionTheme:{...CAPTION_THEME,background:'#071b29',color:'#f0fafb',size:24,y:88,width:84},
-    cursorTheme:{...CURSOR_THEME,color:'#8df2dd',stroke:'#071b29'},captionTrack:'cc.en',assets:[],
+    cursorTheme:{...CURSOR_THEME,color:'#8df2dd',stroke:'#071b29'},captionTrack:'cc.en',assets,
     tracks:[
       {id:'camera',kind:'camera',name:'Camera',enabled:true,locked:false,clips:scenes.map((s,i)=>({...common(s,'camera'),offsetMs:0,keys:cameraKeys(EARTH_CHECKPOINTS[i],i)}))},
       {id:'cursor',kind:'cursor',name:'Cursor',enabled:true,locked:false,clips:scenes.map((s,i)=>({...common(s,'cursor'),offsetMs:0,keys:[
@@ -67,8 +87,8 @@ export function createEarthSample(){
         {id:'cursor.hold.'+s.id,atMs:2600,...point(EARTH_CHECKPOINTS[i].target)},
         {id:'cursor.result.'+s.id,atMs:resultArrival(EARTH_CHECKPOINTS[i]),...point('earth.planet'),curve:-20},
       ],gestures:[{id:'click.'+s.id,atMs:1800,kind:'click'}]}))},
-      {id:'voice',kind:'voice',name:'Voiceover',enabled:true,locked:false,clips:scenes.map((s,i)=>({...common(s,'voice'),assetId:null,script:EARTH_CHECKPOINTS[i].text,sourceInMs:0,gain:1,fadeInMs:0,fadeOutMs:0}))},
-      {id:'cc.en',kind:'captions',name:'CC · English',language:'en',enabled:true,locked:false,clips:scenes.map((s,i)=>({...common(s,'cc'),text:EARTH_CHECKPOINTS[i].text}))},
+      {id:'voice',kind:'voice',name:'Voiceover',enabled:true,locked:false,clips:scenes.map((s,i)=>({...common(s,'voice'),assetId:assets[i]?.id ?? null,script:EARTH_CHECKPOINTS[i].text,sourceInMs:0,gain:1,fadeInMs:0,fadeOutMs:0}))},
+      {id:'cc.en',kind:'captions',name:'CC · English',language:'en',enabled:true,locked:false,clips:captions},
     ]});
 }
 

@@ -30,7 +30,7 @@ jobs:
   acceptance:
     name: Public artifact acceptance in ${{ matrix.browser }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 35
     strategy:
       fail-fast: false
       matrix:
@@ -62,6 +62,7 @@ jobs:
           BROWSER_ENGINE: ${{ matrix.browser }}
         run: |
           python3 site-tests/browser_test.py
+          python3 site-tests/bay_browser_test.py
           python3 site-tests/storyboard_test.py
           python3 studio-tests/browser_test.py
           python3 studio-tests/review_test.py

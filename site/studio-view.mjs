@@ -1,9 +1,38 @@
 import {createSurface} from './sdk/surface.js';
-import {createEvaluator} from './studio-sdk/index.js';
+import {createEvaluator, BAY_TARGETS, BAY_STORIES, EARTH_CHECKPOINTS} from './studio-sdk/index.js';
 const ns='http://www.w3.org/2000/svg';
 const font={sans:'system-ui, sans-serif',serif:'Georgia, serif',mono:'ui-monospace, monospace'};
 function svg(tag,attrs,parent){const n=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,String(v));parent.append(n);return n;}
 export const TARGETS=[{id:'orbit.overview',label:'Workspace',element:'scene'},{id:'orbit.metrics',label:'Route metrics',element:'metrics'},{id:'orbit.map',label:'Route map',element:'route-map'},{id:'orbit.review',label:'Review panel',element:'review'},{id:'orbit.action',label:'Review button',element:'app-review'}];
+
+// Both Studio and the local renderer use the same host and media allowlist.
+const earthTargets=[['earth.overview','Earth workspace'],['earth.globe','3D Earth'],['earth.globeFrame','Globe and zoom controls'],['earth.planet','Planet close-up'],['earth.detail','Control close-up'],['earth.zoomIn','Zoom in'],['earth.zoomOut','Zoom out'],['earth.metric','Statistic layers'],['earth.year','Year slider'],['earth.region','Region focus'],['earth.connections','Connections'],['earth.lighting','Day and night'],['earth.reset','Reset view']].map(([id,label])=>({id,label}));
+export const hostNames={sky:'Skyline',run:'Bay Run',earth:'Earth',orbit:'Orbit'};
+export const catalogs={sky:BAY_TARGETS.sky,run:BAY_TARGETS.run,earth:earthTargets,orbit:TARGETS};
+const hostByTarget=new Map(Object.entries(catalogs).flatMap(([kind,list])=>list.map(({id})=>[id,kind])));
+export const prepared={
+  orbit:['voice.overview','voice.signal','voice.story'],
+  earth:EARTH_CHECKPOINTS.map(step=>'voice.'+step.id),
+  sky:BAY_STORIES.sky.map(step=>'voice.'+step.id),
+  run:BAY_STORIES.run.map(step=>'voice.'+step.id),
+};
+export const samples=new Set(Object.values(prepared).flat());
+
+export function hostCheck(p){
+  if(p.canvas.width!==960||p.canvas.height!==540)throw Error('This sample host uses a 960 × 540 application. Open this project in its matching host.');
+  const hosts=new Set();
+  for(const target of createEvaluator(p).targets){
+    const kind=hostByTarget.get(target);
+    if(!kind)throw Error('This host does not expose the focus “'+target+'”. Your current project is unchanged.');
+    hosts.add(kind);
+  }
+  if(hosts.size>1)throw Error('These focus targets belong to separate example applications. A project cannot mix Earth and Orbit or different Marina Bay hosts. Your current project is unchanged.');
+  for(const a of p.assets)if(a.source==='sample'&&!samples.has(a.sample))throw Error('This project needs a prepared voice that this host does not provide.');
+  // Normal and agent-authored projects are identified by semantic targets, regardless of their title or ID.
+  const fallback={'bay-sky-studio':'sky','bay-run-studio':'run','earth-studio':'earth','orbit-studio':'orbit'};
+  return hosts.values().next().value??(Object.hasOwn(fallback,p.id)?fallback[p.id]:'orbit');
+}
+
 /** Scene motion uses the existing surface owner. Controls/CC/cursor stay in independent layers. */
 export function createCanvas({stage,scene,overlay,caption,cursor,handles,onInvalidate,targets=TARGETS}){
   const surface=createSurface({viewport:stage,scene,overlay});

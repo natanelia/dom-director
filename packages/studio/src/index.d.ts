@@ -30,9 +30,9 @@ export type Validation={ok:true;value:Project}|{ok:false;diagnostics:ReadonlyArr
 export function validateProject(input:unknown):Validation;
 export function requireProject(input:unknown):Project;
 export function createSample():Project;
-/** A caption-first eight-checkpoint Earth statistics story, with no prepared audio. */
-export function createEarthSample():Project;
-export interface EarthCheckpoint {id:string;title:string;target:string;control:string;durationMs:number;text:string;instruction:string;shots:ReadonlyArray<Readonly<{atMs:number;durationMs:number;target:string}>>;}
+/** Eight Earth checkpoints. Opt in to prepared voice references and phrase captions. */
+export function createEarthSample(options?:{narrated?:boolean}):Project;
+export interface EarthCheckpoint {id:string;title:string;target:string;control:string;durationMs:number;text:string;instruction:string;captions:ReadonlyArray<Readonly<{startMs:number;endMs:number;text:string}>>;shots:ReadonlyArray<Readonly<{atMs:number;durationMs:number;target:string}>>;}
 export const EARTH_CHECKPOINTS:ReadonlyArray<Readonly<EarthCheckpoint>>;
 export function sceneTimeline(project:Project):Array<DeepReadonly<Scene>&{startMs:number;endMs:number}>;
 export function duration(project:Project):number;
@@ -54,3 +54,14 @@ export interface PresentationFrame {sceneId:string;sceneTimeMs:number;timeMs:num
 export function createEvaluator(input:unknown):{project:Project;targets:string[];durationMs:number;sample(timeMs:number,bounds:Record<string,Rect>,box?:Rect,options?:{reducedMotion?:boolean;captionTrack?:string}):PresentationFrame;};
 export function exportSubtitles(project:Project,options?:{trackId?:string;format?:'vtt'|'srt'}):{text:string;warnings:string[]};
 export function parseSubtitles(text:string):Array<{startMs:number;endMs:number;text:string}>;
+export type BayKind = 'sky' | 'run';
+export interface BayStep extends Scene {
+  target: string;
+  control: string;
+  instruction: string;
+  text: string;
+  captions: Array<{startMs: number; endMs: number; text: string}>;
+}
+export const BAY_STORIES: DeepReadonly<Record<BayKind, BayStep[]>>;
+export const BAY_TARGETS: DeepReadonly<Record<BayKind, Array<{id: string; label: string}>>>;
+export function createBaySample(kind?: BayKind, options?: {narrated?: boolean}): Project;

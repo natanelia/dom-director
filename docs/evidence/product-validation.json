@@ -1,0 +1,814 @@
+{
+  "measuredRevision": "87cf318302d60b0d2789f961ec31c1a17b00dc20",
+  "base": "f95f01ed8decfebd8bdd96c55e44b86c20d8a7a7",
+  "environment": "Local Linux. Playwright 1.57.0. Test audio used a virtual PulseAudio output. WebGL ran in software.",
+  "build": {
+    "manifestSha256": "5f85993cadde99a0e191c1fc5e155d485865a6259b827264f833531746164d58",
+    "verifiedHashes": 106,
+    "filesIncludingManifest": 107,
+    "bytesIncludingManifest": 3594431,
+    "bayDirectory": {
+      "files": 17,
+      "bytes": 180703
+    },
+    "bayTakes": {
+      "files": 12,
+      "bytes": 1010148
+    },
+    "earthTakes": {
+      "files": 8,
+      "bytes": 682752
+    }
+  },
+  "static": {
+    "design": "passed",
+    "python": 83,
+    "runtime-build": "passed",
+    "types": "passed",
+    "typings": "passed",
+    "core": 278,
+    "studio": 272,
+    "react": 7,
+    "site": 52,
+    "build-site-test": 14,
+    "preview": 8,
+    "deployment": 4,
+    "publication": 5,
+    "startup": 11,
+    "finiteModel": {
+      "fullDepth": 3,
+      "shortTraces": 891,
+      "limit": 16,
+      "maxLength": 13,
+      "states": 222,
+      "transitions": 2421,
+      "traces": 3243,
+      "frontier": 0
+    },
+    "tokens": "passed",
+    "packages": "passed",
+    "studio-packs": "passed"
+  },
+  "browsers": {
+    "core": {
+      "chromium": 115,
+      "firefox": 115,
+      "webkit": 115
+    },
+    "site": {
+      "chromium": {
+        "bay": 15,
+        "site": 18,
+        "lab": 16,
+        "realWebGL": 1
+      },
+      "firefox": {
+        "bay": 14,
+        "site": 18,
+        "lab": 16,
+        "realWebGL": 1
+      },
+      "webkit": {
+        "bay": 15,
+        "site": 18,
+        "lab": 16,
+        "realWebGL": 1
+      }
+    },
+    "studio": {
+      "chromium": {
+        "startup": 6,
+        "studio": 20,
+        "review-a": 43,
+        "review-b": 89,
+        "review-c": 52,
+        "disclosure": 4
+      },
+      "firefox": {
+        "startup": 6,
+        "studio": 20,
+        "review-a": 43,
+        "review-b": 89,
+        "review-c": 52,
+        "disclosure": 4
+      },
+      "webkit": {
+        "startup": 6,
+        "studio": 20,
+        "review-a": 43,
+        "review-b": 89,
+        "review-c": 52,
+        "disclosure": 4
+      }
+    },
+    "prototype": {
+      "chromium": 28,
+      "firefox": 28,
+      "webkit": 28
+    },
+    "coverageNote": "Bay counts exclude the one headless Firefox WebGL skip. The separately executed realWebGL probe ran in all three engines, including Firefox with Xvfb and Mesa. It repeats one test for Chromium and WebKit. The three disjoint Studio review groups run 184 tests per engine.",
+    "videoExport": {
+      "model": 11,
+      "chromium": 16
+    },
+    "rendererRevision": "e87f96484bb8d5fb93dced0172abb3c4433b96a8",
+    "reactConsumers": {
+      "18.3.1": {
+        "ssr": 3,
+        "chromium": 9
+      },
+      "19.3.1": {
+        "ssr": 3,
+        "chromium": 9,
+        "firefox": 9,
+        "webkit": 9
+      }
+    },
+    "firefoxAudioSetup": {
+      "testSetupRevision": "c288d81b0614da9d6e96dc5e456477bdf3b7f103",
+      "initialFailure": "test_play_pause_and_audio_authority in the original Firefox prototype suite. The timeline was still at zero after 450 ms.",
+      "configuration": "tools/install_test_browser.sh loads the CI PulseAudio null sink with norewinds=1 to shorten its buffer. Tests and prototype are unchanged.",
+      "prototypeSha256": "b274c0e40b6733e458f6c5e2562f2feb796213a120a1524e4029a182fc708eca",
+      "originalLogSha256": "87d24cfba8e63598fe9a10d4a56ea224535bb0cd661909d19aa736a95b751989",
+      "mediaPositionProbes": {
+        "regular": [
+          {
+            "firstMediaOver100ms": 222,
+            "firstSeekOver100ms": 238,
+            "at450ms": {
+              "ms": 459,
+              "why": "450ms",
+              "media": 333,
+              "seek": 330,
+              "clock": "audio",
+              "ready": 4,
+              "paused": false
+            }
+          },
+          {
+            "firstMediaOver100ms": 1138,
+            "firstSeekOver100ms": 1206,
+            "at450ms": {
+              "ms": 451,
+              "why": "450ms",
+              "media": 0,
+              "seek": 0,
+              "clock": "audio",
+              "ready": 4,
+              "paused": false
+            }
+          },
+          {
+            "firstMediaOver100ms": 1003,
+            "firstSeekOver100ms": 1023,
+            "at450ms": {
+              "ms": 451,
+              "why": "450ms",
+              "media": 0,
+              "seek": 0,
+              "clock": "audio",
+              "ready": 4,
+              "paused": false
+            }
+          }
+        ],
+        "norewinds": [
+          {
+            "firstMediaOver100ms": 244,
+            "firstSeekOver100ms": 259,
+            "at450ms": {
+              "ms": 479,
+              "why": "450ms",
+              "media": 340,
+              "seek": 340,
+              "clock": "audio",
+              "ready": 4,
+              "paused": false
+            }
+          },
+          {
+            "firstMediaOver100ms": 235,
+            "firstSeekOver100ms": 253,
+            "at450ms": {
+              "ms": 450,
+              "why": "450ms",
+              "media": 311,
+              "seek": 310,
+              "clock": "audio",
+              "ready": 4,
+              "paused": false
+            }
+          },
+          {
+            "firstMediaOver100ms": 221,
+            "firstSeekOver100ms": 237,
+            "at450ms": {
+              "ms": 463,
+              "why": "450ms",
+              "media": 334,
+              "seek": 330,
+              "clock": "audio",
+              "ready": 4,
+              "paused": false
+            }
+          }
+        ]
+      },
+      "firefoxPassedWithNewSink": {
+        "runtime": 115,
+        "prototype": 28,
+        "startup": 6,
+        "studio": 20,
+        "review-a": 43,
+        "review-b": 89,
+        "review-c": 52,
+        "disclosure": 4,
+        "bay": 14,
+        "site": 18,
+        "lab": 16,
+        "react19": 9,
+        "gl": 1
+      }
+    }
+  },
+  "handoff": {
+    "htmlSha256": "29506cc3a332c972272449661ddd4afee77a1c51c186b470f8b69b6ae20e69eb",
+    "archiveSha256": "aa6a3c0aa67ac2e6506396839e379562d9c5efb2ccfa9f2b9a0ff3c379020a98",
+    "browsers": {
+      "chromium": {
+        "version": "143.0.7499.4",
+        "standaloneChecks": 11,
+        "observedExternalRequests": 0,
+        "httpAndHttpsBlocked": true,
+        "playwrightOffline": true,
+        "zipBothProjects": "passed",
+        "localNestedStageSmoke": "passed"
+      },
+      "firefox": {
+        "version": "144.0.2",
+        "standaloneChecks": 11,
+        "observedExternalRequests": 0,
+        "httpAndHttpsBlocked": true,
+        "playwrightOffline": true,
+        "zipBothProjects": "passed",
+        "localNestedStageSmoke": "passed"
+      },
+      "webkit": {
+        "version": "26.0",
+        "standaloneChecks": 11,
+        "observedExternalRequests": 0,
+        "httpAndHttpsBlocked": true,
+        "playwrightOffline": false,
+        "zipBothProjects": "passed",
+        "localNestedStageSmoke": "passed"
+      }
+    }
+  },
+  "accessibility": {
+    "public": {
+      "sha256": "89707626da00a3e17c4071f932a6b3913dc1e00f03de248aaf22c1ae9029a3da",
+      "axeVersion": "4.10.3",
+      "states": 22,
+      "violations": 0,
+      "incompleteContrast": 21,
+      "nodeObservations": 240,
+      "keyboard": [
+        "briefReview",
+        "dialogFocusRestored",
+        "realTaskAndEscape",
+        "runPracticeAndExit",
+        "skyPracticeAndExit",
+        "storyboardApply"
+      ],
+      "localCspFixture": "passed"
+    },
+    "studio": {
+      "sha256": "9258d647e9b193c7156a312a48a6be2d96d5cf9ae803b74180ad29067682ac0f",
+      "axeVersion": "4.10.3",
+      "states": 58,
+      "violations": 0,
+      "incompleteContrast": 53,
+      "nodeObservations": 842
+    },
+    "coverSamples": {
+      "homePageCases": 32,
+      "textRegions": 400,
+      "chromium": "143.0.7499.4",
+      "method": "Settled Chromium covers. Sampled the backdrop under glyph pixels with at least half coverage using black and white masks. Excludes text shadows. Decorative orange punctuation is recorded separately. This is a rendering probe and cannot certify WCAG.",
+      "large": {
+        "threshold": 3,
+        "min": 3.448
+      },
+      "regular": {
+        "threshold": 4.5,
+        "min": 4.58
+      }
+    }
+  },
+  "performance": {
+    "sdk": {
+      "method": {
+        "warmupRuns": 5,
+        "measuredRuns": 20,
+        "framesPerRun": 30,
+        "clock": "manual presentation clock, real requestAnimationFrame scheduling",
+        "cpu": "synchronous host update plus transform/player callback; excludes paint and raster",
+        "comparison": "baseline host, direct CSS transform using identical sampler, full SDK",
+        "provisionalCpuP95BudgetMs": 3
+      },
+      "budgetMet": true,
+      "cleanup": {
+        "cycles": 100,
+        "passed": true,
+        "last": {
+          "cycle": 99,
+          "activeResize": 0,
+          "activeMutation": 0,
+          "listeners": 0,
+          "frames": 0,
+          "overlays": 0,
+          "stylesRestored": true,
+          "domUnchanged": true
+        }
+      },
+      "workloads": [
+        {
+          "count": 1000,
+          "updating": false,
+          "base": {
+            "cpuP50Ms": 0.3,
+            "cpuP95Ms": 0.4,
+            "cpuMaxMs": 1.4,
+            "frameIntervalP95Ms": 17.6,
+            "setupP95Ms": 8.4,
+            "maxGeometryReads": 1
+          },
+          "candidate": {
+            "cpuP50Ms": 0.3,
+            "cpuP95Ms": 0.4,
+            "cpuMaxMs": 1.2,
+            "frameIntervalP95Ms": 17.4,
+            "setupP95Ms": 9.2,
+            "maxGeometryReads": 1
+          }
+        },
+        {
+          "count": 10000,
+          "updating": false,
+          "base": {
+            "cpuP50Ms": 0.2,
+            "cpuP95Ms": 0.4,
+            "cpuMaxMs": 3.3,
+            "frameIntervalP95Ms": 30.4,
+            "setupP95Ms": 54.1,
+            "maxGeometryReads": 1
+          },
+          "candidate": {
+            "cpuP50Ms": 0.3,
+            "cpuP95Ms": 0.4,
+            "cpuMaxMs": 2.7,
+            "frameIntervalP95Ms": 21.1,
+            "setupP95Ms": 51.1,
+            "maxGeometryReads": 1
+          }
+        },
+        {
+          "count": 1000,
+          "updating": true,
+          "base": {
+            "cpuP50Ms": 0.4,
+            "cpuP95Ms": 2.5,
+            "cpuMaxMs": 12.6,
+            "frameIntervalP95Ms": 20.6,
+            "setupP95Ms": 17.1,
+            "maxGeometryReads": 9
+          },
+          "candidate": {
+            "cpuP50Ms": 0.4,
+            "cpuP95Ms": 1.9,
+            "cpuMaxMs": 2.7,
+            "frameIntervalP95Ms": 17.7,
+            "setupP95Ms": 6.7,
+            "maxGeometryReads": 9
+          }
+        }
+      ]
+    },
+    "preflight": {
+      "complete": true,
+      "correctnessCases": 9,
+      "method": {
+        "warmupsPerVariant": 5,
+        "pairs": 20,
+        "scope": "synchronous createSurface only; fresh DOM before each sample",
+        "order": "alternating baseline/candidate within each pair",
+        "baseline": "base surface.js and exact base geometry/errors/journal modules"
+      }
+    },
+    "studioEvaluator": {
+      "unit": "p95 of per-run mean sample time in microseconds, setup p95 in milliseconds",
+      "order": [
+        "base",
+        "candidate",
+        "candidate",
+        "base"
+      ],
+      "input": "performance/studio.mjs",
+      "scriptSha256": "e716a921b3823a65c47b38bcf84269a77a68290401afbdf4aee0004374017963",
+      "comparisons": [
+        {
+          "scenes": 3,
+          "clips": 15,
+          "warmups": 5,
+          "runs": 20,
+          "samplesPerRun": 1024,
+          "checksum": 4411746.649932692,
+          "setupMsP95": [
+            0.943,
+            1.342,
+            0.997,
+            2.56
+          ],
+          "meanSampleUsP95": [
+            22.368,
+            18.427,
+            12.743,
+            23.213
+          ]
+        },
+        {
+          "scenes": 60,
+          "clips": 660,
+          "warmups": 5,
+          "runs": 20,
+          "samplesPerRun": 1024,
+          "checksum": 15798819.813273828,
+          "setupMsP95": [
+            14.922,
+            17.46,
+            14.12,
+            13.945
+          ],
+          "meanSampleUsP95": [
+            169.781,
+            16.084,
+            13.989,
+            129.925
+          ]
+        }
+      ],
+      "node": "v26.13.1"
+    },
+    "softwareRenderer": {
+      "method": {
+        "warmups": 8,
+        "frames": 48,
+        "clock": "Sweep seven seconds of shot time over 48 actual animation callbacks",
+        "cpu": "Synchronous software game draw and instruments, excluding browser paint",
+        "interval": "Time between animation callbacks, including scheduling",
+        "grade": "Reapply grade to a copy of a rendered still, excluding readback and copying",
+        "pixelRatio": 1
+      },
+      "workloads": [
+        {
+          "scene": "bay.sky.orbit",
+          "width": 768,
+          "height": 432,
+          "setupMs": 269.3,
+          "cpuMs": {
+            "median": 18.1,
+            "p95": 23.6
+          },
+          "intervalMs": {
+            "median": 16.7,
+            "p95": 33.4
+          },
+          "gradeMs": {
+            "median": 2.7,
+            "p95": 2.9
+          }
+        },
+        {
+          "scene": "bay.sky.night",
+          "width": 768,
+          "height": 432,
+          "setupMs": 102.6,
+          "cpuMs": {
+            "median": 17.6,
+            "p95": 26
+          },
+          "intervalMs": {
+            "median": 16.7,
+            "p95": 33.4
+          },
+          "gradeMs": {
+            "median": 2.7,
+            "p95": 3.2
+          }
+        },
+        {
+          "scene": "bay.run.boost",
+          "width": 768,
+          "height": 432,
+          "setupMs": 109.7,
+          "cpuMs": {
+            "median": 23,
+            "p95": 27.9
+          },
+          "intervalMs": {
+            "median": 33.2,
+            "p95": 33.4
+          },
+          "gradeMs": {
+            "median": 3.6,
+            "p95": 4.9
+          }
+        },
+        {
+          "scene": "bay.run.assist",
+          "width": 768,
+          "height": 432,
+          "setupMs": 142.5,
+          "cpuMs": {
+            "median": 17.1,
+            "p95": 21.9
+          },
+          "intervalMs": {
+            "median": 16.7,
+            "p95": 33.3
+          },
+          "gradeMs": {
+            "median": 2.9,
+            "p95": 3.8
+          }
+        },
+        {
+          "scene": "bay.sky.orbit",
+          "width": 390,
+          "height": 490,
+          "setupMs": 89.2,
+          "cpuMs": {
+            "median": 12.8,
+            "p95": 17.7
+          },
+          "intervalMs": {
+            "median": 16.7,
+            "p95": 16.7
+          },
+          "gradeMs": {
+            "median": 2,
+            "p95": 3
+          }
+        },
+        {
+          "scene": "bay.sky.night",
+          "width": 390,
+          "height": 490,
+          "setupMs": 90.9,
+          "cpuMs": {
+            "median": 13,
+            "p95": 18.4
+          },
+          "intervalMs": {
+            "median": 16.7,
+            "p95": 16.8
+          },
+          "gradeMs": {
+            "median": 2.8,
+            "p95": 3.5
+          }
+        },
+        {
+          "scene": "bay.run.boost",
+          "width": 390,
+          "height": 490,
+          "setupMs": 105.1,
+          "cpuMs": {
+            "median": 13.5,
+            "p95": 18
+          },
+          "intervalMs": {
+            "median": 16.7,
+            "p95": 16.8
+          },
+          "gradeMs": {
+            "median": 2.6,
+            "p95": 2.9
+          }
+        },
+        {
+          "scene": "bay.run.assist",
+          "width": 390,
+          "height": 490,
+          "setupMs": 94.6,
+          "cpuMs": {
+            "median": 11.6,
+            "p95": 13.7
+          },
+          "intervalMs": {
+            "median": 16.7,
+            "p95": 16.8
+          },
+          "gradeMs": {
+            "median": 1.7,
+            "p95": 2
+          }
+        }
+      ]
+    },
+    "environment": {
+      "browser": "143.0.7499.4",
+      "os": "Linux-6.8.0-147-generic-x86_64-with-glibc2.39",
+      "python": "3.12.3"
+    },
+    "rawFilesSha256": {
+      "results.json": "4756ae90d354cb1e420fa89726586d63101fc7f39dd913a901505dd307124f40",
+      "preflight.json": "bb44effe45df4e1cb27034b6c9468b459adc30bfa36261f0fbd34ad582a4741d",
+      "marina-bay.json": "53fab7b00d6d1e21ff2ca51fdcb0892cd0d2b2c5983ccbf03bd71f51bb11a67c",
+      "baseline-results.json": "7c86c4f825f64b081de039756c89e4461856e579cab55bef80fcdd52d47677b2"
+    },
+    "softwareLightingComparison": {
+      "baseline": "be0e138b98fa7b788fb065aa2f108ebe5b48825d",
+      "summarySha256": "734c925a5940a3b830260a2652d55c9519ab864b9240d11a56f4855ea15d4903",
+      "method": "Two paired runs, base then current and current then base, with 48 measured draws per workload. CPU time is per callback, separate from browser paint. The before version already included color processing.",
+      "meanOfMedianDeltasMs": [
+        {
+          "scene": "bay.sky.orbit",
+          "width": 768,
+          "deltaMeanOfMediansMs": -0.2
+        },
+        {
+          "scene": "bay.sky.night",
+          "width": 768,
+          "deltaMeanOfMediansMs": 0.05
+        },
+        {
+          "scene": "bay.run.boost",
+          "width": 768,
+          "deltaMeanOfMediansMs": 1.05
+        },
+        {
+          "scene": "bay.run.assist",
+          "width": 768,
+          "deltaMeanOfMediansMs": -0.25
+        },
+        {
+          "scene": "bay.sky.orbit",
+          "width": 390,
+          "deltaMeanOfMediansMs": -1.5
+        },
+        {
+          "scene": "bay.sky.night",
+          "width": 390,
+          "deltaMeanOfMediansMs": 0.25
+        },
+        {
+          "scene": "bay.run.boost",
+          "width": 390,
+          "deltaMeanOfMediansMs": 0.15
+        },
+        {
+          "scene": "bay.run.assist",
+          "width": 390,
+          "deltaMeanOfMediansMs": -0.5
+        }
+      ]
+    }
+  },
+  "media": {
+    "stockNarration": {
+      "takes": 20,
+      "sampleRate": 48000,
+      "secondsEach": 7,
+      "maxTruePeakDb": -1.6,
+      "loudnessLUFS": [
+        -16.5,
+        -15.6
+      ]
+    },
+    "continuousPlayback": {
+      "chromium": {
+        "sky": {
+          "wallSeconds": 43.607,
+          "samples": 1608,
+          "cues": 12,
+          "assets": 6,
+          "audioScenes": 6,
+          "completionSeconds": 42,
+          "minLagMs": 0,
+          "maxLagMs": 86
+        },
+        "run": {
+          "wallSeconds": 43.376,
+          "samples": 1684,
+          "cues": 12,
+          "assets": 6,
+          "audioScenes": 6,
+          "completionSeconds": 42,
+          "minLagMs": 0,
+          "maxLagMs": 70
+        }
+      },
+      "firefox": {
+        "sky": {
+          "wallSeconds": 43.964,
+          "samples": 1905,
+          "cues": 12,
+          "assets": 6,
+          "audioScenes": 6,
+          "completionSeconds": 42,
+          "minLagMs": 0,
+          "maxLagMs": 70
+        },
+        "run": {
+          "wallSeconds": 43.803,
+          "samples": 1938,
+          "cues": 12,
+          "assets": 6,
+          "audioScenes": 6,
+          "completionSeconds": 42,
+          "minLagMs": 0,
+          "maxLagMs": 51
+        }
+      },
+      "webkit": {
+        "sky": {
+          "wallSeconds": 44.668,
+          "samples": 396,
+          "cues": 12,
+          "assets": 6,
+          "audioScenes": 6,
+          "completionSeconds": 42,
+          "minLagMs": 0,
+          "maxLagMs": 153
+        },
+        "run": {
+          "wallSeconds": 44.766,
+          "samples": 392,
+          "cues": 12,
+          "assets": 6,
+          "audioScenes": 6,
+          "completionSeconds": 42,
+          "minLagMs": 0,
+          "maxLagMs": 127
+        }
+      }
+    },
+    "playbackConditions": "Virtual PulseAudio sink with no rewinds. Caption lag is the first observation in presentation time, sampled from the seek readout by animation frame. Wall time includes media start and buffering.",
+    "movies": [
+      {
+        "name": "Skyline-flight",
+        "projectSha256": "7032f46d22f3737dba363bbf09efef880a5bfdb8e8d030a88363be9fdd50fde3",
+        "durationSeconds": 42,
+        "fps": 24,
+        "frames": 1008,
+        "cues": 12,
+        "checkedCuePositions": 12,
+        "voice": {
+          "integratedLUFS": -13.1,
+          "truePeakDb": -2.4
+        },
+        "takesAlignedAtZeroAdditionalSamples": 6,
+        "captioned720pSha256": "557bc982681189c65c34155a704d4dd34a788cc122f7ff38b39d6be641330620",
+        "switchable1080pSha256": "52e232a40bad524f7a3aa3e7bf5e0e095aeba09d7b801a6893e97e72fe1f9220",
+        "chapters1080p": 6,
+        "captionPlacement1080p": {
+          "method": "Difference between decoded video with and without FFmpeg/libass rendering its default embedded subtitle track, luma threshold 6. Compare top edge against the two lower instrument panels in the measured 960 by 540 DOM, using the actual camera at each frame and two output pixels per CSS pixel. Subtitle placement varies between players.",
+          "referenceSamples": 12,
+          "frames": 1008,
+          "panelBottomMaxPx": 905,
+          "subtitleTopMinPx": 988,
+          "subtitleBottomMaxPx": 1045,
+          "minimumClearancePx": 83
+        }
+      },
+      {
+        "name": "Bay-Run",
+        "projectSha256": "54cb9ebffc361a5b175d2c02e0b79b9ac33c521fedd88aa3fe41b9197af35e67",
+        "durationSeconds": 42,
+        "fps": 24,
+        "frames": 1008,
+        "cues": 12,
+        "checkedCuePositions": 12,
+        "voice": {
+          "integratedLUFS": -13.0,
+          "truePeakDb": -1.9
+        },
+        "takesAlignedAtZeroAdditionalSamples": 6,
+        "captioned720pSha256": "3d80fe98bee97d6a2069ba301d1ae012534df4d45bb4db1d47ac22133a76f80a",
+        "switchable1080pSha256": "b6a0c86f7711021dff9efbe5605fbd594346519d2e35876dd755e03fa88caee5",
+        "chapters1080p": 6,
+        "captionPlacement1080p": {
+          "method": "Difference between decoded video with and without FFmpeg/libass rendering its default embedded subtitle track, luma threshold 6. Compare top edge against the two lower instrument panels in the measured 960 by 540 DOM, using the actual camera at each frame and two output pixels per CSS pixel. Subtitle placement varies between players.",
+          "referenceSamples": 12,
+          "frames": 1008,
+          "panelBottomMaxPx": 905,
+          "subtitleTopMinPx": 988,
+          "subtitleBottomMaxPx": 1045,
+          "minimumClearancePx": 83
+        }
+      }
+    ]
+  },
+  "scope": "Local Linux checks against the named stage. Automated results cover the given fixtures and modeled boundaries. Customer validation, hardware GPU behavior, physical touch devices, manual assistive technology and a live Pages deployment were outside this run."
+}

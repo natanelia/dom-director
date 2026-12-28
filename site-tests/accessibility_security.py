@@ -62,6 +62,37 @@ def main():
                     brief = [{'id':v['id'], 'impact':v['impact'], 'targets':[n['target'] for n in v['nodes']]} for v in result['violations']]
                     failures.append({'name':name, 'violations':brief});print(json.dumps(failures[-1]), flush=True)
                 save()
+            for kind, action in [('sky', 'labels'), ('run', 'view')]:
+                page.set_viewport_size({'width':1440, 'height':960})
+                ready('?example=' + kind)
+                audit(kind + '-cover')
+                page.locator('#hero-play').press('Enter')
+                until(lambda: float(page.locator('#seek').input_value()) > .3, 'Film clock did not move.')
+                page.locator('#play').press('Enter')
+                assert page.locator('#caption').is_visible()
+                page.locator('#transcript-toggle').press('Enter')
+                audit(kind + '-paused-transcript')
+                target = page.locator('[data-control=' + action + ']')
+                target.press('Enter')
+                assert target.get_attribute('aria-pressed') == 'true'
+                assert page.locator('#stage').get_attribute('data-manual') == 'true'
+                page.locator('[data-control=help]').press('Enter')
+                audit(kind + '-controls-dialog')
+                page.keyboard.press('Escape')
+                assert page.locator('[data-control=help]').evaluate('el=>el===document.activeElement')
+                page.set_viewport_size({'width':390, 'height':844})
+                assert not page.evaluate('document.documentElement.scrollWidth>innerWidth')
+                audit(kind + '-playing-mobile')
+                page.locator('#exit-tour').press('Enter')
+                assert page.locator('#hero-play').evaluate('el=>el===document.activeElement')
+                audit(kind + '-cover-mobile')
+                page.locator('#practice-start').press('Enter')
+                until(lambda: page.locator('#stage').get_attribute('data-state') == 'waiting', 'Practice gate missing.')
+                audit(kind + '-practice')
+                page.locator('.bay-viewport').press('ArrowRight' if kind == 'sky' else 'w')
+                until(lambda: page.locator('#earth-progress').inner_text().startswith('1 / 6'), 'Keyboard task missing.')
+                report['keyboard'][kind + 'PracticeAndExit'] = True
+            page.set_viewport_size({'width':1440, 'height':1100})
             ready();audit('orbit-ready')
             assert page.locator('#stage').get_attribute('aria-pressed') is None
             page.locator('#transcript-toggle').focus();page.keyboard.press('Enter')
@@ -83,6 +114,19 @@ def main():
             report['keyboard']['realTaskAndEscape'] = True
             page.set_viewport_size({'width':390, 'height':844});ready();audit('orbit-mobile')
             page.set_viewport_size({'width':1440, 'height':1100});ready('agent.html');audit('agent-ready')
+            page.locator('#brief-example').press('Enter')
+            page.locator('#brief-review').press('Enter')
+            page.locator('#brief-result').wait_for()
+            audit('agent-brief-review')
+            page.set_viewport_size({'width':390, 'height':844})
+            assert not page.evaluate('document.documentElement.scrollWidth>innerWidth')
+            audit('agent-brief-review-mobile')
+            page.locator('#brief-apply').press('Enter')
+            assert page.locator('#validate').evaluate('el=>el===document.activeElement')
+            assert not page.locator('#reviewed-script').is_checked()
+            report['keyboard']['briefReview'] = True
+            page.set_viewport_size({'width':1440, 'height':1100})
+            ready('agent.html')
             page.locator('#draft').click()
             page.wait_for_function("document.querySelector('#agent-script').value.includes('catalog-authored-tour')")
             page.locator('#validate').click()
@@ -102,6 +146,19 @@ def main():
             audit('storyboard-mobile')
             page.set_viewport_size({'width':1440, 'height':1100})
             page.add_init_script("window.policyFailures=[];addEventListener('securitypolicyviolation',e=>policyFailures.push(e.violatedDirective));")
+            for kind in ('sky', 'run'):
+                ready('policy/?example=' + kind)
+                page.locator('#hero-play').click()
+                until(lambda: float(page.locator('#seek').input_value()) > .2, 'CSP film did not progress.')
+                page.locator('.bay-viewport').press('ArrowRight')
+                assert page.locator('#stage').get_attribute('data-manual') == 'true'
+                assert page.evaluate('() => window.policyFailures') == []
+            ready('policy/agent.html')
+            page.locator('#brief-example').click()
+            page.locator('#brief-review').click()
+            page.locator('#brief-apply').click()
+            assert len(json.loads(page.locator('#agent-script').input_value())['scenes']) == 3
+            assert page.evaluate('() => window.policyFailures') == []
             ready('policy/');page.locator('#stage-play').click()
             until(lambda: float(page.locator('#seek').input_value()) > .2, 'CSP playback did not progress.')
             page.locator('#play').click()
@@ -114,7 +171,7 @@ def main():
             page.locator('#validate').click()
             until(lambda: page.locator('#agent-message').inner_text().startswith('Valid static plan'), 'CSP validation did not finish.')
             assert page.evaluate('() => window.policyFailures') == []
-            report['security'] = {'strictCspFixture':True, 'policy':POLICY, 'evalAndInlineScriptNotRequired':True, 'connectGrantNotRequired':True, 'storyboardEdits':True, 'publicPagesHeadersNotClaimed':True}
+            report['security'] = {'strictCspFixture':True, 'policy':POLICY, 'evalAndInlineScriptNotRequired':True, 'connectGrantNotRequired':True, 'storyboardEdits':True, 'marinaBayPlayback':True, 'briefReview':True, 'publicPagesHeadersNotClaimed':True}
             assert not errors, errors
             report['passed'] = not failures;save();browser.close()
     except Exception as error:

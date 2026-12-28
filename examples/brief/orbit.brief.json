@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "title": "Find the last unchecked stop on West Loop",
+  "scenes": [
+    {"id": "remaining", "target": "orbit.metrics", "line": "Only one checkpoint needs a closer look. The counter shows 24 of 25 cleared."},
+    {"id": "locate", "target": "orbit.map", "line": "On the West Loop map, find the amber dot marked Review Point."},
+    {"id": "review", "target": "orbit.action", "frame": "orbit.review", "click": true, "line": "Choose Review checkpoint to inspect that stop before you clear the route."}
+  ]
+}

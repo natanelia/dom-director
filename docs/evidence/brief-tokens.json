@@ -1,0 +1,175 @@
+{
+  "tokenizer": {
+    "library": "tiktoken",
+    "version": "0.12.0",
+    "encoding": "o200k_base"
+  },
+  "serialization": "Compact UTF-8 JSON, no framing newline. Each message counted separately.",
+  "stories": [
+    {
+      "example": "orbit",
+      "scenes": 3,
+      "context": {
+        "bytes": 1106,
+        "tokens": 255,
+        "sha256": "9ae04b2ffd2f910e427c4ad3fc93261ed8cebaf0820abc281480a04a884a3aa5"
+      },
+      "reply": {
+        "bytes": 473,
+        "tokens": 112,
+        "sha256": "ba2044dc3b8ca5c8259da977af646834501810ca90dbf58f7982f0df89edcbb4"
+      },
+      "tour": {
+        "bytes": 2917,
+        "tokens": 799,
+        "sha256": "4a79eaaa76b27f0e51faa681e2de6aa18151a384689bb3cc19212fed3b8c57c6"
+      },
+      "project": {
+        "bytes": 4285,
+        "tokens": 1329,
+        "sha256": "d2ed28092c078d776765a78625884d338e88360c8ad9707f52a54273534db0a7"
+      },
+      "exchange": {
+        "bytes": 1579,
+        "tokens": 367
+      },
+      "fewerTokensThan": {
+        "tour": 432,
+        "project": 962,
+        "both": 1761
+      }
+    },
+    {
+      "example": "energy",
+      "scenes": 6,
+      "context": {
+        "bytes": 1223,
+        "tokens": 291,
+        "sha256": "fa6d087cfaaea4b0549a49c84296c52b614ddc6aefbdc3ac054526bd06d33668"
+      },
+      "reply": {
+        "bytes": 870,
+        "tokens": 204,
+        "sha256": "88e5a64b1270916e4ef5b75f74456e302949fc91e740bfef29fde7f5e1d68df3"
+      },
+      "tour": {
+        "bytes": 5315,
+        "tokens": 1480,
+        "sha256": "2c3b0645df0d4720729373e4a4a9fbde6f5410a0cf4009feb84bb2092d604125"
+      },
+      "project": {
+        "bytes": 7602,
+        "tokens": 2375,
+        "sha256": "27d6cfebdbc79bc2fcc39d82463202b61dadfcb3ceac06ccb321eb3f0613e0d3"
+      },
+      "exchange": {
+        "bytes": 2093,
+        "tokens": 495
+      },
+      "fewerTokensThan": {
+        "tour": 985,
+        "project": 1880,
+        "both": 3360
+      }
+    },
+    {
+      "example": "earth",
+      "scenes": 8,
+      "context": {
+        "bytes": 1536,
+        "tokens": 353,
+        "sha256": "f0c1c9c2d59555b42e7c15ad989d341234d93a6f1320c17e669f38f3e5270d00"
+      },
+      "reply": {
+        "bytes": 1193,
+        "tokens": 285,
+        "sha256": "24afd81b10a0a42592361573b437a06825a649d3a42eebbf4c6fee57e864785e"
+      },
+      "tour": {
+        "bytes": 7121,
+        "tokens": 1989,
+        "sha256": "9cde77c1a93c4166251519bc473a1d22766681f34d7e42e6da350d369fafc0d3"
+      },
+      "project": {
+        "bytes": 9542,
+        "tokens": 3053,
+        "sha256": "607250121d0664da6f45679c82ae2282ad1430925f9e25f369d4538f420d57ef"
+      },
+      "exchange": {
+        "bytes": 2729,
+        "tokens": 638
+      },
+      "fewerTokensThan": {
+        "tour": 1351,
+        "project": 2415,
+        "both": 4404
+      }
+    },
+    {
+      "example": "sky",
+      "scenes": 6,
+      "context": {
+        "bytes": 1246,
+        "tokens": 312,
+        "sha256": "4172da212f38e297518ab7d0c05db94d0404f942a0adedc794326bc412b0d201"
+      },
+      "reply": {
+        "bytes": 1061,
+        "tokens": 269,
+        "sha256": "a028ca244470f48e04cd69ea739653cb7e071306ca03fcbdfb13b54f1f34b082"
+      },
+      "tour": {
+        "bytes": 5323,
+        "tokens": 1564,
+        "sha256": "cd1ea97a48cbf5959c925b84f4a2a36240d38e2d0e7b3b20d80dfb7b331c8235"
+      },
+      "project": {
+        "bytes": 7867,
+        "tokens": 2575,
+        "sha256": "caebd9c40580ab16ec27879ccfddf1bb5c0af97bdbf61d7c470ac55ebcac36b9"
+      },
+      "exchange": {
+        "bytes": 2307,
+        "tokens": 581
+      },
+      "fewerTokensThan": {
+        "tour": 983,
+        "project": 1994,
+        "both": 3558
+      }
+    },
+    {
+      "example": "run",
+      "scenes": 6,
+      "context": {
+        "bytes": 1233,
+        "tokens": 308,
+        "sha256": "512258c7ee7013a6f314c36085a237aa0862aef655124cc5acabf5a3f444a4d4"
+      },
+      "reply": {
+        "bytes": 1047,
+        "tokens": 270,
+        "sha256": "a068ef98c8ab7fc0bd599e4d1b26423ff3960f928b475d7f17ff68fc5c4cf2c5"
+      },
+      "tour": {
+        "bytes": 5169,
+        "tokens": 1515,
+        "sha256": "64e61afb5f4f3b3f4aabd07c5865b490f9ab556ef693594309e6b6c1bc9f5aee"
+      },
+      "project": {
+        "bytes": 7693,
+        "tokens": 2519,
+        "sha256": "220b04f992cdbca2c1702fba8c3765d6b74b82c2a0a8dcb1cbdd3304ea00460a"
+      },
+      "exchange": {
+        "bytes": 2280,
+        "tokens": 578
+      },
+      "fewerTokensThan": {
+        "tour": 937,
+        "project": 1941,
+        "both": 3456
+      }
+    }
+  ]
+}

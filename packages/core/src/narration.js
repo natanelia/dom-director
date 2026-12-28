@@ -1,6 +1,40 @@
 import {TimelineClock} from './clock.js';
 import {requireValue} from './errors.js';
 
+// A host may deliberately reuse one Audio across scene and director lifetimes.
+// Only the most recent play attempt may clean up its eventual fulfillment.
+const playOwners=new WeakMap();
+
+// Some HTTP hosts deliver a complete take without supporting byte ranges.
+// Chromium then reports [0,0] and clamps even a same-position seek to zero.
+// A barrier can stop between presentation frames. Stay within the existing
+// clock tolerance or apply the host's failure policy before playing any audio.
+function positionTake(media, timeMs) {
+  // Before metadata, currentTime sets the default start position. Querying
+  // ranges while WebKit is opening a stream can leave it unseekable.
+  const ranges = media.readyState >= 1 ? media.seekable : null;
+  const seconds = timeMs / 1000;
+  if (ranges) {
+    const aligned = Math.abs(media.currentTime * 1000 - timeMs) <= 100;
+    // A duration or the end of the last interval says nothing about gaps.
+    // A browser can silently clamp a seek outside the advertised intervals.
+    let available = false;
+    for (let i = 0; i < ranges.length; i++) {
+      const start = ranges.start(i), end = ranges.end(i);
+      if (seconds < start) break;
+      if (seconds > end) continue;
+      // A progressive stream may expose only the bytes already played. A
+      // redundant seek at that moving edge can stall the decoder.
+      if (aligned && end <= media.currentTime + .1) return true;
+      available = true;
+      break;
+    }
+    if (!available) return aligned;
+  }
+  media.currentTime = seconds;
+  return true;
+}
+
 /** A scene-local clock. Assets are resolved only by an explicit host grant. */
 export class NarrationClock {
   constructor({now,resolveAsset,createAudio,onChange=()=>{},enabled=false,onFailure='pause',
@@ -34,10 +68,35 @@ export class NarrationClock {
     const media=this.createAudio();
     requireValue(media&&typeof media.play==='function'&&typeof media.pause==='function'&&typeof media.addEventListener==='function','MEDIA_OPTIONS','The media factory must return an audio element.');
     this.media=media;
+    this.hasPlayed=false;
     const listen=(type,fn)=>{media.addEventListener(type,fn);this.cleanups.push(()=>media.removeEventListener(type,fn));};
     const active=()=>!this.dead&&this.running&&this.authority==='audio'&&this.media===media&&!this.error;
     listen('waiting',()=>{if(active()&&!this.buffering){this.buffering=true;this.progressWall=this.now();this.notify('narration-buffering');}});
-    listen('playing',()=>{if(active()){this.buffering=false;this.origin=this.last;this.wall=this.now();this.progressWall=this.wall;this.notify('narration-playing');}});
+    listen('playing',()=>{
+      if(!active())return;
+      // A cold WebKit stream can discard its default start position as
+      // metadata arrives. A successful play at zero is the wrong chapter
+      // audio. Reopen that same authorized take once, before advancing.
+      if(this.coldSeek!==null&&!media.seeking&&!media.paused&&!media.ended&&media.readyState>=2){
+        const requested=this.coldSeek;
+        if(this.last===requested&&media.currentTime>=0&&media.currentTime*1000<requested-100){
+          this.#reopen();
+          return;
+        }
+      }
+      // Audio can advance while a frame delays delivery of playing. Preserve
+      // only the overlap between decoded time and the previous rate bound.
+      // Leave last and the clock tolerance untouched until read validates it.
+      const now=this.now();
+      const limit=this.origin+(now-this.wall)*this.rate;
+      const decoded=media.currentTime*1000;
+      const advancing=media.readyState>=2&&!media.seeking&&!media.paused&&!media.ended&&
+        now-this.progressWall<=this.timeoutMs&&Number.isFinite(decoded)&&decoded>this.last;
+      this.origin=advancing?Math.max(this.last,Math.min(decoded,limit)):this.last;
+      this.wall=this.progressWall=now;
+      this.buffering=false;
+      this.notify('narration-playing');
+    });
     listen('ended',()=>{
       if(!active()||!media.ended)return;
       const end=media.duration*1000,value=media.currentTime*1000;
@@ -61,15 +120,39 @@ export class NarrationClock {
       if(this.error&&this.onFailure==='pause'&&this.enabled){this.buffering=true;return;}
       this.authority='text';this.text.setTime(this.last);this.text.start();return;
     }
-    this.authority='audio';this.buffering=true;this.text.pause();
+    this.authority='audio';this.text.pause();
+    this.recoveryDeadline=null;
+    this.#playTake(false);
+  }
+  #reopen(){
+    this.recoveryDeadline=this.progressWall+this.stallMs;
+    this.clearTimeout();
+    this.anchor(this.last);
+    this.#playTake(true);
+  }
+  #playTake(reopen){
+    this.buffering=true;
+    this.resumeSample=null;
+    this.coldSeek=null;
     const epoch=++this.epoch;
     try{
       this.ensureMedia();const media=this.media;
-      media.currentTime=this.last/1000;media.playbackRate=this.rate;media.volume=this.volume;
+      if(reopen){
+        media.pause();
+        media.load();
+        this.hasPlayed=false;
+      }else if(media.readyState===0&&this.last>100){
+        this.coldSeek=this.last;
+      }
+      if (!positionTake(media, this.last)) { this.fault('MEDIA_SEEK_UNAVAILABLE'); return; }
+      media.playbackRate=this.rate;media.volume=this.volume;
       this.timer=this.setTimer(()=>{if(this.running&&epoch===this.epoch)this.fault('MEDIA_START_TIMEOUT');},this.timeoutMs);
-      // Call play synchronously in the caller's input handler, not after an await.
+      // The first play stays synchronous in the caller's input handler.
+      const owner=Symbol('media play');playOwners.set(media,owner);
       Promise.resolve(media.play()).then(()=>{
-        if(this.dead||epoch!==this.epoch){if(this.media!==media||!this.running||this.authority!=='audio')media.pause();return;}
+        if(this.dead||epoch!==this.epoch){if(playOwners.get(media)===owner)media.pause();return;}
+        if(this.timer===null)return; // Already confirmed by decoded progress.
+        this.hasPlayed=true;
         this.clearTimeout();this.buffering=media.readyState<3;this.progressWall=this.now();this.notify('narration-playing');
       },()=>{if(!this.dead&&epoch===this.epoch)this.fault('MEDIA_PLAY_REJECTED');});
     }catch{if(epoch===this.epoch)this.fault('MEDIA_UNAVAILABLE');}
@@ -88,14 +171,62 @@ export class NarrationClock {
     if(this.authority==='text'){this.last=this.text.read();return this.last;}
     const now=this.now();
     if(this.error)return this.last;
-    if(this.buffering||this.media.seeking){if(now-this.progressWall>this.stallMs)this.fault('MEDIA_STALLED');return this.last;}
-    const value=this.media.currentTime*1000;
+    const media=this.media;
+    const value=media.currentTime*1000;
+    // Some decoders acknowledge a cold seek and resolve play(), but stay
+    // parked at the cue. Give the same take one chance to start decoding.
+    // Never reopen on a rejected play, mid-sentence stall or expired wait.
+    const waiting=media.seeking||value<=this.last;
+    if(waiting&&this.recoveryDeadline!==null&&now>this.recoveryDeadline){
+      this.fault('MEDIA_STALLED');
+      return this.last;
+    }
+    if(waiting&&(media.seeking||value>=this.last-100)&&this.coldSeek!==null&&this.timer===null&&!media.ended&&
+       now-this.progressWall>this.timeoutMs&&now-this.progressWall<this.stallMs){
+      this.#reopen();
+      return this.last;
+    }
+    if(this.buffering||media.seeking){
+      if(now-this.progressWall>this.stallMs){this.fault('MEDIA_STALLED');return this.last;}
+      // After a seek WebKit can emit waiting, then decode continuously at
+      // HAVE_CURRENT_DATA without another playing event.
+      if(media.seeking||media.paused||media.ended||
+         media.readyState<2||value<=this.last){
+        // A wait must not increase the allowance for a later clock jump.
+        this.resumeSample=null;
+        this.origin=this.last;
+        this.wall=now;
+        return this.last;
+      }
+      if(this.timer!==null&&!this.hasPlayed)return this.last;
+    }
     if(!Number.isFinite(value)||value<0||value<this.last-100||value>this.origin+(now-this.wall)*this.rate+200){this.fault('MEDIA_CLOCK_INVALID');return this.last;}
-    if(value>this.last){this.last=value;this.progressWall=now;}
+    if(this.buffering&&this.timer!==null){
+      // WebKit can also leave play() pending on resume. Require a prior
+      // successful play of this source and two advancing, validated samples.
+      // A seek alone can change currentTime once, even on a stalled decoder.
+      if(this.resumeSample===null){
+        this.resumeSample=value;
+        return this.last;
+      }
+      if(value<=this.resumeSample)return this.last;
+      this.clearTimeout();
+    }
+    if(value>this.last){
+      this.last=value;
+      this.progressWall=now;
+      this.recoveryDeadline=null;
+      if(this.coldSeek!==null&&value-this.coldSeek>100)this.coldSeek=null;
+    }
     else if(now-this.progressWall>this.stallMs)this.fault('MEDIA_STALLED');
+    if(this.buffering&&!this.error){
+      this.buffering=false;
+      this.notify('narration-playing');
+    }
     return this.last;
   }
   pause(){
+    this.coldSeek=null;
     if(this.running)this.read();this.running=false;this.epoch++;this.clearTimeout();
     this.text.pause();this.text.setTime(this.last);try{this.media?.pause();}catch{}this.buffering=false;
   }

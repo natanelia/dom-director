@@ -1,0 +1,15 @@
+{
+  "goal": "In eight scenes, help a student trace the illustrative connections between Asia Pacific cities at night, then pull back to see where those links lead.",
+  "catalog": [
+    {"id": "earth.globe", "label": "Globe with sample cities, draggable or rotated with arrow keys"},
+    {"id": "earth.globeFrame", "label": "Globe and zoom controls"},
+    {"id": "earth.zoomIn", "label": "Zoom in"},
+    {"id": "earth.zoomOut", "label": "Zoom out"},
+    {"id": "earth.detail", "label": "Panel containing metric, year, region, connections and night controls"},
+    {"id": "earth.metric", "label": "Internet shows the share of people with internet access"},
+    {"id": "earth.year", "label": "Year slider from 2000 to 2025"},
+    {"id": "earth.region", "label": "Region menu including Asia Pacific"},
+    {"id": "earth.connections", "label": "Show connections between sample cities"},
+    {"id": "earth.lighting", "label": "Night view reveals city lights"}
+  ]
+}

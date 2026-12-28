@@ -1,6 +1,8 @@
 # Release-candidate evidence and integration boundaries
 
-Updated 6 November 2026. Package candidate `0.1.0-rc.0`; tour/agent grammar `0.1.0-draft.1`. This is an engineering implementation candidate, not a published npm release or a claim of universal production suitability.
+Original evidence from 6 November 2026. Package candidate `0.1.0-rc.0` uses Tour and agent grammar `0.1.0-draft.1`. All packages remain private.
+
+The [current product review](product-reassessment.md) records the December changes, staged artifact and verification scope separately from the historical PRs and measurements below. See the [playable tours](marina-bay.md), [Studio workspace](studio-workspace.md), [version 1 agent reply](agent-brief.md), [offline renderer](video-export.md) and [finite model](../verification/effect-safety/README.md).
 
 ## Implementation ledger
 
@@ -60,4 +62,4 @@ No such physical-device, screen-reader or independent human certification is cla
 
 ## Deferred capabilities
 
-Visual recorder/studio, video export, collaborative presentation transport, remote MCP/WebMCP, live model/TTS providers, persistent cross-session checkpoints, native geographic/3D camera adapters and general arbitrary-page injection are not in this candidate. Existing virtual target bounds can describe host-provided geometry; they do not implement those domain-specific camera systems.
+Studio now supports linear editing and local video export for designated hosts. The Marina Bay controls and 3D cameras belong to those examples. General geographic and 3D camera adapters, interaction recording, arbitrary-page injection, collaborative presentation transport, remote MCP/WebMCP, deployment of a live model or TTS provider and persistent cross-session checkpoints remain outside this candidate.

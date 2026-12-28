@@ -27,6 +27,7 @@ jobs:
       - name: Deterministic rich-project and timeline tests
         run: |
           node --test packages/studio/test/*.test.js
+          node --test site-tests/brief-cli.test.mjs site-tests/bay-*.test.mjs
           python3 studio-tests/publication_test.py
           python3 studio-tests/startup_test.py
       - name: Pack and install actual local candidates
@@ -34,7 +35,7 @@ jobs:
   browser:
     name: Studio editing in ${{ matrix.browser }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:

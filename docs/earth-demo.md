@@ -1,6 +1,6 @@
 # Earth: an interactive statistics story
 
-The default live demo and Studio example now use **Earth Observatory**, a locally
+Open `?example=earth` in the player or Studio for **Earth Observatory**, a locally
 rendered globe whose controls change the application itself. All statistics are
 fictional, and the authored continent outlines are simplified. The app labels both
 as illustrative demo content; it is not a geographic or statistical data source.
@@ -18,7 +18,7 @@ as illustrative demo content; it is not a geographic or statistical data source.
 | Connect the dots | Turn on Connections | Add raised arcs between sample cities |
 | Discover the world after dark | Turn on Night view | Change the lighting and reveal city lights |
 
-The homepage starts in **Watch** mode. Playing the tour automatically demonstrates
+This example starts in **Watch** mode. Playing the tour automatically demonstrates
 all eight controls: rotation, zoom in, zoom out, Energy, 2025, Asia Pacific, connections and night view.
 Each local demonstration runs through an explicitly registered temporary host
 action; the simulated pointer never dispatches input. Watch reports controls
@@ -84,13 +84,14 @@ Real input clears the presentation sample before changing the application.
 Watch pauses as soon as a visitor presses a control, including opening a native
 menu or clicking the already-selected layer; no value change is required.
 
-This story is caption-first. It does not reuse the unrelated Orbit narration.
-Studio's eight voice clips have text and no audio asset, ready for an explicitly
-imported or recorded take through the existing controls.
+The player starts silent with timed captions. **Play with voice** enables eight
+local synthetic English takes. Studio's default Earth project contains text
+scripts. Add `&voice=on` to `studio.html?example=earth` for prepared narration and
+phrase captions, or supply local takes through the Voice inspector.
 
 ## Studio and compatibility
 
-The normal Studio route opens the eight-scene Earth sample. **Try controls**
+The Earth route opens the eight-scene Earth sample. **Try controls**
 pauses the preview and enables the real app. Returning to editing preserves its
 live view. The timeline edits presentation tracks; saved .director files do not
 record globe interactions or persist its live settings.
@@ -98,13 +99,13 @@ Each Earth cursor clip includes a click gesture at 1.8 seconds. Its ring appears
 in Studio preview and video export, but this visual track does not execute the
 public Watch host actions or change the globe itself.
 
-The original examples remain available through the **Original Orbit example**
-and **Orbit example** links, using the example=orbit query parameter.
+Select `?example=orbit` in either app for the route dashboard. The default
+route opens [Marina Bay](marina-bay.md).
 Opening an existing project chooses its matching host from its semantic targets.
 Mixed Earth and Orbit targets are rejected rather than silently redirected.
 The original createSample() API still returns Orbit; createEarthSample() is additive.
 
-The local video renderer supports both controlled hosts. Earth video rendering
+The local video renderer supports all four controlled examples. Earth video rendering
 uses the initial globe view and the project's camera, cursor, captions and audio.
 It does not reconstruct live exploration performed before saving. Use silent
 export until narration takes have been attached; missing takes remain errors.

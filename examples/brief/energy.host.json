@@ -1,0 +1,10 @@
+{
+  "goal": "Use six scenes to teach a student to compare the sample cities’ clean energy share in Asia Pacific in 2000 and 2025. Explain what to keep fixed.",
+  "catalog": [
+    {"id": "earth.globe", "label": "Globe with a taller pillar for a larger clean energy share"},
+    {"id": "earth.detail", "label": "Panel with statistic, year and region controls"},
+    {"id": "earth.metric", "label": "Energy shows the share of electricity from clean sources"},
+    {"id": "earth.year", "label": "Year slider from 2000 to 2025"},
+    {"id": "earth.region", "label": "Region menu including Asia Pacific"}
+  ]
+}

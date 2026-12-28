@@ -23,6 +23,7 @@ class ReleaseCandidateTests(unittest.TestCase):
         self.assertEqual(video['status'],'implementation-candidate')
         self.assertEqual(video['delivery'],'local-cli')
         self.assertEqual(video['host'],'orbit-960x540')
+        self.assertEqual(set(video['supportedHosts']), {'sky', 'run', 'earth', 'orbit'})
         self.assertGreaterEqual(len(video['limits']),5)
         self.assertTrue((ROOT/video['docs']).is_file())
     def test_performance_summary_preserves_method_and_provenance(self):

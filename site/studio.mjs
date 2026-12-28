@@ -1,7 +1,12 @@
 import {createSample,createEarthSample,createProjectStore,createEvaluator,editProject,findClip,freshId,duration,sceneTimeline,locate,updateClip,moveClip,trimClip,splitClip,deleteClip,duplicateClip,reorderScene,proposeRetime,exportSubtitles,CAPTION_THEME,CURSOR_THEME} from './studio-sdk/index.js';
+import {showBrief} from './studio-brief.mjs';
+import {createBaySample} from './studio-sdk/bay.js';
+import {addPreview} from './bay/graphics.mjs';
+import {sampleShot, shotForScene} from './bay/shots.mjs';
+import {createBayApp} from './bay/game.mjs';
 import {createMediaBank,createTransport,saveProjectBundle,readProjectBundle,generateVoiceTake,createTakeAuditioner} from './studio-sdk/media.js';
 import {setAppearance,applyCaptionPreset,distributeCaptionWords,addKeyframe,updateKeyframe,deleteKeyframe,addGesture,addScene,deleteScene,addCaption,proposeCaptionImport,proposeVoiceReplacement,describeVoiceReplacementImpact,createTimelineSnapper,moveTimelineKeyframe,captionWordAnchors} from './studio-sdk/editing.js';
-import {createCanvas,TARGETS,drawWaveform} from './studio-view.mjs';
+import {createCanvas,TARGETS,drawWaveform,hostCheck,hostNames,catalogs,prepared,samples} from './studio-view.mjs';
 import {createEarthApp} from './earth.mjs';
 import {createSelectionTools} from './studio-selection.mjs';
 import {planVoiceMix,renderVoiceMix} from './studio-sdk/audio-export.js';
@@ -10,13 +15,31 @@ import {linkKeyframeToCaptionWord,detachTimingLink,detachCaptionTimingLinks,desc
 const $=id=>document.getElementById(id),copy=value=>JSON.parse(JSON.stringify(value)),seconds=ms=>(ms/1000).toFixed(2);
 const clock=ms=>{const n=Math.max(0,ms);return String(Math.floor(n/60000)).padStart(2,'0')+':'+(n/1000%60).toFixed(2).padStart(5,'0');};
 const names={camera:'Camera',cursor:'Cursor',voice:'Voiceover',captions:'Closed captions'};
-const earthTargets=[['earth.overview','Earth workspace'],['earth.globe','3D Earth'],['earth.globeFrame','Globe and zoom controls'],['earth.planet','Planet close-up'],['earth.detail','Control close-up'],['earth.zoomIn','Zoom in'],['earth.zoomOut','Zoom out'],['earth.metric','Statistic layers'],['earth.year','Year slider'],['earth.region','Region focus'],['earth.connections','Connections'],['earth.lighting','Day and night'],['earth.reset','Reset view']].map(([id,label])=>({id,label}));
-const samples=new Set(['voice.overview','voice.signal','voice.story']);
 const orbitMarkup=$('scene').innerHTML,orbitClass=$('scene').className;
-const initialProject=new URLSearchParams(location.search).get('example')==='orbit'?createSample():createEarthSample();
+const query=new URLSearchParams(location.search);
+function sampleProject(){
+  const kind=query.get('example'),voice=query.get('voice');
+  if(kind==='earth')return createEarthSample({narrated:voice==='on'});
+  if(kind==='orbit'){
+    const sample=createSample();
+    if(voice!=='off')return sample;
+    return editProject(sample,draft=>{
+      draft.assets=[];
+      for(const track of draft.tracks.filter(t=>t.kind==='voice'))for(const clip of track.clips)clip.assetId=null;
+    });
+  }
+  return createBaySample(kind==='run'?'run':'sky',{narrated:voice!=='off'});
+}
+function exampleUrl(kind,voice){
+  const params=new URLSearchParams();
+  if(kind!=='sky')params.set('example',kind);
+  if(voice)params.set('voice',voice);
+  return './studio.html'+(params.size?'?'+params:'');
+}
+const initialProject=sampleProject();
 const cleanups=[],urls=new Map(),dirtyFields=new Set(),inspectorSections=new Map();
 let store=createProjectStore(initialProject),selected={sceneId:initialProject.scenes[0].id,kind:'captions',clipId:null,keyId:null};
-let targets=TARGETS,hostKind=null,earthApp=null,trying=false;
+let targets=TARGETS,hostKind=null,app=null,trying=false;
 let time=0,scope='clip',viewZoom=1,reduced=matchMedia('(prefers-reduced-motion: reduce)').matches,cc=true,sound=false,loop=false;
 let disposed=false,busy=false,drag=null,recording=null,operation=null,transport,view,ready=false,paintRequest=null,lastExport=-1,dialogCleanup=null,fieldCommit=false;
 // Optional host adapter. No service is contacted or configured by this public fixture.
@@ -29,57 +52,78 @@ function on(node,type,callback,options){node.addEventListener(type,callback,opti
 function node(tag,text,parent){const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(parent)parent.append(n);return n;}
 function button(text,parent,callback,id){const n=node('button',text,parent);n.type='button';if(id)n.id=id;n.addEventListener('click',callback);return n;}
 function message(text,error=false){$('status').textContent=text;$('status').classList.toggle('error',error);}
-function hostCheck(p){
-  if(p.canvas.width!==960||p.canvas.height!==540)throw Error('This sample host uses a 960 × 540 application. Open this project in its matching host.');
-  const refs=createEvaluator(p).targets,earth=refs.some(id=>id.startsWith('earth.')),orbit=refs.some(id=>id.startsWith('orbit.'));
-  if(earth&&orbit)throw Error('Earth and Orbit focus targets belong to separate example applications. Your current project is unchanged.');
-  const kind=earth?'earth':orbit?'orbit':p.id==='earth-studio'?'earth':'orbit';
-  const approved=new Set((kind==='earth'?earthTargets:TARGETS).map(t=>t.id));
-  for(const target of refs)if(!approved.has(target))throw Error('This host does not expose the focus “'+target+'”. Your current project is unchanged.');
-  for(const a of p.assets)if(a.source==='sample'&&!samples.has(a.sample))throw Error('This project needs a prepared voice that this host does not provide.');
-  return kind;
+function stageLabel(kind){
+  const label=kind==='orbit'?'DOM':hostNames[kind].toUpperCase();
+  $('stage-label').textContent='LIVE '+label+(trying?' · YOUR CONTROLS':' · EDITABLE');
 }
-// The application owns its live state. Preview only directs attention to its controls.
 function mountHost(p){
   const kind=hostCheck(p);
   if(trying)setTrying(false,{focus:false});
   if(kind===hostKind&&view)return;
-  view?.destroy();earthApp?.destroy();earthApp=null;
-  const root=$('scene');root.className=orbitClass;root.innerHTML=orbitMarkup;root.inert=true;
-  if(kind==='earth'){
-    earthApp=createEarthApp({root,interactive:false,onChange:()=>message('Earth updated. Your timeline and saved project are unchanged.')});
-    earthApp.setReducedMotion(reduced);
-    targets=earthTargets.map(t=>({...t,element:earthApp.targets[t.id]}));
-  }else targets=TARGETS;
-  hostKind=kind;$('studio').dataset.host=kind;
-  $('try-controls').hidden=kind!=='earth';
-  $('example-switch').textContent=kind==='earth'?'Orbit example ↗':'Earth example ↗';
-  $('example-switch').href=kind==='earth'?'./studio.html?example=orbit':'./studio.html';
-  $('stage-label').textContent=kind==='earth'?'LIVE EARTH · EDITABLE':'LIVE DOM · EDITABLE';
+  view?.destroy();app?.destroy();app=null;
+  const root=$('scene');
+  root.inert=true;
+  if(kind==='sky'||kind==='run'){
+    root.replaceChildren();root.className='bay-app';
+    app=createBayApp({root,kind,interactive:false});
+  }else{
+    root.className=orbitClass;root.innerHTML=orbitMarkup;
+    if(kind==='earth')app=createEarthApp({root,interactive:false,onChange:()=>message('Earth updated. Your timeline and saved project are unchanged.')});
+  }
+  app?.setReducedMotion(reduced);
+  targets=app?catalogs[kind].map(t=>({...t,element:app.targets[t.id]})):TARGETS;
+  hostKind=kind;$('studio').dataset.host=kind;$('studio').dataset.hostName=hostNames[kind];
+  $('try-controls').hidden=!app;
+  const other={sky:'run',run:'sky',earth:'orbit',orbit:'earth'}[kind];
+  $('example-switch').textContent=hostNames[other]+' example ↗';
+  $('example-switch').href=exampleUrl(other);
+  stageLabel(kind);
   view=createCanvas({stage:$('stage'),scene:root,overlay:$('stage-overlays'),caption:$('caption-overlay'),cursor:$('cursor-layer'),handles:$('edit-handles'),targets,onInvalidate:()=>{if(!ready||disposed||paintRequest!==null)return;paintRequest=requestAnimationFrame(()=>{paintRequest=null;draw();});}});
 }
 function setTrying(value,{focus=true}={}){
-  if(value&&!earthApp)return;
-  if(value)stop();trying=value;earthApp?.setInteractive(value);
-  $('scene').classList.toggle('earth-live',value);
+  if(value&&!app)return;
+  if(value)stop();
+  trying=value;
+  $('scene').classList.toggle('earth-live',value&&hostKind==='earth');
+  $('scene').classList.toggle('bay-live',value&&(hostKind==='sky'||hostKind==='run'));
   $('studio').classList.toggle('trying-controls',value);$('stage-overlays').hidden=value;
+  app?.setInteractive(value);
+  $('scene').inert=!value;
   $('try-controls').textContent=value?'Back to editing':'Try controls';$('try-controls').setAttribute('aria-pressed',String(value));
   $('canvas-zoom').disabled=value;
   if(value)$('canvas-picker').hidden=true;
-  $('stage-label').textContent=value?'LIVE EARTH · YOUR CONTROLS':hostKind==='earth'?'LIVE EARTH · EDITABLE':'LIVE DOM · EDITABLE';
-  $('canvas-help').textContent=value?'Change a layer, drag the globe, or try the year slider. Escape returns to editing.':'Select a clip below to edit captions, voice, cursor, or camera.';
+  stageLabel(hostKind);
+  const help={earth:'Change a layer, drag the globe, or try the year slider.',sky:'Explore the skyline and choose a landmark.',run:'Pilot the boat through the gates.'};
+  $('canvas-help').textContent=value?help[hostKind]+' Escape returns to editing.':'Select a clip below to edit captions, voice, cursor, or camera.';
   if(ready)draw();
-  if(focus)$('try-controls').focus({preventScroll:true});
-  if(value)message('Try the Earth controls. Preview is paused; these changes stay in this tab.');
+  if(focus){
+    if(value&&app?.focus)app.focus();
+    else{
+      const back=$('try-controls');
+      back.focus({preventScroll:true});
+      // A fixed mobile exit can be used even after scrolling below the game.
+      if(!value&&(hostKind==='sky'||hostKind==='run')&&matchMedia('(max-width: 800px)').matches){
+        const r=back.getBoundingClientRect();
+        if(!back.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)))back.scrollIntoView({block:'center'});
+      }
+    }
+  }
+  if(value)message('Try the '+hostNames[hostKind]+' controls. Preview is paused and your project stays unchanged.');
 }
 function makeBank(){return createMediaBank({resolveSample:id=>{if(!samples.has(id))throw Error('Unapproved prepared voice.');return new URL('./assets/'+id+'.mp3',location.href).href;}});}
 let bank=makeBank();
+// Previous timelines retain their decoded local takes for undo, even when this draft has no assets.
+function newAudioId(){
+  let id=freshId(project(),'audio');
+  for(let n=1;bank.get(id);n++)id=freshId(project(),'audio.'+n);
+  return id;
+}
 function makeTransport(){return createTransport({bank,onFrame:at=>{time=at;draw();},onState:s=>{
   if(disposed)return;const previous=$('studio').dataset.playback,running=s.state==='playing'||s.state==='preparing';$('studio').classList.toggle('previewing',running);$('studio').dataset.playback=s.state;
   $('play').textContent=running?'Ⅱ':'▶';$('play').setAttribute('aria-label',running?'Pause preview':'Play preview');$('play').disabled=s.state==='preparing';
   if(s.error)message(s.error,true);
-  else if(s.state==='preparing')message(s.audible?'Preparing selected voice takes…':'Preparing preview…');
-  else if(s.state==='playing')message(s.audible?'Playing with voiceover.':'Playing silently.');
+  else if(s.state==='preparing')message(s.audible&&$('studio').dataset.voice!=='none'?'Preparing selected voice takes…':'Preparing preview…');
+  else if(s.state==='playing')message(s.audible&&$('studio').dataset.voice!=='none'?'Playing with voiceover.':'Playing silently.');
   else if(s.state==='paused'&&(previous==='playing'||previous==='preparing'))message('Preview paused.');
 }});}
 function stop(){activeAudition?.stop();if(transport)time=transport.pause();if(ready)draw();}
@@ -97,9 +141,40 @@ function normalizeSelection(){
   if(!found||found.clip.sceneId!==selected.sceneId||found.track.kind!==selected.kind||(found.track.kind==='captions'&&found.track.id!==project().captionTrack)){const tracks=project().tracks.filter(t=>t.kind===selected.kind&&(t.kind!=='captions'||t.id===project().captionTrack));found=tracks.map(track=>({track,clip:track.clips.find(c=>c.sceneId===selected.sceneId)})).find(x=>x.clip);selected.clipId=found?.clip.id||null;}
   if(!found?.clip.keys?.some(k=>k.id===selected.keyId))selected.keyId=found?.clip.keys?.[0]?.id||null;
 }
-function refresh(){normalizeSelection();renderScenes();renderTimeline();if(!fieldCommit)renderInspector();else refreshTimingHints();$('project-title').value=project().title;const s=store.snapshot();$('undo').disabled=!s.canUndo;$('redo').disabled=!s.canRedo;$('revision').textContent='Revision '+s.revision+(lastExport===s.revision?' · exported':' · in this tab');$('seek').max=String(duration(project())/1000);draw();}
-function commit(next,label='Edit project',expected=revision()){
-  hostCheck(next);stop();const at=time;store.commit(next,label,expected);loop=false;$('loop').setAttribute('aria-pressed','false');transport.load(project());transport.setSound(sound);transport.seek(Math.min(at,duration(project())));dirtyFields.clear();refresh();message(label+(store.snapshot().canUndo?' · undo available.':' · previous history is unavailable.')+' Save project to keep your work.');
+function refresh(){
+  const narrated=project().assets.some(asset=>asset.source==='sample'&&prepared[hostKind].includes(asset.sample));
+  $('voice-example').textContent=(narrated?'Text-only ':'Narrated ')+hostNames[hostKind]+' ↗';
+  $('voice-example').href=exampleUrl(hostKind,narrated?'off':'on');
+  const clips=project().tracks.filter(t=>t.kind==='voice'&&t.enabled).flatMap(t=>t.clips.filter(c=>c.gain>0));
+  $('studio').dataset.voice=clips.length&&clips.every(c=>c.assetId)?'ready':clips.some(c=>c.assetId)?'partial':'none';
+  normalizeSelection();renderScenes();renderTimeline();if(!fieldCommit)renderInspector();else refreshTimingHints();$('project-title').value=project().title;const s=store.snapshot();$('undo').disabled=!s.canUndo;$('redo').disabled=!s.canRedo;$('revision').textContent='Revision '+s.revision+(lastExport===s.revision?' · exported':' · in this tab');$('seek').max=String(duration(project())/1000);draw();
+}
+function commit(next,label='Edit project',expected=revision(),{start=false}={}){
+  hostCheck(next);stop();const at=start?0:time;const result=store.commit(next,label,expected);
+  if(start){
+    if(result.revision===expected)throw Error('This draft is already on the timeline.');
+    selectionTools.clear();scope='clip';
+    selected={sceneId:next.scenes[0].id,kind:'captions',clipId:null,keyId:null};
+    $('timeline-scroll').scrollLeft=$('scene-list').scrollLeft=$('inspector').scrollTop=0;
+    document.querySelector('.scene-panel').scrollTop=0;
+  }
+  loop=false;$('loop').setAttribute('aria-pressed','false');transport.load(project());transport.setSound(sound);transport.seek(Math.min(at,duration(project())));dirtyFields.clear();refresh();message(label+(store.snapshot().canUndo?' · undo available.':' · previous history is unavailable.')+' Save project to keep your work.');
+}
+function agentDraft(){
+  if($('dialog').open||!ensure()||$('dialog').open)return;
+  stop();$('agent-draft').focus({preventScroll:true});
+  const origin=revision(),host=hostKind;
+  dialogCleanup=showBrief({host,name:hostNames[host],catalog:targets.map(({id,label})=>({id,label})),modal,closeDialog,download,
+    assertCurrent(){
+      if(disposed||busy||recording||dirtyFields.size||revision()!==origin||hostKind!==host)
+        throw Error('The project changed. Close this dialog and reopen Agent draft.');
+    },
+    apply(next){
+      if(project().tracks.some(track=>track.locked))throw Error('Unlock the tracks before replacing this timeline.');
+      if(hostCheck(next)!==host)throw Error('The draft needs a different example.');
+      commit(next,'Applied agent draft',origin,{start:true});
+    },
+  });
 }
 // History restores project data, not stale absolute positions from a different scene order.
 function restoreHistory(command){
@@ -157,18 +232,47 @@ function selectTimelineKey(clipId,keyId){
 }
 function draw(override=project()){
   if(!ready||disposed)return;
+  const at=locate(override,time);
   try{
     if(trying)view.showApplication();
-    else{if(!view.render(override,time,{reducedMotion:reduced,captions:cc,zoom:viewZoom})){transport.pause();return;}let found;try{found=findClip(override,selected.clipId);}catch{}view.showHandles(transport.inspect().state==='playing'||selectionTools?.size>1?null:found?.clip,selected.keyId);}
+    else{
+      // The same playhead drives the 3D shot and the overlaid camera, pointer and captions.
+      const playing = transport.inspect().state === 'playing';
+      app?.showShot?.(shotForScene(hostKind, override, at.scene.id) ?? at.scene.id, at.timeMs, at.scene.durationMs, playing);
+      if(!view.render(override,time,{reducedMotion:reduced,captions:cc,zoom:viewZoom})){transport.pause();return;}
+      let found;try{found=findClip(override,selected.clipId);}catch{}
+      view.showHandles(playing||selectionTools?.size>1?null:found?.clip,selected.keyId);
+    }
   }
   catch(error){transport.pause();message(error.message,true);}
   $('timecode').textContent=clock(time)+' / '+clock(duration(project()));$('seek').value=String(time/1000);$('playhead').style.left=(135+time/1000*Number($('timeline-zoom').value))+'px';
-  const at=locate(project(),time),index=project().scenes.findIndex(s=>s.id===at.scene.id);$('scene-name').textContent=String(index+1).padStart(2,'0')+' / '+at.scene.title;
+  const index=override.scenes.findIndex(s=>s.id===at.scene.id);$('scene-name').textContent=String(index+1).padStart(2,'0')+' / '+at.scene.title;
   $('motion').textContent=reduced?'Motion off':'Motion on';$('motion').setAttribute('aria-pressed',String(reduced));$('captions').setAttribute('aria-pressed',String(cc));
 }
-function renderScenes(){
-  const list=$('scene-list');list.replaceChildren();$('scene-count').textContent=project().scenes.length+' scenes';
-  project().scenes.forEach((s,i)=>{const li=node('li',undefined,list),b=button('',li,()=>selectScene(s.id));b.className='scene-card';b.dataset.scene=s.id;b.setAttribute('aria-label',s.title+', '+seconds(s.durationMs)+' seconds');if(s.id===selected.sceneId)b.setAttribute('aria-current','step');node('div',undefined,b).className='scene-art';const title=node('div',undefined,b);title.className='scene-title';node('b',String(i+1).padStart(2,'0'),title);node('span',s.title,title);node('small',seconds(s.durationMs)+'s',b).className='scene-duration';});
+function renderScenes() {
+  const list = $('scene-list');
+  list.replaceChildren();
+  $('scene-count').textContent = project().scenes.length + ' scenes';
+  project().scenes.forEach((s, i) => {
+    const li = node('li', undefined, list);
+    const card = button('', li, () => selectScene(s.id));
+    card.className = 'scene-card';
+    card.dataset.scene = s.id;
+    card.setAttribute('aria-label', s.title + ', ' + seconds(s.durationMs) + ' seconds');
+    if (s.id === selected.sceneId) card.setAttribute('aria-current', 'step');
+    const art = node('div', undefined, card);
+    art.className = 'scene-art';
+    const shot = shotForScene(hostKind, project(), s.id);
+    if (shot) {
+      const pose = sampleShot(hostKind, shot, s.durationMs * .74, s.durationMs);
+      addPreview(art, hostKind, pose, shot);
+    }
+    const title = node('div', undefined, card);
+    title.className = 'scene-title';
+    node('b', String(i + 1).padStart(2, '0'), title);
+    node('span', s.title, title);
+    node('small', seconds(s.durationMs) + 's', card).className = 'scene-duration';
+  });
 }
 function renderTimeline(){
   const scale=Number($('timeline-zoom').value),total=duration(project()),ruler=$('ruler'),lanes=$('lanes'),offsets=new Map(sceneTimeline(project()).map(s=>[s.id,s.startMs]));
@@ -236,8 +340,8 @@ function renderInspector(){
   // Queued toggle events from detached nodes must not overwrite the new controls.
   for(const detail of p.querySelectorAll(':scope > details[data-section]'))inspectorSections.set(detail.dataset.section,detail.open);
   p.replaceChildren();normalizeSelection();if(selectionTools?.renderInspector(p)){p.scrollTop=Math.min(scroll,p.scrollHeight);return;}const found=selectedClip();
-  document.querySelectorAll('[data-kind]').forEach(b=>{if(b.tagName==='BUTTON')b.setAttribute('aria-pressed',String(b.dataset.kind===selected.kind));});
-  node('span',names[selected.kind],p).className='eyebrow';node('h2',selected.kind==='captions'?'Make every word clear.':selected.kind==='voice'?'Give the story a voice.':selected.kind==='cursor'?'Lead the eye.':'Frame the moment.',p);
+  document.querySelectorAll('.inspector-tabs [data-kind]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.kind===selected.kind)));
+  node('h2', {captions:'Captions', voice:'Voiceover', cursor:'Cursor path', camera:'Camera framing'}[selected.kind], p);
   node('div',scene().title,p).className='context';
   if(!found){node('p','No '+names[selected.kind].toLowerCase()+' clip in this scene.',p).className='empty';if(selected.kind==='captions')button('Add caption',p,()=>act(()=>{const r=addCaption(project(),selected.sceneId);selected.clipId=r.clipId;commit(r.value,'Add caption');}),'add-caption');if(selected.kind==='voice')button('Add voiceover',p,()=>act(()=>{const id=freshId(project(),'voice');const q=editProject(project(),d=>{const t=d.tracks.find(t=>t.kind==='voice');t.clips.push({id,sceneId:selected.sceneId,startMs:0,durationMs:scene().durationMs,assetId:null,sourceInMs:0,script:'',gain:1,fadeInMs:0,fadeOutMs:0});});selected.clipId=id;commit(q,'Add voiceover');}),'add-voice');return;}
   const {track,clip}=found;if(track.locked)node('p','This track is locked. Unlock it on the timeline to edit.',p).className='warning';
@@ -324,7 +428,7 @@ function voiceInspector(p,track,clip){
         ['Cancel',closeDialog],['Generate',()=>{closeDialog();void runAsync(async signal=>{
           if(revision()!==origin||voiceProvider!==provider)throw Error('The project or voice service changed. Review generation again.');
           const take=await generateVoiceTake(provider,request,{signal});
-          const asset=await bank.ingest(freshId(project(),'audio'),request.voiceId+' · '+request.style,take.mime.split(';')[0],take.bytes,{signal});
+          const asset=await bank.ingest(newAudioId(),request.voiceId+' · '+request.style,take.mime.split(';')[0],take.bytes,{signal});
           if(revision()!==origin||voiceProvider!==provider){bank.remove(asset.id);throw Error('The project or voice service changed during generation. The late take was not applied.');}
           offerTake(clip.id,asset,origin);
         });}]
@@ -462,7 +566,7 @@ async function runAsync(work){if(!ensure())return;busy=true;stop();const control
 function download(content,name,type){const blob=content instanceof Blob?content:new Blob([content],{type}),url=URL.createObjectURL(blob),link=node('a');link.href=url;link.download=name;document.body.append(link);link.click();link.remove();const timer=setTimeout(()=>{URL.revokeObjectURL(url);urls.delete(url);},3000);urls.set(url,timer);}
 async function importAudio(file){const item=selectedClip();if(!item||item.track.kind!=='voice'){message('Select a voiceover clip first.',true);return;}
   const origin=revision(),clipId=item.clip.id;
-  await runAsync(async signal=>{if(file.size>8*1024*1024)throw Error('Choose an audio file smaller than 8 MiB.');const mime=(file.type||(/\.wav$/i.test(file.name)?'audio/wav':/\.mp3$/i.test(file.name)?'audio/mpeg':'')).split(';')[0];const asset=await bank.ingest(freshId(project(),'audio'),file.name,mime,await file.arrayBuffer(),{signal});if(revision()!==origin){bank.remove(asset.id);throw Error('The project changed while the take was loading. Nothing was replaced.');}offerTake(clipId,asset,origin,$('import-audio'));});
+  await runAsync(async signal=>{if(file.size>8*1024*1024)throw Error('Choose an audio file smaller than 8 MiB.');const mime=(file.type||(/\.wav$/i.test(file.name)?'audio/wav':/\.mp3$/i.test(file.name)?'audio/mpeg':'')).split(';')[0];const asset=await bank.ingest(newAudioId(),file.name,mime,await file.arrayBuffer(),{signal});if(revision()!==origin){bank.remove(asset.id);throw Error('The project changed while the take was loading. Nothing was replaced.');}offerTake(clipId,asset,origin,$('import-audio'));});
 }
 async function startRecording(clipId){
   if(!ensure())return;if(!navigator.mediaDevices?.getUserMedia||typeof MediaRecorder==='undefined'){message('Recording is unavailable here. Import an audio file instead.',true);return;}
@@ -550,18 +654,20 @@ function setup(){
     selectSingle:selectClip,time:()=>time,resetLoop:()=>{loop=false;transport.setLoop(null);$('loop').setAttribute('aria-pressed','false');}});
   ready=true;refresh();$('studio').dataset.ready='true';
   on($('try-controls'),'click',()=>{if(trying)setTrying(false);else if(ensure())setTrying(true);});
-  on($('example-switch'),'click',event=>{
+  on($('agent-draft'),'click',agentDraft);
+  for(const link of [$('example-switch'),$('voice-example')])on(link,'click',event=>{
     if(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
-    event.preventDefault();if(!ensure())return;
-    const destination=$('example-switch').href,label=hostKind==='earth'?'Orbit':'Earth';
+    event.preventDefault();if($('dialog').open||!ensure()||$('dialog').open)return;
+    stop();
+    const destination=link.href,label=link.textContent.replace(/( example)? ↗$/u,'');
     modal('Open the '+label+' example?',body=>node('p','This opens a fresh example and leaves your current draft. Save your project before switching.',body),[['Cancel',closeDialog],['Open '+label+' example',()=>location.assign(destination),true]]);
   });
   for(const b of document.querySelectorAll('.inspector-tabs button'))on(b,'click',()=>selectKind(b.dataset.kind));
   on($('project-title'),'input',()=>{stop();dirtyFields.add($('project-title'));});on($('project-title'),'change',()=>{try{dirtyFields.delete($('project-title'));commit(editProject(project(),p=>{p.title=$('project-title').value;}),'Rename project');}catch(e){dirtyFields.add($('project-title'));message(e.message,true);}});
   on($('play'),'click',()=>play());on($('preview-tour'),'click',()=>play(true));on($('stop'),'click',()=>{stop();message('Preview stopped. Your application and draft were not reset.');});on($('restart'),'click',()=>act(()=>seek(0)));
   on($('seek'),'input',()=>{if(flush())seek(Number($('seek').value)*1000);});
-  on($('sound'),'click',()=>act(()=>{sound=!sound;transport.setSound(sound);$('sound').textContent=sound?'Sound on':'Sound off';$('sound').setAttribute('aria-pressed',String(sound));message(sound?'Sound enabled. Play prepares the selected takes.':'Silent preview.');}));
-  on($('captions'),'click',()=>{cc=!cc;draw();});on($('motion'),'click',()=>{reduced=!reduced;earthApp?.setReducedMotion(reduced);draw();});on($('canvas-zoom'),'change',()=>{viewZoom=Number($('canvas-zoom').value);draw();});
+  on($('sound'),'click',()=>act(()=>{sound=!sound;transport.setSound(sound);$('sound').textContent=sound?'Sound on':'Sound off';$('sound').setAttribute('aria-pressed',String(sound));message(!sound?'Silent preview.':$('studio').dataset.voice==='none'?'No audible takes on this timeline. Add a take in Voice.':'Sound enabled. Play prepares the selected takes.');}));
+  on($('captions'),'click',()=>{cc=!cc;draw();});on($('motion'),'click',()=>{reduced=!reduced;app?.setReducedMotion(reduced);draw();});on($('canvas-zoom'),'change',()=>{viewZoom=Number($('canvas-zoom').value);draw();});
   on($('loop'),'click',()=>act(()=>{const range=selectionTools.bounds();loop=!loop;transport.setLoop(loop?{startMs:range.startMs,endMs:range.endMs}:null);$('loop').setAttribute('aria-pressed',String(loop));}));
   for(const command of ['undo','redo'])on($(command),'click',()=>act(()=>restoreHistory(command)));
   on($('add-scene'),'click',()=>act(()=>modal('Choose the new scene’s focus',body=>{for(const target of targets)button(target.label,body,()=>{try{const r=addScene(project(),{afterId:selected.sceneId,target:target.id,title:target.label});selectionTools?.clear();selected.sceneId=r.sceneId;selected.clipId=null;commit(r.value,'Add scene');seek(sceneTimeline(project()).find(s=>s.id===r.sceneId).startMs);closeDialog();}catch(e){message(e.message,true);}}).className='clip-list-item';},[['Cancel',closeDialog]])));
@@ -580,7 +686,11 @@ function setup(){
   on($('shortcuts'),'click',()=>modal('Editing shortcuts',body=>node('p','Shift/Ctrl/Cmd-click timeline clips to select several, or use the checkbox Clip list. Left/Right on a selected group nudges 10 ms (Shift: 100 ms). Group moves have no ripple. Space: play or pause. S: split one selected clip. Delete: remove selected clip. Ctrl/Cmd+Z: undo. Ctrl/Cmd+Shift+Z: redo. Escape: cancel a drag, stop playback or close a dialog. On a timeline keyframe, Left/Right nudges 10 ms (Shift: 100 ms) and Delete removes only that key. Alt-drag bypasses magnetic and grid snapping. Shortcuts do not override text editing. Every operation also has a labeled button.',body),[['Close',closeDialog]]));
   on(document,'keydown',e=>{
     if(e.defaultPrevented||e.isComposing)return;
-    if(e.key==='Escape'){if(trying)setTrying(false);stop();if(recording)closeDialog();return;}
+    if(e.key==='Escape'){
+      if(trying&&$('scene').querySelector('dialog[open]'))return;
+      if(trying)setTrying(false);
+      stop();if(recording)closeDialog();return;
+    }
     const target=e.target instanceof Element?e.target:null;
     if(trying&&target?.closest('#scene'))return;
     if(target?.closest('input,textarea,select,[contenteditable]:not([contenteditable=false])')||$('dialog').open)return;
@@ -590,9 +700,10 @@ function setup(){
     else if(e.key.toLowerCase()==='s')$('split').click();else if(e.key==='Delete')$('delete-clip').click();
   });
   installDrags();
-  const preference=matchMedia('(prefers-reduced-motion: reduce)');on(preference,'change',event=>{reduced=event.matches;earthApp?.setReducedMotion(reduced);draw();});
+  if(query.get('draft')==='agent')agentDraft();
+  const preference=matchMedia('(prefers-reduced-motion: reduce)');on(preference,'change',event=>{reduced=event.matches;app?.setReducedMotion(reduced);draw();});
   on(document,'visibilitychange',()=>{if(document.hidden){stop();if(recording)closeDialog();}});
-  on(window,'pagehide',e=>{stop();operation?.abort();if(recording)closeDialog();if(e.persisted)return;selectionTools.destroy();closeDialog();disposed=true;cleanups.splice(0).forEach(off=>off());if(paintRequest!==null)cancelAnimationFrame(paintRequest);for(const [url,timer] of urls){clearTimeout(timer);URL.revokeObjectURL(url);}urls.clear();transport.destroy();view.destroy();earthApp?.destroy();void bank.destroy();});
+  on(window,'pagehide',e=>{stop();operation?.abort();if(recording)closeDialog();if(e.persisted)return;selectionTools.destroy();closeDialog();disposed=true;cleanups.splice(0).forEach(off=>off());if(paintRequest!==null)cancelAnimationFrame(paintRequest);for(const [url,timer] of urls){clearTimeout(timer);URL.revokeObjectURL(url);}urls.clear();transport.destroy();view.destroy();app?.destroy();void bank.destroy();});
 }
 function installDrags(){
   let cancelGesture=null,clickTimer=null;

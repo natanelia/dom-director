@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased · interactive product demos
+
+- Direct two 42-second Marina Bay walkthroughs, take the camera or steer the boat. Watch, Try and Guide share local 3D surfaces with separate practice state, prepared optional voice, captions and transcripts. Existing Earth and Orbit links and projects remain available.
+- Start a full draft in Studio or Agent lab with a [compact brief](docs/agent-brief.md). The offline command validates and builds a Watch Tour, editable project and subtitles. Review precedes use. No model service is connected.
+- Edit actual shot previews, switch between narration and scripts and render supported projects through the [local video exporter](docs/video-export.md).
+- Index immutable timeline data for repeat sampling. Guard coincident checkpoints, late media promises, unavailable audio seeks and the clipping of highlights.
+- Run the [bounded safety model](verification/effect-safety/README.md) and the [benchmark suite](performance/README.md). See the [delivery checklist](docs/product-reassessment.md) for the measured scope.
+
 ## 0.1.0-rc.0 — implementation candidate, 6 November 2026
 
 This version is a source/packed-tarball candidate. It has not been published to npm.

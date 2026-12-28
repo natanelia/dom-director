@@ -1,14 +1,15 @@
 // Local renderer only. This module is never included in the public Pages artifact.
-import {createSample, duration} from './studio-sdk/index.js';
+import {createSample, duration, locate, sceneTimeline} from './studio-sdk/index.js';
 import {createMediaBank, readProjectBundle, digest} from './studio-sdk/media.js';
 import {renderVoiceMix} from './studio-sdk/audio-export.js';
-import {createCanvas, TARGETS} from './studio-view.mjs';
+import {createCanvas, TARGETS, hostCheck, samples} from './studio-view.mjs';
+import {shotForScene} from './bay/shots.mjs';
+import {createBayApp} from './bay/game.mjs';
 import {createEarthApp} from './earth.mjs';
 
 const $ = id => document.getElementById(id);
 let targetDescriptors = TARGETS;
-const samples = new Set(['voice.overview', 'voice.signal', 'voice.story']);
-let project, bank, canvas, earth, mix, signature, options, closed = false;
+let project, bank, canvas, app, mix, signature, options, closed = false;
 function check(value, message) {if (!value) throw new Error(message);}
 function base64(bytes) {
   let text = '';
@@ -17,8 +18,35 @@ function base64(bytes) {
 }
 async function close() {
   if (closed) return;
-  closed = true; mix = null; canvas?.destroy(); earth?.destroy();
+  closed = true; mix = null; canvas?.destroy(); app?.destroy();
   await bank?.destroy();
+}
+// Use the same validated scene offsets as the canvas. Only explicitly
+// requested text from the exported interval can leave this page.
+function timedText(config, endMs) {
+  const scenes = sceneTimeline(project);
+  const chapters = [], cues = [];
+  function add(list, start, end, text) {
+    const left = Math.max(start, config.startMs), right = Math.min(end, endMs);
+    if (left < right) list.push({start: left - config.startMs, end: right - config.startMs, text});
+  }
+  if (config.chapters) {
+    for (const scene of scenes) add(chapters, scene.startMs, scene.endMs, scene.title);
+  }
+  let language = '';
+  if (config.subtitleTrack) {
+    const track = project.tracks.find(t => t.kind === 'captions' && t.id === project.captionTrack);
+    check(track?.enabled, 'Enable the selected caption track before exporting subtitles.');
+    language = track.language ?? 'und';
+    const offsets = new Map(scenes.map(scene => [scene.id, scene.startMs]));
+    for (const clip of track.clips) {
+      const start = offsets.get(clip.sceneId) + clip.startMs;
+      add(cues, start, start + clip.durationMs, clip.text);
+    }
+    check(cues.length, 'No captions intersect this export range.');
+    cues.sort((a, b) => a.start - b.start);
+  }
+  return {chapters, cues, language};
 }
 async function prepare(config) {
   check(!project && !closed, 'A renderer can prepare only one project.');
@@ -30,23 +58,23 @@ async function prepare(config) {
     check(response.ok, 'The local project could not be read.');
     ({project, media} = await readProjectBundle(await response.text()));
   }
-  check(project.canvas.width === 960 && project.canvas.height === 540, 'This renderer supports the controlled 960 × 540 Earth and Orbit examples only.');
-  const refs=project.tracks.flatMap(track=>track.clips.flatMap(clip=>clip.keys?.map(key=>key.target)||[]));
-  const isEarth=refs.some(id=>id.startsWith('earth.'))||(!refs.length&&project.id==='earth-studio');
-  if(isEarth){
-    check(!refs.some(id=>id.startsWith('orbit.')), 'A project cannot mix Earth and Orbit hosts.');
-    earth=createEarthApp({root:$('scene'),interactive:false});
-    targetDescriptors=Object.entries(earth.targets).map(([id,element])=>({id,element,label:id}));
+  const host = hostCheck(project);
+  if (host === 'earth') app = createEarthApp({root:$('scene'), interactive:false});
+  if (host === 'sky' || host === 'run') {
+    $('scene').className = 'bay-app';
+    $('scene').toggleAttribute('data-subtitle-space', Boolean(config.subtitleTrack));
+    // Always choose a single rendering path for a file. Throughput changes
+    // while encoding must never change the artwork midway through a shot.
+    app = createBayApp({root:$('scene'), kind:host, interactive:false, quality:'capture'});
+    app.setReducedMotion(config.reducedMotion);
   }
-  const targets=new Set(targetDescriptors.map(target=>target.id));
-  for (const track of project.tracks) for (const clip of track.clips)
-    for (const key of clip.keys || []) check(targets.has(key.target), 'The project needs a focus target this host does not provide.');
-  for (const asset of project.assets) if (asset.source === 'sample')
-    check(samples.has(asset.sample), 'The project needs a prepared voice this host does not provide.');
+  $('studio').dataset.host = host;
+  if (app) targetDescriptors = Object.entries(app.targets).map(([id,element]) => ({id,element,label:id}));
   check(Number.isInteger(config.startMs) && config.startMs >= 0, 'Invalid start time.');
   const endMs = config.endMs ?? duration(project);
   check(Number.isInteger(endMs) && config.startMs < endMs && endMs <= duration(project), 'Choose a nonempty range inside the project.');
   check(endMs - config.startMs <= 120000, 'Export at most two minutes at a time.');
+  const tracks = config.chapters || config.subtitleTrack ? timedText(config, endMs) : null;
   signature = JSON.stringify(project);
   const projectSha256 = await digest(new TextEncoder().encode(signature));
   bank = createMediaBank({resolveSample: id => {
@@ -64,14 +92,19 @@ async function prepare(config) {
     caption: $('caption-overlay'), cursor: $('cursor-layer'), handles: $('edit-handles'),targets:targetDescriptors});
   await document.fonts.ready;
   check($('scene').inert && $('stage').clientWidth === 960 && $('stage').clientHeight === 540, 'The render-only host did not initialize at its fixed composition size.');
-  const metadata = {host: isEarth ? 'earth' : 'orbit', projectSha256, startMs: config.startMs, endMs, projectDurationMs: duration(project),
+  const metadata = {host, projectSha256, startMs: config.startMs, endMs, projectDurationMs: duration(project),
     audio: mix ? {bytes: mix.wav.byteLength, sampleRate: mix.sampleRate, channels: mix.channels, peak: mix.peak,
       clippedSamples: mix.clippedSamples, clipCount: mix.clipCount} : null};
   await frame(config.startMs);
-  return metadata;
+  return {...metadata, tracks};
 }
 async function frame(timeMs) {
   check(canvas && !closed && Number.isFinite(timeMs) && timeMs >= 0 && timeMs <= duration(project), 'Invalid render frame.');
+  if (app?.showShot) {
+    const sample = locate(project, timeMs);
+    const shot = shotForScene($('studio').dataset.host, project, sample.scene.id);
+    app.showShot(shot ?? sample.scene.id, sample.timeMs, sample.scene.durationMs);
+  }
   const result = canvas.render(project, timeMs, {reducedMotion: options.reducedMotion, captions: options.captions, zoom: 1});
   check(result, 'The application canvas has no drawable area.');
   // Flush a real paint without starting a playback clock or executing application effects.

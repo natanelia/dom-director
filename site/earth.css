@@ -40,3 +40,55 @@
  /* 24px framing padding around these inset bounds restores the native view. */
  .earth-live .earth-detail-frame{inset:24px;width:auto;height:auto}
 }
+
+/* Only the live host adapts to its container. Studio keeps a 960 × 540 canvas. */
+.earth-live :is(.earth-topbar > *, .earth-headline, .earth-globe-caption, .earth-orbit-help, .earth-summary) {
+  opacity: var(--earth-label-opacity, 1);
+}
+.earth-live .earth-zoom button span:last-child { white-space: nowrap; }
+@media (min-width: 701px) {
+  .earth-live .earth-planet-frame { left: calc(27% - 137px); width: 46%; top: 22%; height: 47%; }
+  .earth-live .earth-control legend, .earth-live .earth-control > label,
+  .earth-live .earth-toggle, .earth-live .earth-region { font-size: 12px; }
+  .earth-live .earth-control { padding-bottom: 9px; margin-bottom: 9px; }
+  .earth-live .earth-toggle { min-height: 29px; }
+  .earth-live .earth-metrics button, .earth-live .earth-zoom button, .earth-live .earth-reset { font-size: 11px; }
+  .earth-live .earth-zoom button { width: 88px; }
+  .earth-live .earth-metrics button { padding: 9px 3px; }
+  .earth-live .earth-eyebrow, .earth-live .earth-layer-control b,
+  .earth-live .earth-control legend > span, .earth-live .earth-control label > span { font-size: 10px; }
+  .earth-live .earth-range-labels, .earth-live .earth-footer { font-size: 9px; }
+  .earth-live .earth-region { height: 34px; }
+  .earth-live .earth-controls-heading { padding-bottom: 12px; }
+  .earth-live .earth-year { height: 21px; }
+  .earth-live .earth-detail-frame { left: 42%; top: 19%; width: 51%; height: 62%; }
+}
+@media (max-width: 700px) {
+  .earth-app.earth-live { min-height: 656px; }
+  .earth-live .earth-topbar { height: 38px; padding-inline: 13px; }
+  .earth-live .earth-brand strong { font-size: 13px; }
+  .earth-live .earth-brand-icon { font-size: 24px; }
+  .earth-live .earth-workspace {
+    min-height: 0; height: calc(100% - 64px); padding: 8px;
+    grid-template-rows: minmax(0,1fr) 260px; gap: 8px;
+  }
+  .earth-live .earth-headline { padding: 10px 12px 0; }
+  .earth-live .earth-headline h2 { font-size: 16px; }
+  .earth-live .earth-headline .earth-eyebrow, .earth-live .earth-controls-heading,
+  .earth-live .earth-summary-detail, .earth-live .earth-control :is(label,legend) > span,
+  .earth-live .earth-toggle b { display: none; }
+  .earth-live .earth-globe-caption { top: 26px; left: 12px; }
+  .earth-live .earth-zoom { padding: 3px; bottom: 18px; right: 7px; }
+  .earth-live .earth-zoom button { width: 40px; height: 40px; justify-content: center; }
+  .earth-live .earth-zoom button span:last-child { display: none; }
+  .earth-live .earth-zoom-value { line-height: 16px; }
+  .earth-live .earth-summary { padding: 7px 12px; }
+  .earth-live .earth-summary strong { font-size: 18px; }
+  .earth-live .earth-controls { padding: 10px; gap: 8px 13px; grid-template-rows: 64px 72px 40px 38px; }
+  .earth-live .earth-control { padding: 0; margin: 0; border-bottom: none; }
+  .earth-live .earth-control legend, .earth-live .earth-control > label { min-height: 18px; margin-bottom: 4px; }
+  .earth-live .earth-toggle { font-size: 12px; gap: 4px; }
+  .earth-live .earth-year-value { font-size: 12px; }
+  .earth-live .earth-reset { min-height: 38px; padding: 6px; }
+  .earth-live .earth-footer { height: 26px; padding-inline: 12px; }
+}

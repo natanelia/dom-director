@@ -76,11 +76,35 @@ class PublicSDKTests(unittest.TestCase):
         self.assertEqual(self.page.evaluate('testAudio.length'),1)
         self.assertLess(self.position(),11)
     def test_camera_animates_without_changing_scene_layout(self):
+        chapter=self.page.locator('.chapter-button[data-scene="signal"]')
+        chapter.scroll_into_view_if_needed()
         before=self.page.locator('#scene').evaluate('el=>[el.offsetWidth,el.offsetHeight]')
-        self.page.locator('[data-scene="signal"]').click();self.page.wait_for_timeout(200)
-        first=self.page.locator('#scene').evaluate('el=>el.style.transform');self.page.wait_for_timeout(500)
-        second=self.page.locator('#scene').evaluate('el=>el.style.transform')
-        self.assertNotEqual(first,second);self.assertEqual(before,self.page.locator('#scene').evaluate('el=>[el.offsetWidth,el.offsetHeight]'))
+        # The chapter handler sets the initial transform synchronously. Capture
+        # it on the same click, then let the frame observer record the endpoint
+        # before returning, even when WebKit is slow to paint the first frame.
+        chapter.evaluate("""chapter => {
+          const scene = document.querySelector('#scene'), stage = document.querySelector('#stage');
+          const seek = document.querySelector('#seek');
+          const pan = window.cameraPan = {frames: [], done: false};
+          function sample() {
+            if (stage.dataset.scene === 'signal') {
+              pan.frames.push([+seek.value, scene.style.transform, [scene.offsetWidth, scene.offsetHeight]]);
+              if (+seek.value >= 8.2) {
+                pan.done = true;
+                return;
+              }
+            }
+            requestAnimationFrame(sample);
+          }
+          chapter.addEventListener('click', sample, {once: true});
+        }""")
+        chapter.click()
+        self.page.wait_for_function("cameraPan.done")
+        frames = self.page.evaluate('cameraPan.frames')
+        self.assertGreaterEqual(len({transform for _, transform, _ in frames}), 3, frames)
+        for _, _, size in frames:
+            self.assertEqual(size, before)
+        self.assertEqual(before, self.page.locator('#scene').evaluate('el=>[el.offsetWidth,el.offsetHeight]'))
         self.assertEqual(self.page.locator('#flag-count').inner_text(),'01')
     def test_cursor_remains_visible_through_actual_orbit_camera_pans(self):
         script=json.loads(self.page.locator('#script-json').text_content())
@@ -92,8 +116,8 @@ class PublicSDKTests(unittest.TestCase):
         self.page.locator('#stage').scroll_into_view_if_needed()
 
         def sample(scene_id,local_ms):
-            # The public scrubber has a 10 ms step; round upward so a scene's
-            # first sample cannot accidentally land in its preceding scene.
+            # Sample on 10 ms boundaries. Round up so the first sample
+            # cannot accidentally land in the preceding scene.
             at=math.ceil((scenes[scene_id]['startMs']+local_ms)/10)*10
             cue=[cue for cue in scenes[scene_id]['cues'] if cue['kind']=='cursor' and cue['at']<=local_ms][-1]
             frame=self.page.locator('#seek').evaluate('''(field, {at,target}) => {
@@ -191,6 +215,10 @@ class PublicSDKTests(unittest.TestCase):
         self.assertGreaterEqual(len({frame['camera'] for frame in playback['frames']}),3,playback)
         early=[frame for frame in playback['frames'] if frame['cue']=='cursor.travel.story']
         self.assertGreater(len(early),2,playback)
+        arrivals=[frame for frame in playback['frames'] if frame['cue']=='cursor.story']
+        self.assertTrue(arrivals,playback)
+        self.assertGreaterEqual(arrivals[0]['timeMs']-story['startMs'],cursor_at-.5,
+                                'The range input still showed travel after the pointer arrived.')
         self.assertTrue(any(frame['camera']!=early[0]['camera'] and distance(early[0],frame)>1
                             for frame in early[1:]),
                         'Live playback kept the cursor still while the camera was panning: '+str(early))
@@ -251,8 +279,15 @@ class PublicSDKTests(unittest.TestCase):
         self.assertEqual(self.page.locator('#stage').get_attribute('data-reduced-motion'),'true')
         self.page.keyboard.press('Escape');self.assertEqual(self.page.locator('#stage').get_attribute('data-state'),'paused')
     def test_canonical_export_and_transcript_remain_accessible(self):
-        self.page.locator('#script-open').click();script=json.loads(self.page.locator('#script-json').inner_text())
-        self.assertEqual(script['schemaVersion'],'0.1.0-draft.1');self.assertEqual(len(script['scenes']),6)
+        self.page.locator('#script-open').press('Enter')
+        panel = self.page.get_by_role('region', name='Tour JSON', exact=True)
+        self.page.locator('#download-script').press('Tab')
+        self.assertTrue(panel.evaluate('el => el === document.activeElement'))
+        self.page.keyboard.press('PageDown')
+        self.page.wait_for_function("document.querySelector('#script-json').scrollTop > 0")
+        script = json.loads(panel.inner_text())
+        self.assertEqual(script['schemaVersion'], '0.1.0-draft.1')
+        self.assertEqual(len(script['scenes']), 6)
         self.page.keyboard.press('Escape');self.assertTrue(self.page.locator('#script-open').evaluate('el=>el===document.activeElement'))
         self.page.locator('#transcript-toggle').click();self.assertEqual(self.page.locator('#transcript button').count(),6)
     def test_persisted_navigation_keeps_orbit_paused_and_usable(self):

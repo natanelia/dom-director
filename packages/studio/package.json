@@ -34,6 +34,10 @@
     "./caption-search": {
       "types": "./src/caption-search.d.ts",
       "import": "./src/caption-search.js"
+    },
+    "./brief": {
+      "types": "./src/brief.d.ts",
+      "import": "./src/brief.js"
     }
   },
   "peerDependencies": {

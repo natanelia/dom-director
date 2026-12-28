@@ -4,7 +4,7 @@
 def audit_earth(case, audit, axe_path):
     page = case.page
     page.set_viewport_size({'width': 1440, 'height': 1000})
-    page.goto(case.url)
+    page.goto(case.url + '?example=earth')
     page.wait_for_function("document.querySelector('#studio')?.dataset.ready==='true' && document.querySelector('#studio').dataset.host==='earth'")
     page.emulate_media(reduced_motion='reduce')
     page.add_script_tag(path=str(axe_path))
@@ -22,7 +22,7 @@ def audit_earth(case, audit, axe_path):
     assert page.locator('#try-controls').evaluate('el=>el===document.activeElement')
 
     page.set_viewport_size({'width': 1440, 'height': 1100})
-    page.goto(case.url.removesuffix('studio.html'))
+    page.goto(case.url.removesuffix('studio.html') + '?example=earth')
     page.wait_for_function("document.querySelector('#stage')?.dataset.runtime==='sdk' && !!document.querySelector('canvas.earth-globe')")
     assert page.locator('#stage').get_attribute('data-mode') == 'watch'
     page.add_script_tag(path=str(axe_path))

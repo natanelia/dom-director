@@ -31,11 +31,14 @@ jobs:
           ln -s ../../packages/core node_modules/@dom-director/core
           node --check site/app.mjs
           node --check site/app-entry.mjs
+          node --check site/bay-demo.mjs
+          node --check site/player-view.mjs
           node --check site/earth-demo.mjs
           node --check site/earth.mjs
           node --check site/agent.mjs
           node --test site-tests/model.test.mjs
           python3 site-tests/build_test.py
+          python3 site-tests/preview_test.py
       - name: Build allowlisted public site with prepared audio
         run: |
           bash tools/install_site_tools.sh
@@ -49,4 +52,14 @@ jobs:
           BROWSER_ENGINE: ${{ matrix.browser }}
         run: |
           python3 site-tests/browser_test.py
+          python3 site-tests/bay_browser_test.py
           python3 site-tests/storyboard_test.py
+      - name: Exercise real shaders with a virtual display in Firefox
+        if: matrix.browser == 'firefox'
+        env:
+          BROWSER_ENGINE: firefox
+          BAY_TEST_WINDOW: '1'
+          LIBGL_ALWAYS_SOFTWARE: '1'
+        run: |
+          xvfb-run -a -s '-screen 0 1280x720x24' python3 site-tests/bay_browser_test.py \
+            MarinaBayTests.test_real_webgl_postprocessing_shadow_cache_and_partial_setup_cleanup

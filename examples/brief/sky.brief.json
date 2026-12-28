@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "title": "Flying above Marina Bay",
+  "scenes": [
+    {
+      "id": "bay.sky.orbit",
+      "target": "bay.sky.orbit",
+      "frame": "bay.sky.overview",
+      "line": "Drag to orbit Marina Bay Sands. Three towers share a single rooftop.",
+      "durationMs": 7000
+    },
+    {
+      "id": "bay.sky.zoom",
+      "target": "bay.sky.zoom",
+      "frame": "bay.sky.overview",
+      "line": "Move closer to the SkyPark. Look for the pool along the edge.",
+      "durationMs": 7000
+    },
+    {
+      "id": "bay.sky.museum",
+      "target": "bay.sky.museum",
+      "frame": "bay.sky.overview",
+      "line": "Select the ArtScience Museum. Its white petals open towards the bay.",
+      "durationMs": 7000
+    },
+    {
+      "id": "bay.sky.labels",
+      "target": "bay.sky.labels",
+      "frame": "bay.sky.overview",
+      "line": "Switch on the labels. Find the Helix Bridge beside the museum.",
+      "durationMs": 7000
+    },
+    {
+      "id": "bay.sky.night",
+      "target": "bay.sky.night",
+      "frame": "bay.sky.overview",
+      "line": "Slide the clock into night. Watch the lights ripple across the water.",
+      "durationMs": 7000
+    },
+    {
+      "id": "bay.sky.home",
+      "target": "bay.sky.home",
+      "frame": "bay.sky.overview",
+      "line": "Return to the skyline. The whole bay is yours to explore.",
+      "durationMs": 7000
+    }
+  ]
+}

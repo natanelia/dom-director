@@ -1,27 +1,34 @@
-# Earth and Orbit public examples
+# Playable product demos
 
-The default homepage and Studio now open the [Earth statistics story](../docs/earth-demo.md). Eight checkpoints introduce globe controls with caption-first guidance. The Earth host, data and spherical geometry are bundled locally. The explicit publication additions are app-entry.mjs, earth-demo.mjs, earth.mjs and earth.css. The shared Studio sample exports eight checkpoint descriptions and a rich project with no prepared voice assets.
+Run `python3 tools/preview_site.py` from the repository root after making a fresh [allowlisted build](../DEPLOYMENT.md). Open the printed URL to see Skyline flight. Choose Bay Run for the boat. Both exercise the same core playback and guidance API that an integrating team uses. The [Marina Bay guide](../docs/marina-bay.md) covers controls, shot direction, asset sources and rendering limits.
 
-The homepage defaults to automatic Watch, with approved local globe changes and click feedback. Try and Guide retain their real-input checkpoints and separate globe state. Studio and video include visual click gestures; their presentation tracks do not execute the public Watch actions.
+| Host | Player | Editor |
+| --- | --- | --- |
+| Skyline flight | `./` | `studio.html` |
+| Bay Run | `?example=run` | `studio.html?example=run` |
+| Earth Observatory | `?example=earth` | `studio.html?example=earth` |
+| Orbit dashboard | `?example=orbit` | `studio.html?example=orbit` |
 
-The original Orbit flows remain selected with example=orbit. The following implementation notes describe that preserved fixture.
+## How the experience works
 
-# SDK-powered public-site candidate
+The header and player share a real stage. `app-entry.mjs` selects the host and `player-view.mjs` binds shared transport, transcript and opt-in media controls. `bay-demo.mjs` projects the story onto local geometry during Watch. Take control freezes the presentation clock. Try and Guide use separate fixtures and actual input. The live 3D app, directed pose sampler and renderers are under `bay/`. The interface and captions remain sharp outside the 3D post-processing passes.
 
-This reuses Orbit's existing visual design and prepared synthetic narration, but replaces the fixture-local player with the reusable core. `orbit.tour.json` is the canonical data-only script. `app.mjs` binds host UI and isolated state; it does not implement a second clock, camera sampler, cursor renderer or effect engine.
+The [Earth example](../docs/earth-demo.md) demonstrates eight temporary host actions. The canonical Orbit script is `orbit.tour.json`. Its host in `app.mjs` keeps approval manual, even in Watch. A seek never repeats an approval. The original fixture-specific prototype remains at `prototype/`. Sound starts off. This site uses no remote model or analytics and persists no work by default.
 
-Run `python3 tools/build_runtime.py` and `python3 tools/build_site.py`, then serve `site-dist/`. The builder stages only explicit application modules, core source modules plus embedded schemas, authored tour data, clipped prepared audio, license and the archived self-contained prototype. It refuses an existing destination and checks template markers/imports. Nothing deploys until the separate Pages workflow integration is merged.
+## Create or inspect a tour
 
-The original prototype remains unchanged under `demo/` and is included at `/prototype/`. Sound is opt-in and resolves only known same-origin assets. FFmpeg cuts scene-local segments from the existing narration; all speech remains a clearly labeled synthetic placeholder. No live model, external fonts, telemetry, capture or persistent storage is configured.
+Open `studio.html?draft=agent` to supply a goal and copy a small host-approved catalog. Paste the [agent brief](../docs/agent-brief.md) and review the proposed scenes. A local example is included. Use the resulting draft to edit all four tracks. Save the project before leaving the tab. Download a Tour directly from its review to use with a matching host.
 
-The responsive baseline keeps the actual approval task reachable without camera motion. Captions, playback controls, timeout extension, hints, retry, exit and versioned visual checkpoints are outside the transformed application. Watch never approves automatically. Try and Guide use separate in-memory fixture states; Stop/seek cannot undo or repeat approval. Practice reset is an explicit Try-only operation.
+`agent.html` demonstrates the in-process JSON bridge over a synthetic reporting app. It discovers public target metadata, accepts a brief or a full script, validates, previews and requires review of the exact script before loading. Editing invalidates review. Private input values stay out of discovery and inspection. Missing targets fail explicitly. Approving a script grants no application effects. The host denies the adversarial action example.
 
-## Agent playground
+## Reproduce the checks
 
-`agent.html` is a real consumer of the in-process JSON bridge, not an animated mock terminal. It discovers approved public target metadata, drafts a three-scene example deterministically from that catalog, validates/previews, and requires review of the exact script before loading. The drafter is explicitly not a live AI model. External agents can copy the bounded context and return JSON through the same interface.
+Build into a new `site-dist/`. With the [pinned browser dependencies](../demo/requirements-browser.txt), run `site-tests/bay_browser_test.py`, `site-tests/browser_test.py` and `site-tests/storyboard_test.py` using Python and each supported `BROWSER_ENGINE` value. Also run the [Studio tests](../docs/studio-workspace.md) and [local publication verifier](../DEPLOYMENT.md). The [product review](../docs/product-reassessment.md) records the scope of the evidence.
 
-A missing target fails without selecting a substitute. A script edit invalidates review. The private synthetic inputs never enter discovery or inspection. Approving a script never grants its requested application actions: the host's action policy deliberately denies the adversarial sample. Pause/stop and native host controls remain separate from agent mutations. Request logs are bounded and contain no action arguments or input values.
+On Linux, headless Firefox can expose only the software fallback. CI repeats its WebGL probe with a virtual display and Mesa. This invocation requires a graphics context and fails if it is unavailable. It checks shader compilation, repeated draws, resource cleanup, resizing and context loss. It does not measure hardware GPU throughput.
 
-## Evidence
-
-Five pure model cases and three template tests accompany fourteen browser end-to-end cases for the staged public site. The browser suite runs in Chromium/Firefox/WebKit and covers all Play entry points, sustained timing, real camera interpolation, pause, safe Try/Guide behavior, media failure, mobile/reduced motion, canonical export, and catalog-to-script agent authoring with denied effects/missing targets. CI results must be checked before deployment. Physical-device and screen-reader conformance are not implied.
+```sh
+BROWSER_ENGINE=firefox BAY_TEST_WINDOW=1 LIBGL_ALWAYS_SOFTWARE=1 \
+  xvfb-run -a -s '-screen 0 1280x720x24' python3 site-tests/bay_browser_test.py \
+    MarinaBayTests.test_real_webgl_postprocessing_shadow_cache_and_partial_setup_cleanup
+```
