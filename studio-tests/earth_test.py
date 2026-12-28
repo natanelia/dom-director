@@ -294,6 +294,17 @@ class EarthDemoTests(EarthAssertions, StudioTests):
         page.locator('#captions').click()
         self.assertTrue(page.locator('#caption').is_hidden())
         page.locator('#play').click()
+        # The next chapter gets a fresh audio source. Check this take first
+        # so a silent fallback after resuming cannot pass unnoticed.
+        resumed = page.wait_for_function("""position => {
+            const stage = document.querySelector('#stage').dataset;
+            const time = Number(document.querySelector('#seek').value);
+            if (time <= position + .4) return false;
+            return {scene: stage.scene, clock: stage.clock, time, audio: earthTakes[0].currentTime};
+        }""", arg=after[1]).json_value()
+        self.assertEqual(resumed['scene'], 'earth.overview', resumed)
+        self.assertEqual(resumed['clock'], 'audio', resumed)
+        self.assertAlmostEqual(resumed['audio'], resumed['time'], delta=.35)
         page.wait_for_function("""document.querySelector('#stage').dataset.scene==='earth.zoom-in' &&
             document.querySelector('#stage').dataset.clock==='audio' && earthTakes[0].currentTime>.2""", timeout=18000)
         self.assertEqual(page.evaluate("earthTakes.length"), 1)

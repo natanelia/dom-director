@@ -1,14 +1,13 @@
 """Exercise real creator workflows in the staged or hash-verified public Studio.
 No real microphone, external provider, persistent application state or user data is used.
 """
-from functools import partial
-from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import base64
 import io
 import json
 import math
 import os
+import sys
 import threading
 import time
 import unittest
@@ -17,6 +16,8 @@ from playwright.sync_api import sync_playwright
 from startup import navigate_studio
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'tools'))
+from preview_site import preview_server
 
 
 def wav(seconds=2):
@@ -27,11 +28,6 @@ def wav(seconds=2):
         output.setframerate(8000)
         output.writeframes(b'\0\0' * round(8000 * seconds))
     return stream.getvalue()
-
-
-class Quiet(SimpleHTTPRequestHandler):
-    def log_message(self, *args):
-        pass
 
 
 class StudioTests(unittest.TestCase):
@@ -48,7 +44,9 @@ class StudioTests(unittest.TestCase):
             raise ValueError('Only the authorized synthetic Studio can be tested remotely.')
         cls.server = None
         if not public:
-            cls.server = ThreadingHTTPServer(('127.0.0.1', 0), partial(Quiet, directory=str(ROOT / 'site-dist')))
+            # Exercise prepared takes with the same MP3 byte ranges as the
+            # public demo tests, including when resuming at a checkpoint.
+            cls.server = preview_server(ROOT / 'site-dist')
             cls.thread = threading.Thread(target=cls.server.serve_forever, daemon=True)
             cls.thread.start()
         cls.p = sync_playwright().start()
