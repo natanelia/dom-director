@@ -32,7 +32,10 @@ async () => {
         if(name.startsWith('delete')&&args[0])active.delete(args[0]);
         if(name==='createFramebuffer'&&!primary)primary=result;
         if(name==='bindFramebuffer')current=args[1];
-        if(name==='drawArrays'&&current===primary)binds.push(args[2]);
+        if(name==='drawElements'){
+          assert(args[0]===target.TRIANGLES && args[1]%3===0,'Bad indexed mesh');
+          if(current===primary)binds.push(args[1]);
+        }
         if(name==='texStorage2D')shadowScales.push([args[3],args[4]]);
         if(!fault && name==='texImage2D' && args[2]===target.R8) {
           counts.quay=(counts.quay||0)+1;
@@ -56,6 +59,7 @@ async () => {
   let faults=0;
   for(const [fault,hit] of [
     ['createProgram',2],['createShader',4],['createVertexArray',2],['createTexture',1],
+    ['createBuffer',2],['createBuffer',4],
     ['createTexture',2],['createTexture',3],['getError',1],['checkFramebufferStatus',1],
     ['createRenderbuffer',1],['createProgram',4],['createTexture',4],['createTexture',5],
     ['checkFramebufferStatus',2],['createProgram',5],
@@ -122,6 +126,7 @@ async () => {
   app.destroy();
   assert(!holder.childElementCount, 'Canvas retained after destroy.');
   holder.remove();
-  return {available:true, fallback, faults,start,shadowScales,shadowPasses:binds.length,deviceDraws:counts.drawArrays,deterministic,remaining:active.size};
+  return {available:true, fallback, faults,start,shadowScales,shadowPasses:binds.length,
+    deviceDraws:counts.drawArrays+counts.drawElements,deterministic,remaining:active.size};
 
 }

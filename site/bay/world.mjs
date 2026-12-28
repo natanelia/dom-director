@@ -85,32 +85,52 @@ function geometry(high) {
     }
   }
 
-  function tree(p, x, z, base, height, tint = '#4c805b') {
-    const h = height, crown = base + h * .59;
+  // The same closed, shaded crown works for street trees and overlapping
+  // groves. Inclined sprays break up its outline from above and at boat level.
+  const spray = [[-1,-.12],[-.69,.54],[.07,.73],[.76,.46],[1,-.15],[.36,-.56],[-.55,-.48]];
+  const lobe = [[-1,-.12],[-.48,.58],[.46,.66],[1,-.15],[.05,-.57]];
+  function canopy(p, x, z, bottom, top, width, depth, tint) {
+    const [east, , south] = p(x, 0, z);
+    const phase = Math.sin(east * 4.3 + south * 1.7) * Math.PI;
+    const height = top - bottom;
+    const point = (u, v, t) => p(x + u * width, bottom + t * height, z + v * depth);
+    const trunk = point(0, 0, 0), tip = point(.19*Math.sin(phase), .18*Math.cos(phase), 1);
+    const ring = Array.from({length:4}, (_, i) => {
+      const a = phase + i * TAU / 4;
+      return point(.88*Math.cos(a), .88*Math.sin(a), .43 + .1*Math.sin(3*a));
+    });
+    for (let i = 0; i < 4; i++) {
+      const a = ring[i], b = ring[(i+1) % 4];
+      face([trunk, a, b], '#284f40', 'park');
+      face([a, tip, b], tint, 'park');
+    }
+    for (let i = 0; i < 5; i++) {
+      const a = phase + i * TAU / 5, c = Math.cos(a), s = Math.sin(a);
+      const r = .53 + .14*Math.cos(3*a), y = .53 + .19*Math.sin(2*a);
+      const color = i % 2 ? tint : y < .5 ? '#356346' : '#73924c';
+      face(lobe.map(([u,v]) => {
+        const reach = r + v*.49;
+        return point(reach*c - .62*u*s, reach*s + .62*u*c, y + .47*v);
+      }), color, 'park');
+    }
+  }
+
+  function tree(p, x, z, base, h, tint = '#4c805b') {
+    const crown = base + h * .57;
     if (!high) {
       wall(p, x - .3, z - .16, x + .3, z - .16, base, crown, '#655543');
-      for (const [dx, dz] of [[h * .48, 0], [0, h * .48]]) {
-        const profile = [[-1,.62],[-.7,.89],[-.25,.98],[.42,.96],[.98,.71],[.7,.5],[-.54,.46]];
-        face(profile.map(([k,y]) => p(x+dx*k,base+h*y,z+dz*k)), tint, 'park');
+      const phase = 2*Math.sin(x+z);
+      for (const a of [phase, phase + Math.PI/2]) {
+        const dx = h*.49*Math.cos(a), dz = h*.49*Math.sin(a);
+        face(spray.map(([u,v]) => p(x+dx*u,base+h*(.71+.37*v),z+dz*u)), tint, 'park');
       }
       return;
     }
     beam(p(x, base, z), p(x, crown, z), h * .055, '#775841', 'solid');
-    const ring = (r, y) => Array.from({length: 6}, (_, i) => {
-      const a = i * TAU / 6 + .5 * Math.sin(x);
-      const w = h * r * (1 + .1 * Math.sin(i * 4 + z));
-      return p(x + w * Math.cos(a), y, z + w * Math.sin(a));
-    });
-    const lower = ring(.44,base + h * .49), upper = ring(.38,base + h * .8);
-    face(lower, '#335b4d', 'park');
-    for (let i = 0; i < lower.length; i++) {
-      const next = (i+1) % lower.length;
-      face([lower[i], upper[i], upper[next], lower[next]], tint, 'park');
-      face([upper[i], p(x - h * .06, base + h, z), upper[next]], tint, 'park');
-    }
+    canopy(p, x, z, base + .39*h, base + h, .54*h, .48*h, tint);
   }
 
-  return {faces, high, frame, face, skin, wall, deck, block, drum, beam, tree};
+  return {faces, high, frame, face, skin, wall, deck, block, drum, beam, tree, canopy};
 }
 
 // Clip convex ears from each bank, never span a river or the playable basin.
@@ -164,9 +184,72 @@ function waterfront(g) {
   }
 }
 
+// Keep the primary silhouette at either detail. Roof, coping and glass
+// share one height function so a raked crown stays closed along every edge.
+function office(g, p, i, h, w, d, color) {
+  const {high, block, drum, face, wall, beam} = g;
+  const round = i % 7 === 2;
+  const style = i % 5;
+  const setback = !round && (style === 0 || style === 3);
+  const slope = !round && style === 1 ? (i % 2 ? .38 : -.31) : 0;
+  const shoulder = setback ? h * (style === 0 ? .78 : .9) : h;
+  const roof = round ? h + 5 : h;
+  const pitch = [2.65 + (i % 4) * .43, 3.62 + .14 * (i % 3)];
+  if (round) {
+    drum(p, 0, 0, ground, high ? h : roof, w*.52, w*.5, color, 'glass', high ? 16 : 8, d/w);
+    if (high) drum(p, 0, 0, h, roof, w*.5, w*.5, '#d6dbd9', 'steel', 16, d/w);
+  } else {
+    const a = w/2, b = d/2, cut = w*.14;
+    const corners = high && style === 4 ?
+      [[-a+cut,-b],[a-cut,-b],[a,-b+cut],[a,b-cut],[a-cut,b],[-a+cut,b],[-a,b-cut],[-a,-b+cut]] :
+      [[-a,-b],[a,-b],[a,b],[-a,b]];
+    const top = (x, z, dy = 0) => p(x, shoulder + slope*x + dy, z);
+    for (let j = 0; j < corners.length; j++) {
+      const [x,z] = corners[j], [u,v] = corners[(j+1) % corners.length];
+      const trim = high ? 1.6 : 0;
+      face([p(x,ground,z), top(x,z,-trim), top(u,v,-trim), p(u,ground,v)], color, 'glass', pitch);
+      if (!high) continue;
+      const glow = style === 1 || style === 3;
+      face([top(x,z,-trim), top(x,z), top(u,v), top(u,v,-trim)],
+        glow ? '#f0c595' : '#c0cfd0', glow ? 'lit' : 'steel');
+      // Recessed service floors and vertical fins wrap both street fronts.
+      if (x !== u && z !== v) continue;
+      const outward = x === u ? Math.sign(x) : Math.sign(z);
+      const strip = (s,t,y,r,offset,tint) => {
+        const dx = x === u ? outward*offset : 0, dz = z === v ? outward*offset : 0;
+        wall(p, x+(u-x)*s+dx, z+(v-z)*s+dz, x+(u-x)*t+dx, z+(v-z)*t+dz, y, r, tint, 'steel');
+      };
+      const floors = style === 0 ? [.47] : [.36,.71];
+      for (const f of floors) strip(0, 1, shoulder*f, shoulder*f + 2.1, .14, '#3e525c');
+      const width = (style === 4 ? 2.1 : 1.3) / Math.hypot(u-x,v-z);
+      for (const s of [0,1-width]) {
+        const end = shoulder + slope*(x+(u-x)*(s+width/2));
+        strip(s, s+width, 16, end - trim, .32, '#b0c3c8');
+      }
+    }
+    face(corners.map(([x,z]) => top(x,z)).reverse(), '#90a5a7', 'roof');
+    if (setback) {
+      const offset = style === 0 ? -.1 : .09;
+      block(p, w*offset, 0, shoulder, roof, w*.73, d*.78, color, 'glass', '#98acb3', pitch);
+    }
+  }
+  if (!high) return;
+  block(p, 0, 0, ground, 19 + style*3, w + 14, d + 13, '#9da8ae', 'facade', '#bbc1bc');
+  // Mechanical penthouses sit back from the roof edge, with a taller
+  // elevator core on selected towers and beacon masts on the tallest units.
+  const riser = roof + 5 + style;
+  block(p, 0, 0, roof - Math.abs(slope)*w*.26, riser, w*.43, d*.35, '#637684', 'steel', '#99a9ad');
+  if (i % 3 !== 0) block(p, -w*.09, 0, riser, riser + 4, w*.18, d*.28, '#b1bfc3', 'steel');
+  if (h > 227) {
+    const spike = riser + 11 + (i % 4) * 5;
+    beam(p(3,riser,2), p(3,spike,2), 1.15, '#bdc9ce');
+    beam(p(3,spike,2), p(3,spike+1,2), 1.5, '#e96b53', 'light');
+  }
+}
+
 function skyline(g) {
-  const {high, block, drum, deck, wall, beam} = g;
-  const palette = ['#557f98','#7499a7','#6998a0','#698497','#536483','#587c89','#697786','#8aa9b0'];
+  const {high, block, deck} = g;
+  const palette = ['#38677b','#95a6a6','#57938e','#7e8e9b','#435873','#43717c','#807873','#a8bfc3'];
   // The high points and low gaps are composed separately from distant infill.
   const towers = [
     [-342,139,244,53,62],[-404,184,223,65,57],[-348,246,197,61,63],[-447,90,272,57,65],
@@ -182,35 +265,7 @@ function skyline(g) {
   ];
   for (let i = 0; i < towers.length; i++) {
     const [x, z, h, w, d] = towers[i], p = frame(x, z, z > 350 ? .48 : -.25 + i % 3 * .16);
-    const c = palette[i % palette.length];
-    if (i % 7 === 2) {
-      drum(p, 0, 0, ground, h, w * .52, w * .5, c, 'glass', high ? 16 : 7, d / w);
-      drum(p, 0, 0, h, h + 5, w * .5, w * .5, '#d6dbd9', 'steel', high ? 16 : 7, d / w);
-    } else {
-      block(p, 0, 0, ground, h, w, d, c, 'glass', '#99acae', [2.8 + i % 3 * .35, 3.9]);
-      if (i % 3 === 0) block(p, 0, 0, h, h + 12, w * .77, d * .77, '#46647d', 'glass', '#a5b1b7');
-    }
-    if (!high) continue;
-    block(p, 0, 0, ground, 19 + i % 5 * 3, w + 14, d + 13, '#9da8ae', 'facade', '#bbc1bc');
-    if (i % 7 !== 2) {
-      for (const sign of [-1, 1]) {
-        const a = sign * w / 2, b = sign * d / 2;
-        wall(p, -a, b + sign * .17, a, b + sign * .17, h - 2.3, h, '#eecf9f', 'lit');
-        for (let j = 1; j <= 4; j++) {
-          wall(p, -a, b + sign * .12, a, b + sign * .12, h * j / 5, h * j / 5 + 1.15, '#4f6270', 'steel');
-        }
-        for (let j = 0; j <= 4; j++) {
-          const pos = w * (j / 4 - .5);
-          wall(p, pos - .65, b + sign * .39, pos + .65, b + sign * .39, 5, h + .45, '#b0bfc6', 'steel');
-        }
-      }
-    }
-    const roof = h + (i % 7 === 2 ? 5 : i % 3 === 0 ? 12 : 0);
-    block(p, 0, 4, roof, roof + 6, w * .32, d * .33, '#889aa1', 'steel');
-    if (i % 4 === 0) {
-      beam(p(0, roof + 5, 4), p(0, roof + 26, 4), 1.4, '#bdc9ce');
-      beam(p(0, roof + 26, 4), p(0, roof + 27, 4), 1.8, '#e96b53', 'light');
-    }
+    office(g, p, i, h, w, d, palette[i % palette.length]);
   }
 
   // Local seeded variation gives each view the same skyline without storage.
@@ -220,7 +275,7 @@ function skyline(g) {
     [-460,810,980,1180],[1240,-2130,1050,530],[1420,-1530,435,460],[2000,-646,470,1220],
     [1950,660,860,1260],[2770,-696,710,1180]];
   for (const [x, z, width, depth] of districts) {
-    const step = high ? (x > 1750 ? 194 : 151) : (x > 1750 ? 602 : 490);
+    const step = high ? (x > 1750 ? 194 : 166) : (x > 1750 ? 602 : 490);
     for (let i = 0; i < width; i += step) {
       for (let j = 0; j < depth; j += step) {
         const p = frame(x + i + roll() * 15, z + j + roll() * 15, roll() * .4);
@@ -239,9 +294,14 @@ function skyline(g) {
     const h = 49 + 112 * roll()**2, w = 26 + 21 * roll();
     const p = frame(x, z, .45 * (roll() - .5));
     const c = palette[(i+3) % palette.length];
-    block(p, 0, 0, ground, h, w, 43, c, 'facade', '#a6afb2');
+    // On the far bank a handful of taller points separate the residential
+    // blocks into groups, visible behind the hotel even from the SkyPark.
+    if (i % 4 === 0) office(g, p, i, h + 29, w, 43, c);
+    else {
+      block(p, 0, 0, ground, h, w, 43, c, 'facade', '#a6afb2');
+      if (high) block(p, 0, 0, h, h+5.4, w*.61, 28, '#94a3ae', 'steel');
+    }
     if (high) {
-      block(p, 0, 0, h, h+5.4, w*.61, 28, '#94a3ae', 'steel');
       block(p, 16, -34, ground, h*(.7+.18*Math.sin(i)), 40, 24, c, 'glass', '#b1bbbf');
     }
   }
@@ -340,7 +400,7 @@ function streets(g) {
 // Broad planted areas use overlapping low canopies. Individual trunks and
 // foliage are reserved for the immediate quays and rooftop gardens.
 function gardensAndParks(g) {
-  const {high, face, deck, block, tree} = g;
+  const {high, canopy, deck, block, tree} = g;
   const paddock = frame(363,-504,.085);
   deck(paddock, 0, 0, 3.28, 177, 65, '#809975', 'park');
   for (const side of [-1,1]) deck(paddock, 64*side, 0, 3.4, .75, 52, '#dedfc3');
@@ -350,6 +410,7 @@ function gardensAndParks(g) {
   const groves = [
     [549,386,.18,192],[794,458,-.55,253],[997,522,.15,217],[1025,147,.46,334],
     [888,337,1.2,187],[1302,252,.92,346],[901,-87,.16,234],[649,250,-1,156],
+    [1168,398,-.48,211],[1422,265,1.54,246],[1104,581,.19,120],
     [908,-460,-.12,220],[500,-481,.26,83],[-48,-581,-.9,134],[-362,-469,.01,183],
     [1265,-755,-.48,343],[1742,-342,.84,297],[2123,342,1.25,498],
   ];
@@ -364,22 +425,11 @@ function gardensAndParks(g) {
     }
     const n = Math.ceil(len / 25);
     for (let i = 0; i < n; i++) {
-      const a = i * len / n - len / 2, b = a + len / n;
+      const centre = (i + .5) * len / n - len / 2;
       const h = 14 + Math.cos(i * 4.35 + x) * 4.5;
       const v = 7 * Math.sin(i * 2.2 + z), d = 11 + 4 * Math.cos(i + z);
-      const centre = (a+b) / 2;
-      const tip = p(centre + 4*Math.sin(i+x),h+1.7,v), root = p(centre,2.8,v);
-      const ring = Array.from({length: 5}, (_, j) => {
-        const angle = TAU * j / 5 + Math.sin(i);
-        const radius = (b-a) * .78;
-        return p(centre + radius * Math.cos(angle), h * .79 + Math.cos(i+j), v + d * Math.sin(angle));
-      });
-      for (let j = 0; j < ring.length; j++) {
-        const tint = ['#477958','#528357','#538655','#477963'][(i+(j>>1))%4];
-        const next = ring[(j+1)%ring.length];
-        face([ring[j],next,tip],tint,'park');
-        face([next,ring[j],root],'#345f4c','park');
-      }
+      const tint = ['#46744a','#557d49','#4e7c54','#42765b'][i % 4];
+      canopy(p, centre, v, ground, h + 2, .85 * len / n, d * 1.4, tint);
     }
   }
 }

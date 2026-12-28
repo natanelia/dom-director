@@ -16,7 +16,7 @@ function sands(g) {
   for (const [u, spread, width] of [[-101,46,64],[0,26,62],[101,12,60]]) {
     const a = u - width / 2, b = u + width / 2;
     const rear = y => 12 + spread * Math.max(0, 1 - y / 137) ** 2;
-    wall(p, a, -13, b, -13, 3, 193, '#6296af', 'glass', [3.45, 3.48]);
+    wall(p, a, -13, b, -13, 3, 193, '#497b92', 'glass', [3.45, 3.48]);
     const levels = high ? [3,19,37,55,74,95,116,137,193] : [3,65,137,193];
     for (let i = 1; i < levels.length; i++) {
       const y = levels[i - 1], h = levels[i], l = rear(y), r = rear(h);
@@ -32,7 +32,8 @@ function sands(g) {
       if (high) {
         for (let j = 0; j <= 16; j++) {
           const x = a + width * j / 16;
-          beam(p(x,y,l+.48), p(x,h,r+.48), .52, ivory);
+          // A continuous bent fin follows the actual slope of the curtain wall.
+          face([p(x,y,l),p(x,h,r),p(x,h,r+1.35),p(x,y,l+1.35)], ivory, 'steel');
         }
       }
     }
@@ -45,11 +46,13 @@ function sands(g) {
     if (!high) continue;
     for (let j = 1; j < 18; j++) {
       const x = a + width * j / 18;
-      block(p, x, -13.48, 3.3, 193.4, j % 3 ? .32 : .64, 1.28, '#d1d7d5', 'steel');
+      const depth = j % 3 ? .94 : 1.83;
+      block(p, x, -12.96-depth/2, 3.3, 193.4, j % 3 ? .22 : .56, depth, '#c1d0d3', 'steel');
     }
     for (let j = 1; j <= 54; j++) {
       const y = j * 3.48 + 3;
-      wall(p, a, -13.24, b, -13.24, y, y + .24, '#8ea5af', 'steel');
+      wall(p, a, -13.18, b, -13.18, y, y + .43, '#344e61', 'steel');
+      deck(p, u, -13.35, y+.45, width, .78, '#bfcdcc', 'steel');
     }
     for (const y of [73, 189]) {
       block(p, u, -.3, y, y + 1.7, width + 1, 27.8, '#53687b', 'steel');
@@ -66,19 +69,31 @@ function sands(g) {
   for (let i = -2; i <= 2; i++) {
     const u = i * 78, h = [27,24,21,28,26][i + 2];
     block(p, u, -115, 3, h, 77.8, 105, '#6d96a1', 'glass', '#a4a99c', [3.4,4.65]);
-    block(p, u, -170, 3, 13, 76, 18, '#917c69', 'facade', '#cac6b8');
+    block(p, u, -170, 3, 13, 76, 18, '#64554a', 'facade', '#cac6b8', [2.54,4.35]);
     const n = high ? 12 : 4;
-    const arch = (j, x) => p(x, h + 12 * Math.sin(Math.PI * j / n), -158 + j / n * 88);
+    const arch = (j, x, rise = 0) => p(x, h + rise + 12 * Math.sin(Math.PI * j / n), -158 + j / n * 88);
     for (let j = 0; j < n; j++) {
       const a = u - 38.6, b = u + 38.6;
-      face([arch(j,a),arch(j+1,a),arch(j+1,b),arch(j,b)], j % 3 ? '#d1d6d7' : '#8eb3bb', 'steel');
+      const skylight = Math.abs((j + .5) / n - .5) < .16;
+      face([arch(j,a),arch(j+1,a),arch(j+1,b),arch(j,b)],
+        skylight ? '#517f8f' : j % 2 ? '#c5cccb' : '#b9c3c5', 'steel');
       for (const x of [a,b]) face([p(x,h,-114),arch(j,x),arch(j+1,x)], '#76a1b2', 'glass');
-      if (high) for (let x = a; x < b; x += 9.6) beam(arch(j,x), arch(j + 1,x), .9, ivory);
+      if (!high) continue;
+      // Folded seams sit proud of the barrel vault. A strip needs one face
+      // per segment and keeps the arch continuous along the curved roof.
+      for (let k = -8; k <= 8; k++) {
+        const x = u + k * 4.8, r = k % 4 ? .17 : .49;
+        face([arch(j,x-r,.36),arch(j+1,x-r,.36),arch(j+1,x+r,.36),arch(j,x+r,.36)], ivory, 'steel');
+      }
     }
     wall(p, u - 38, -179.2, u + 38, -179.2, 12, 13, gold, 'lit');
     if (high) {
+      deck(p, u, -181.7, 9.45, 76, 5.7, '#98adb0', 'steel');
+      wall(p, u - 38, -184.56, u + 38, -184.56, 8.86, 9.46, '#734d39', 'steel');
+      wall(p, u - 38, -184.59, u + 38, -184.59, 8.73, 8.91, '#ffcb83', 'lit');
       for (let x = u - 36; x < u + 38; x += 8) {
         block(p, x, -179, 3, 14, 1.3, 1.8, pearl, 'steel');
+        beam(p(x,5,-179.7), p(x,9.44,-184.4), .5, '#b2bfc3');
       }
     }
   }
@@ -124,16 +139,22 @@ function palm(g, p, x, z, base, h) {
   const {high, face, beam} = g;
   const top = p(x + h * .08, base + h, z);
   beam(p(x,base,z), top, high ? .42 : .93, '#755b43', 'solid');
-  const n = high ? 8 : 4;
+  const n = high ? 7 : 4;
   for (let i = 0; i < n; i++) {
-    const a = i * TAU / n + x;
+    const a = i * TAU / n + x + .15*Math.sin(z+i);
     const leaf = (r, y, offset) => p(x + h * (.08 + r * Math.cos(a) - offset * Math.sin(a)),
       base + h * (1 + y), z + h * (r * Math.sin(a) + offset * Math.cos(a)));
-    const tip = leaf(.48, -.17 + .08 * Math.sin(i * 2), 0);
-    const color = i % 2 ? '#367551' : '#699447';
-    const edge = leaf(.23,.09,-.1);
-    face([top,edge,tip], color, 'park');
-    if (high) face([top,tip,leaf(.23,.1,.09)], '#4e8452', 'park');
+    const reach = .42 + .087*Math.cos(x+2*i), rise = .11+.062*Math.sin(i*4+z);
+    const tip = leaf(reach, -.13 + .14*Math.sin(i*2+z), .03*Math.sin(i));
+    const color = i % 2 ? '#2d6942' : '#709144';
+    const edge = leaf(.23,rise,-.075);
+    if (high) {
+      // The frond rises from the crown, folds along a midrib and droops.
+      const crest = leaf(.21,rise+.046,.01);
+      face([top,edge,crest], color, 'park');
+      face([crest,edge,tip], '#44743e', 'park');
+      face([top,tip,leaf(.26,rise-.012,.09)], '#4e8654', 'park');
+    } else face([top,edge,tip], color, 'park');
   }
 }
 
@@ -353,7 +374,7 @@ function helix(g) {
   const {high, face, beam, drum} = g;
   const p = at(g, 'helix', 1.02);
   const rail = (t, y, v) => p(t * 265 - 132.5, y, 14 * Math.sin(Math.PI * t) - 16 + v);
-  const n = high ? 96 : 36;
+  const n = high ? 84 : 36;
   for (const [a,b] of [[0,-.13],[1,1.13]]) {
     face([rail(a,11,-5),rail(a,11,5),rail(b,3.24,5),rail(b,3.24,-5)], '#b6a185', 'road');
     for (const v of [-5,5]) {
@@ -373,7 +394,8 @@ function helix(g) {
       beam(strand(a,0), strand(b,0), high ? .86 : 1.65, sign === 1 ? '#fff2dd' : '#86d6e1', 'lit');
       if (high) {
         for (const phase of [TAU / 3, 2 * TAU / 3]) beam(strand(a,phase), strand(b,phase), .52, pearl);
-        beam(rail(a,12,sign * 5), rail(b,12,sign * 5), .48, gold, 'lit');
+        face([rail(a,11.88,sign*5),rail(a,12.23,sign*5),
+          rail(b,12.23,sign*5),rail(b,11.88,sign*5)], gold, 'lit');
       }
     }
   }

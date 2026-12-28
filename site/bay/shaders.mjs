@@ -264,8 +264,8 @@ void main() {}`;
 export const meshVertex = `#version 300 es
 layout(location=0) in vec3 position;
 layout(location=1) in vec3 normal;
-layout(location=2) in vec3 albedo;
-layout(location=3) in vec3 surface;
+layout(location=2) in vec4 paint;
+layout(location=3) in vec2 pitchCm;
 uniform vec3 uEye, uRight, uUp, uForward;
 uniform float uAspect, uLens, uMirror;
 ${lightSpace}
@@ -275,8 +275,8 @@ void main() {
   vPoint = position;
   vLight = fromLight(position);
   vNormal = normal;
-  vBase = albedo;
-  vSurface = surface;
+  vBase = paint.rgb/255.;
+  vSurface = vec3(paint.a,pitchCm/100.);
   vec3 local = position * vec3(1., uMirror, 1.) - uEye;
   float d = dot(local,uForward);
   // Keep depth precision on distant facades, while preserving the bow
@@ -296,6 +296,13 @@ ${shadowTest}
 uniform float uMirror;
 flat in vec3 vNormal, vBase, vSurface;
 out vec4 frag;
+// Reflect approximate neighbouring silhouettes using the existing city
+// height field. Wider footprints suppress sparkles from distant roofs.
+float reflectedBlock(vec3 direction, float metres, float level) {
+  vec3 p = vPoint + direction*metres;
+  float roof = textureLod(uRelief,quayUV(p.xz),level).r*300.;
+  return smoothstep(4.,24.,roof)*smoothstep(-8.,8.,roof-max(p.y,0.));
+}
 vec3 facade(vec3 base, vec3 n, vec3 view, bool glass, vec4 grain, float shade, vec3 span) {
   vec2 tangent = normalize(vec2(n.z,-n.x));
   vec2 grid = vec2(dot(vPoint.xz,tangent), vPoint.y) / vSurface.yz;
@@ -320,11 +327,16 @@ vec3 facade(vec3 base, vec3 n, vec3 view, bool glass, vec4 grain, float shade, v
   vec3 blue = mix(vec3(.13,.295,.4),vec3(.045,.085,.17),uNight);
   vec3 glint = min(vec3(1.1),sky(refl));
   glint = mix(blue*.64,glint,smoothstep(-.26,.17,refl.y));
+  if (glass && uNight < 1.) {
+    float buildings = max(reflectedBlock(refl,96.,1.2),
+      max(.93*reflectedBlock(refl,328.,2.),.85*reflectedBlock(refl,825.,3.)));
+    glint = mix(glint,blue*vec3(.56,.81,.94),buildings*.73);
+  }
   float sun = max(0.,dot(refl,uSun));
   float shine = pow(sun, 11./(rough*rough));
   glint += vec3(.94,.56,.29)*(shine+.26*pow(sun,23.)*uDusk)*(1.-shade);
   vec3 window = glass ? mix(base,blue,.49) : blue;
-  window = mix(window,glint, (.39+.48*fresnel-.21*rough)*(1.-uNight*.82));
+  window = mix(window,glint, (.46+.41*fresnel-.21*rough)*(1.-uNight*.82));
   // Darker spandrels separate floors from the reflected sky. Preserve the
   // mean when a row becomes smaller than a screen pixel.
   window *= 1.-.19*visible.y*(1.-smoothstep(.12,.28,f.y));
@@ -337,6 +349,18 @@ vec3 facade(vec3 base, vec3 n, vec3 view, bool glass, vec4 grain, float shade, v
   float power = clamp(.018 + .46*uDusk + .99*uNight,0.,1.);
   float blinds = .51 + .49*smoothstep(.52,.82,seed);
   blinds *= 1.-.37*visible.y*smoothstep(.62,.82,f.y)*step(.53,strip);
+  // At close range, project onto a recessed layer behind each pane. Jambs
+  // and half-drawn curtains slide behind the fixed exterior mullions.
+  if (max(footprint.x,footprint.y) < .42) {
+    vec2 slope = vec2(dot(tangent,view.xz),view.y)/max(.25,dot(n,view));
+    vec2 back = f - slope*vec2(.49,.64)/vSurface.yz;
+    vec2 trim = min(back,1.-back);
+    float reveal = smoothstep(-.04,.08,min(trim.x,trim.y));
+    float curtain = 1.-smoothstep(.07,.18,trim.x-.17*seed);
+    float close = 1.-smoothstep(.12,.42,max(footprint.x,footprint.y));
+    blinds *= 1.-close*(.47*curtain+.30*(1.-reveal));
+    window += close*(1.-fresnel)*(.055*curtain*reveal-.063*(1.-reveal))*(1.-uNight);
+  }
   window = mix(window,lamp*(1.05+.31*uNight),illuminated*power*blinds);
   vec3 rim = glass ? base*.66+.05 : base;
   float cluster = hash(floor(grid*vec2(.3,.5)));
@@ -408,7 +432,14 @@ void main() {
       float wrap = .08+.22*max(0.,-dot(n,key))+.50*through*through;
       color += vBase*vec3(.86,1.,.36)*wrap*(1.-.58*shade)*(1.-uNight);
       color += vec3(.075,.092,.04)*rim(n,view)*(1.-uNight);
-      color *= .68+.44*textureLod(uSurfaceMap,coord*.133,lod+3.).b;
+      // Break the edges of close tree crowns into small sprays of leaves.
+      // Filter the gaps away before the foliage becomes subpixel.
+      vec2 branches = vec2(vPoint.x+.38*vPoint.z,vPoint.y-.57*vPoint.z);
+      float cover = textureLod(uSurfaceMap,branches*.133,lod+3.).b;
+      float tips = textureLod(uSurfaceMap,branches*.53,lod+5.).b;
+      float density = .64*cover+.36*tips;
+      if (density < .32*(1.-smoothstep(.08,.78,footprint))) discard;
+      color *= .31+1.04*density;
     }
   } else if (material==9) {
     vec2 uv = vPoint.xz;

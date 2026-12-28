@@ -12,6 +12,7 @@ import {raceFaces} from '../site/bay/entities.mjs';
 import {packGeometry, surfaceMap} from '../site/bay/gpu.mjs';
 import {film} from '../site/bay/grade.mjs';
 import {framing} from '../site/bay/graphics.mjs';
+import {buildWorld} from '../site/bay/world.mjs';
 
 test('the material tile is repeatable with unbiased slopes, varied roughness and sparse caustics', () => {
   const tile = surfaceMap();
@@ -174,13 +175,60 @@ test('braking reverses, boost refills, walls contain the hull and background gap
   assert.ok(!inWater([860,260]));
   assert.ok(COURSE.every(point => inWater(point)));
 });
-test('boat and gate meshes use finite GPU vertex data at all shot boundaries', () => {
+// Independently decode the interleaved WebGL attributes. Check each corner
+// and the full triangle order, including shared vertices on the fan diagonals.
+function checkPacked(faces, mesh) {
+  const kinds = ['solid','glass','lit','park','road','light','roof','facade','steel','pool'];
+  const f32 = new Float32Array(mesh.data.buffer), u16 = new Uint16Array(mesh.data.buffer);
+  let vertex = 0, cursor = 0;
+  for (const {points, color, kind, pitch} of faces) {
+    const [dx,dy] = pitch || [kind === 'facade' ? 4 : 3.2, 3.5];
+    for (let i = 1; i < points.length-1; i++) {
+      assert.equal(mesh.indices[cursor++],vertex);
+      assert.equal(mesh.indices[cursor++],vertex+i);
+      assert.equal(mesh.indices[cursor++],vertex+i+1);
+    }
+    const rgb = parseInt(color.slice(1),16);
+    for (const point of points) {
+      const f = vertex * 8, b = vertex * 32;
+      for (let j = 0; j < 3; j++) assert.equal(f32[f+j],Math.fround(point[j]));
+      near(Math.hypot(f32[f+3],f32[f+4],f32[f+5]),1);
+      assert.equal((mesh.data[b+24]<<16) | (mesh.data[b+25]<<8) | mesh.data[b+26],rgb);
+      assert.equal(kinds[mesh.data[b+27]],kind);
+      near(u16[b/2+14]/100,dx);
+      near(u16[b/2+15]/100,dy);
+      vertex++;
+    }
+  }
+  assert.equal(mesh.count,cursor);
+  assert.equal(mesh.vertices,vertex);
+  assert.ok(mesh.data.byteLength+mesh.indices.byteLength < cursor*48*.6);
+}
+
+test('city geometry round-trips at both detail levels and retains full index range', () => {
+  for (const detail of ['low', 'high']) {
+    const {faces} = buildWorld({detail});
+    const mesh = packGeometry(faces);
+    assert.equal(mesh.indices.BYTES_PER_ELEMENT,detail === 'high' ? 4 : 2);
+    checkPacked(faces,mesh);
+    assert.throws(() => packGeometry([{...faces[0],pitch:[.005,3.5]}]), RangeError);
+  }
+});
+
+test('boat and gate meshes reuse storage and retain finite geometry at all shot boundaries', () => {
+  let storage;
   for (const step of BAY_STORIES.run) {
     const s = sampleShot('run', step.id, 3500, 7000);
     const faces = raceFaces(s);
-    const mesh = packGeometry(faces);
+    const mesh = packGeometry(faces,storage);
     assert.ok(mesh.vertices > 0);
-    assert.ok(mesh.data.every(Number.isFinite));
+    assert.ok(mesh.indices instanceof Uint16Array);
+    checkPacked(faces,mesh);
+    if (storage) {
+      assert.equal(mesh.data,storage.data);
+      assert.equal(mesh.indices,storage.indices);
+    }
+    storage = mesh;
   }
 });
 

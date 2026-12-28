@@ -4,7 +4,9 @@ import {createPost} from './post.mjs';
 import {meshVertex, meshFragment, skyVertex, waterFragment, shadowVertex, shadowFragment,
   reliefVertex, reliefFragment} from './shaders.mjs';
 
-const floatsPerVertex = 12;
+// XYZ and the face normal keep full Float32 precision. The last eight bytes
+// store authored RGB, material number and two window pitches in centimetres.
+const stride = 32;
 const materials = ['solid','glass','lit','park','road','light','roof','facade','steel','pool'];
 
 function faceNormal([a,b,c]) {
@@ -15,31 +17,49 @@ function faceNormal([a,b,c]) {
   return normal.map(x => x * inv);
 }
 
-/** Flatten the authored geometry once. Only the small moving set changes per frame. */
+function pitchCm(metres) {
+  const cm = Math.round(metres * 100);
+  if (cm <= 0 || cm > 65535 || Math.abs(cm / 100 - metres) > 1e-6 || !Number.isFinite(cm)) {
+    throw RangeError('Window pitch must be expressible in centimetres');
+  }
+  return cm;
+}
+
+/** Share vertices inside each polygon. Keep hard edges between adjacent faces. */
 export function packGeometry(faces, reuse) {
   let vertices = 0;
-  for (const {points} of faces) vertices += (points.length - 2) * 3;
-  const length = vertices * floatsPerVertex;
-  const data = reuse?.length >= length ? reuse : new Float32Array(length);
-  let i = 0;
+  for (const {points} of faces) vertices += points.length;
+  const count = (vertices - 2 * faces.length) * 3;
+  // WebGL reserves 0xffff for primitive restart in the 16-bit format.
+  const Index = vertices <= 65535 ? Uint16Array : Uint32Array;
+  const data = reuse?.data.length >= vertices*stride ? reuse.data : new Uint8Array(vertices*stride);
+  const indices = reuse?.indices instanceof Index && reuse.indices.length >= count
+    ? reuse.indices : new Index(count);
+  const floats = new Float32Array(data.buffer), shorts = new Uint16Array(data.buffer);
+  let first = 0, cursor = 0;
   for (const {points, color, kind = 'solid', pitch} of faces) {
     const [nx,ny,nz] = faceNormal(points);
     const rgb = parseInt(color.slice(1),16);
-    const r = (rgb >> 16) / 255, g = (rgb >> 8 & 255) / 255, b = (rgb & 255) / 255;
     const material = materials.indexOf(kind);
-    const dx = pitch?.[0] ?? (kind === 'facade' ? 4.0 : 3.2);
-    const dy = pitch?.[1] ?? 3.5;
-    for (let edge = 1; edge < points.length - 1; edge++) {
-      for (let j = 0; j < 3; j++) {
-        const p = points[j === 0 ? 0 : edge + j - 1];
-        data[i++] = p[0]; data[i++] = p[1]; data[i++] = p[2];
-        data[i++] = nx; data[i++] = ny; data[i++] = nz;
-        data[i++] = r; data[i++] = g; data[i++] = b;
-        data[i++] = material; data[i++] = dx; data[i++] = dy;
-      }
+    if (material < 0) throw Error('Unknown bay material ' + kind);
+    const dx = pitch ? pitchCm(pitch[0]) : kind === 'facade' ? 400 : 320;
+    const dy = pitch ? pitchCm(pitch[1]) : 350;
+    for (let i = 0; i < points.length; i++) {
+      const p = points[i], offset = (first+i)*stride, f = offset/4;
+      floats[f] = p[0]; floats[f+1] = p[1]; floats[f+2] = p[2];
+      floats[f+3] = nx; floats[f+4] = ny; floats[f+5] = nz;
+      data[offset+24] = rgb >> 16; data[offset+25] = rgb >> 8;
+      data[offset+26] = rgb; data[offset+27] = material;
+      shorts[offset/2+14] = dx; shorts[offset/2+15] = dy;
     }
+    for (let edge = 1; edge < points.length - 1; edge++) {
+      indices[cursor++] = first;
+      indices[cursor++] = first+edge;
+      indices[cursor++] = first+edge+1;
+    }
+    first += points.length;
   }
-  return {data, vertices};
+  return {data, vertices, indices, count};
 }
 
 function program(gl, vertex, fragment) {
@@ -79,28 +99,40 @@ function program(gl, vertex, fragment) {
 function geometry(gl, own, faces) {
   const vao = own(gl.createVertexArray(),gl.deleteVertexArray);
   const buffer = own(gl.createBuffer(),gl.deleteBuffer);
+  const elements = own(gl.createBuffer(),gl.deleteBuffer);
   gl.bindVertexArray(vao);
   gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
-  for (let i = 0; i < 4; i++) {
-    gl.enableVertexAttribArray(i);
-    gl.vertexAttribPointer(i,3,gl.FLOAT,false,floatsPerVertex*4,i*12);
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,elements);
+  function attribute(index, size, type, offset) {
+    gl.enableVertexAttribArray(index);
+    gl.vertexAttribPointer(index,size,type,false,stride,offset);
   }
-  let {data, vertices} = packGeometry(faces);
-  gl.bufferData(gl.ARRAY_BUFFER,data,gl.STATIC_DRAW);
-  data = null; // Only the moving set needs a persistent CPU staging buffer.
+  attribute(0,3,gl.FLOAT,0);
+  attribute(1,3,gl.FLOAT,12);
+  attribute(2,4,gl.UNSIGNED_BYTE,24);
+  attribute(3,2,gl.UNSIGNED_SHORT,28);
+  let count = 0, type, moving;
+  function upload(mesh, usage) {
+    count = mesh.count;
+    type = mesh.indices instanceof Uint16Array ? gl.UNSIGNED_SHORT : gl.UNSIGNED_INT;
+    if (!count) return;
+    gl.bufferData(gl.ARRAY_BUFFER,mesh.data,usage,0,mesh.vertices*stride);
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,mesh.indices,usage,0,count);
+  }
+  if (faces.length) upload(packGeometry(faces),gl.STATIC_DRAW);
   gl.bindVertexArray(null);
   return {
     update(faces) {
-      const packed = packGeometry(faces,data);
-      data = packed.data;
-      vertices = packed.vertices;
+      if (!faces.length) { count = 0; return; }
+      moving = packGeometry(faces,moving);
+      gl.bindVertexArray(vao);
       gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
-      if (vertices) gl.bufferData(gl.ARRAY_BUFFER,data,gl.STREAM_DRAW,0,vertices*floatsPerVertex);
+      upload(moving,gl.STREAM_DRAW);
     },
     draw() {
-      if (!vertices) return;
+      if (!count) return;
       gl.bindVertexArray(vao);
-      gl.drawArrays(gl.TRIANGLES,0,vertices);
+      gl.drawElements(gl.TRIANGLES,count,type,0);
     },
   };
 }

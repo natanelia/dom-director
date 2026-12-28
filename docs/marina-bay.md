@@ -49,6 +49,23 @@ The [Afterlight engineering guide](https://developers.openai.com/blog/building-a
 
 See [asset provenance](../THIRD_PARTY_NOTICES.md) and [delivery evidence](product-reassessment.md) for the build inventory and checks.
 
+### Model detail and compression
+
+At the hotel, the facade has projecting fins, recessed glass, floor ledges and shaded shopfronts under the vaults. Glass in WebGL uses the city height map to suggest nearby silhouettes. A second layer behind each pane gives curtains and frames different motion as the viewpoint changes. The skyline uses setbacks, chamfered corners, sloping crowns and service floors. The trees mix overlapping leaf clusters and bent palm fronds. Distant buildings are spaced farther apart to keep the city within 32,000 high-detail and 3,600 low-detail polygons.
+
+In Bay Run, the hull tapers to the bow and carries two outboards, seats, a helm and a raked windscreen. The screen uses the opaque reflective material so it does not acquire a building's window grid. The markers sit on tapered buoys. Their centres, the course and the steering model are unchanged.
+
+The models are generated locally. The [mesh packer](../site/bay/gpu.mjs) compresses the **WebGL buffers**. There is no model file download. Each convex face stores its corners once and reuses them through a triangle index. Adjacent faces keep their own normals. Positions and normals retain Float32 precision. RGB and material occupy four bytes together. Facade spacing uses two unsigned 16-bit centimetre values. The city needs 32-bit indices and the boat uses 16-bit indices. The moving buffers reuse their allocation.
+
+| Geometry | Triangles | Expanded bytes | Packed bytes including indices | Reduction |
+| --- | ---: | ---: | ---: | ---: |
+| Detailed city | 59,437 | 8,558,928 | 4,653,756 | 45.6% |
+| Boat, active gate and next buoys | 1,279 | 184,176 | 91,546 | 50.3% |
+
+The baseline expands the **same new models** into the 48-byte triangle vertices used at `569042a`. Counts exclude textures, driver overhead, JavaScript objects and the separate software rasterizer. [Model tests](../site-tests/bay-model.test.mjs) decode the buffers and check positions, material data, normals and triangle order.
+
+For the visual comparison, two WebGL contexts rendered identical frames with the same fragment shaders and lighting. One used the old expanded layout and the other used packed attributes. Twelve 1280 × 720 views covered six boat shots, orbit, zoom, museum, night, daylight and a pool close-up. Before image encoding, Firefox and WebKit matched exactly. In Chromium, 524 of 11,059,200 pixels differed. The largest single channel change was 10 on a 0–255 scale and mean absolute channel error was 0.000028. These are Linux software graphics measurements. Hardware, drivers and other views may differ.
+
 ### Where to look for changes in light
 
 Use the same hour and camera for each comparison. The [WebGL shaders](../site/bay/shaders.mjs) and [software renderer](../site/bay/software.mjs) use the supplied shot time for water, cloud and wake motion. Pausing or seeking does not accumulate an animation history.
@@ -83,6 +100,8 @@ Two paired runs of `python3 performance/run.py --bay` compared the lighting chan
 
 The largest increase was 2.90 ms in the wide orbit view. The two portrait boost medians with the changes were 13.0 and 17.0 ms, illustrating the variation between runs. These timings describe this local fixture. They cannot establish a device frame rate.
 
+A second comparison against `569042a` isolated the subsequent model changes using the same paired procedure. Changes in median draw time averaged across each pair ranged from −2.50 to +1.45 ms. The wide boost view went from 20.80 to 21.00 ms and the portrait boost view from 12.55 to 13.05 ms. The software renderer works directly from the faces, so this comparison measures the new models and excludes WebGL buffer compression.
+
 ## What the two rendering paths share
 
 The moving boat, course, buildings and cameras use local metres. The boat supplies its position, forward direction and speed to the water. The renderer computes the bow wave and two propeller trails where the camera rays meet the water. Turning the camera, taking the controls and seeking in Studio all use the same scene clock for that sample. No trail of previous frames needs to be retained. At rest, the boat generates no foam.
@@ -97,4 +116,4 @@ The renderer bakes a single-channel, 768 by 768 light field from the low lamps, 
 
 The detailed software path also keeps one row of original pixels to soften thin, high-contrast edges before the color transform. This protects the appearance of closely spaced rails and window frames. The interactive software renderer omits that pass to conserve frame time. Controls, pointer, transcript and caption text remain separate from the picture. These are approximations of lighting and lens behavior. The scene is procedurally modeled and does not reproduce surveyed buildings, a physical weather model or a live Singapore feed.
 
-For local voice playback, [start the preview server](../DEPLOYMENT.md#build-locally). It supports byte ranges so the browser can start in the middle of a newly selected take. With other hosts, check that the active voice status survives jumps to an unloaded chapter. A media failure keeps the tour usable with captions.
+For local voice playback, [start the preview server](../DEPLOYMENT.md#build-locally). It supports byte ranges so the browser can start in the middle of a newly selected take. With other hosts, check that the active voice status survives jumps to an unloaded chapter. If a decoder loses its requested offset while loading metadata, the clock can reopen the same approved take once, before the playhead advances. A media failure keeps the tour usable with captions.
