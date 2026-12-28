@@ -364,10 +364,10 @@ class MarinaBayTests(unittest.TestCase):
                 # round trip can cross the end of this short chapter.
                 sample = page.wait_for_function("""t => {
                   if (+document.querySelector('#seek').value <= t + .4) return false;
-                  const {scene, clock} = document.querySelector('#stage').dataset;
-                  return [scene, clock, document.querySelector('#player-state').innerText];
+                  const {scene, clock, narrationError} = document.querySelector('#stage').dataset;
+                  return [scene, clock, document.querySelector('#player-state').innerText, narrationError];
                 }""", arg=target).json_value()
-                self.assertEqual(sample, [scene, 'audio', 'Playing with narration'])
+                self.assertEqual(sample, [scene, 'audio', 'Playing with narration', ''])
 
     def test_optional_voice_and_caption_clocks_survive_chapter_change_and_takeover(self):
         page = self.page

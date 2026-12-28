@@ -262,6 +262,63 @@ test('a repeated cold clamp fails closed and a paused take cannot reopen', async
   }
 });
 
+test('a cold decoder stuck at the cue reopens once within the original stall deadline', async () => {
+  for (const stuck of [false,true]) {
+    const f = fixture({enabled:true,timeoutMs:500,stallMs:2000});
+    let loads = 0;
+    f.audio.load = () => {loads++;f.audio.readyState = 0;f.audio.seeking = false;};
+    f.audio.readyState = 0;
+    f.clock.setTime(1500);
+    f.clock.start();
+    f.audio.readyState = 4;
+    f.audio.dispatchEvent(new Event('playing'));
+    await flush();
+    f.audio.seeking = stuck;
+    f.advance(500);
+    assert.equal(f.clock.read(),1500);
+    assert.equal(loads,0);
+    f.advance(1);
+    assert.equal(f.clock.read(),1500);
+    assert.equal(loads,1);
+    assert.equal(f.audio.currentTime,1.5);
+    f.audio.readyState = 4;
+    await flush();
+    f.advance(200);
+    if (!stuck) f.audio.currentTime=1.7;
+    assert.equal(f.clock.read(),stuck ? 1500 : 1700);
+    f.advance(1300);
+    if (!stuck) f.audio.currentTime=3;
+    assert.equal(f.clock.read(),stuck ? 1500 : 3000);
+    assert.equal(f.clock.error,stuck ? 'MEDIA_STALLED' : null);
+    assert.equal(loads,1);
+  }
+});
+
+test('a cold seek cannot reopen after pause or confirmed playback', async () => {
+  for (const pause of [true,false]) {
+    const f = fixture({enabled:true,timeoutMs:500,stallMs:2000});
+    let loads = 0;
+    f.audio.load = () => {loads++;};
+    f.audio.readyState = 0;
+    f.clock.setTime(1500);
+    f.clock.start();
+    f.audio.readyState = 4;
+    await flush();
+    if (pause) f.clock.pause();
+    else {
+      f.advance(200);
+      f.audio.currentTime=1.7;
+      assert.equal(f.clock.read(),1700);
+    }
+    f.advance(600);
+    assert.equal(f.clock.read(),pause ? 1500 : 1700);
+    assert.equal(loads,0);
+    f.advance(1500);
+    f.clock.read();
+    assert.equal(f.clock.error,pause ? null : 'MEDIA_STALLED');
+  }
+});
+
 test('a fully buffered nonseekable take resumes in place at a nearby action barrier', async () => {
   const f = fixture({enabled:true, onFailure:'text'});
   let seconds = 0;

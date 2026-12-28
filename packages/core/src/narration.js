@@ -79,11 +79,8 @@ export class NarrationClock {
       // audio. Reopen that same authorized take once, before advancing.
       if(this.coldSeek!==null&&!media.seeking&&!media.paused&&!media.ended&&media.readyState>=2){
         const requested=this.coldSeek;
-        this.coldSeek=null;
         if(this.last===requested&&media.currentTime>=0&&media.currentTime*1000<requested-100){
-          this.clearTimeout();
-          this.anchor(requested);
-          this.#playTake(true);
+          this.#reopen();
           return;
         }
       }
@@ -124,7 +121,14 @@ export class NarrationClock {
       this.authority='text';this.text.setTime(this.last);this.text.start();return;
     }
     this.authority='audio';this.text.pause();
+    this.recoveryDeadline=null;
     this.#playTake(false);
+  }
+  #reopen(){
+    this.recoveryDeadline=this.progressWall+this.stallMs;
+    this.clearTimeout();
+    this.anchor(this.last);
+    this.#playTake(true);
   }
   #playTake(reopen){
     this.buffering=true;
@@ -169,6 +173,19 @@ export class NarrationClock {
     if(this.error)return this.last;
     const media=this.media;
     const value=media.currentTime*1000;
+    // Some decoders acknowledge a cold seek and resolve play(), but stay
+    // parked at the cue. Give the same take one chance to start decoding.
+    // Never reopen on a rejected play, mid-sentence stall or expired wait.
+    const waiting=media.seeking||value<=this.last;
+    if(waiting&&this.recoveryDeadline!==null&&now>this.recoveryDeadline){
+      this.fault('MEDIA_STALLED');
+      return this.last;
+    }
+    if(waiting&&(media.seeking||value>=this.last-100)&&this.coldSeek!==null&&this.timer===null&&!media.ended&&
+       now-this.progressWall>this.timeoutMs&&now-this.progressWall<this.stallMs){
+      this.#reopen();
+      return this.last;
+    }
     if(this.buffering||media.seeking){
       if(now-this.progressWall>this.stallMs){this.fault('MEDIA_STALLED');return this.last;}
       // After a seek WebKit can emit waiting, then decode continuously at
@@ -195,7 +212,12 @@ export class NarrationClock {
       if(value<=this.resumeSample)return this.last;
       this.clearTimeout();
     }
-    if(value>this.last){this.last=value;this.progressWall=now;}
+    if(value>this.last){
+      this.last=value;
+      this.progressWall=now;
+      this.recoveryDeadline=null;
+      if(this.coldSeek!==null&&value-this.coldSeek>100)this.coldSeek=null;
+    }
     else if(now-this.progressWall>this.stallMs)this.fault('MEDIA_STALLED');
     if(this.buffering&&!this.error){
       this.buffering=false;
@@ -204,6 +226,7 @@ export class NarrationClock {
     return this.last;
   }
   pause(){
+    this.coldSeek=null;
     if(this.running)this.read();this.running=false;this.epoch++;this.clearTimeout();
     this.text.pause();this.text.setTime(this.last);try{this.media?.pause();}catch{}this.buffering=false;
   }

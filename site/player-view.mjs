@@ -76,7 +76,7 @@ export function renderTransport(state, {running, started, busy, saved, caption, 
   Object.assign($('stage').dataset, {
     runtime: 'sdk', scene: state.sceneId, status: state.status, mode: state.mode,
     state: waiting ? 'waiting' : running ? 'playing' : 'paused',
-    clock, reducedMotion: String(state.reducedMotion), ready: 'true',
+    clock, narrationError: voice?.error || '', reducedMotion: String(state.reducedMotion), ready: 'true',
   });
   setText('play-icon', running ? 'Ⅱ' : '▶');
   $('play').setAttribute('aria-label', running ? 'Pause walkthrough' : 'Play walkthrough');
