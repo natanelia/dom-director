@@ -347,6 +347,48 @@ class MarinaBayTests(unittest.TestCase):
         self.assertEqual(page.locator('[data-display=speed]').inner_text(), '0')
         self.assertEqual(page.locator('[data-display=gate]').inner_text(), 'Gate 1/9')
 
+    def test_holding_game_buttons_does_not_select_labels(self):
+        page = self.page
+        self.resize_phone(390, 844)
+        # Playwright's touchscreen API only taps. Chromium also exposes
+        # sustained touch input. Check the actual selection style in every
+        # engine, including WebKit where the prefixed property matters.
+        touch = page.context.new_cdp_session(page) if self.engine == 'chromium' else None
+        for kind, name in [('sky', 'right'), ('run', 'throttle')]:
+            with self.subTest(kind=kind):
+                self.visit(kind)
+                page.locator('#try-action').tap()
+                buttons = page.locator('#scene button, #scene button *')
+                selectable = buttons.evaluate_all("""nodes => nodes.filter(node => {
+                    const style = getComputedStyle(node);
+                    return (style.userSelect || style.webkitUserSelect) !== 'none';
+                }).map(node => node.closest('button').ariaLabel)""")
+                self.assertEqual(selectable, [])
+                box = self.control(name).bounding_box()
+                x, y = box['x'] + box['width']/2, box['y'] + box['height']/2
+                if touch:
+                    touch.send('Input.dispatchTouchEvent', {
+                        'type': 'touchStart', 'touchPoints': [{'x': x, 'y': y}]})
+                else:
+                    page.mouse.move(x, y)
+                    page.mouse.down()
+                try:
+                    page.wait_for_timeout(900)
+                    self.assertTrue(page.evaluate('getSelection().isCollapsed'))
+                    if kind == 'run':
+                        self.assertGreater(int(page.locator('[data-display=speed]').inner_text()), 10)
+                finally:
+                    if touch:
+                        touch.send('Input.dispatchTouchEvent', {'type': 'touchEnd', 'touchPoints': []})
+                    else:
+                        page.mouse.up()
+                self.control('help').tap()
+                help_text = page.locator('.bay-help[open]')
+                self.assertEqual(help_text.evaluate("""dialog => {
+                    const style = getComputedStyle(dialog);
+                    return style.userSelect || style.webkitUserSelect;
+                }"""), 'text')
+
     def test_mobile_reduced_motion_real_touch_and_exit(self):
         page = self.page
         page.emulate_media(reduced_motion='reduce')
