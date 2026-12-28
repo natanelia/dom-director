@@ -60,6 +60,13 @@ class MarinaBayTests(unittest.TestCase):
     def position(self):
         return float(self.page.locator('#seek').input_value())
 
+    def resize_phone(self, width, height):
+        self.page.set_viewport_size({'width': width, 'height': height})
+        # After rotation WebKit can return before the page applies the new
+        # viewport. Synchronize on the viewport, never on the expected layout.
+        self.page.wait_for_function("""([w, h]) => innerWidth === w && innerHeight === h &&
+            matchMedia('(orientation: landscape)').matches === (w > h)""", arg=[width, height])
+
     def control(self, name):
         return self.page.locator('#scene [data-control="'+name+'"]')
 
@@ -135,8 +142,16 @@ class MarinaBayTests(unittest.TestCase):
             self.visit(kind)
             for width, height in [(568,320), (844,390), (320,568), (390,844)]:
                 with self.subTest(kind=kind, width=width):
-                    page.set_viewport_size({'width':width,'height':height})
-                    self.assertLessEqual(page.locator('#hero-play').bounding_box()['y'] + 35, height)
+                    self.resize_phone(width, height)
+                    # Check the entire target in the first frame after resize,
+                    # before a click has a chance to scroll it into view.
+                    box = page.locator('#hero-play').evaluate("""button => new Promise(resolve =>
+                        requestAnimationFrame(() => resolve(button.getBoundingClientRect().toJSON())))""")
+                    self.assertGreaterEqual(box['height'], 35)
+                    self.assertGreaterEqual(box['top'], 0)
+                    self.assertGreaterEqual(box['left'], 0)
+                    self.assertLessEqual(box['right'], width)
+                    self.assertLessEqual(box['bottom'], height)
                     page.locator('#hero-play').click()
                     page.wait_for_function("+document.querySelector('#seek').value>.3")
                     targets = '#scene :is(button,input,select), #exit-tour, #play, #captions, #sound'
@@ -338,7 +353,7 @@ class MarinaBayTests(unittest.TestCase):
         for name, control in [('sky','labels'),('run','assist')]:
             self.visit(name)
             for width in [390,320,768]:
-                page.set_viewport_size({'width':width,'height':844})
+                self.resize_phone(width, 844)
                 self.assertFalse(page.evaluate('document.documentElement.scrollWidth>innerWidth'))
                 page.locator('#try-action').tap()
                 self.control(control).tap()
