@@ -210,6 +210,58 @@ test('a cold chapter seek sets the start position without polling ranges before 
   assert.equal(f.audio.currentTime, 2.2);
 });
 
+test('a cold take that lost its starting offset can reopen once without moving the clock', async () => {
+  const f = fixture({enabled:true,onFailure:'text'});
+  let loads = 0, rejectFirst;
+  f.audio.load = () => {loads++;f.audio.readyState = 0;};
+  f.audio.play = () => {
+    f.audio.paused = false;
+    return loads ? Promise.resolve() : new Promise((resolve,reject) => {rejectFirst = reject;});
+  };
+  f.audio.readyState = 0;
+  f.clock.setTime(1500);
+  f.clock.start();
+  f.audio.readyState = 4;
+  f.audio.currentTime = 0;
+  f.audio.dispatchEvent(new Event('playing'));
+  assert.equal(loads,1);
+  assert.equal(f.created(),1);
+  assert.equal(f.audio.currentTime,1.5);
+  assert.equal(f.clock.read(),1500);
+  assert.equal(f.timers.size,1);
+  f.audio.readyState = 4;
+  rejectFirst(new Error('aborted by load'));
+  await flush();
+  f.audio.dispatchEvent(new Event('playing'));
+  f.advance(250);
+  f.audio.currentTime = 1.75;
+  assert.equal(f.clock.read(),1750);
+  assert.equal(f.clock.error,null);
+  assert.equal(f.timers.size,0);
+});
+
+test('a repeated cold clamp fails closed and a paused take cannot reopen', async () => {
+  for (const paused of [false,true]) {
+    const f = fixture({enabled:true,onFailure:'text'});
+    let loads = 0;
+    f.audio.load = () => {loads++;f.audio.readyState = 0;};
+    f.audio.readyState = 0;
+    f.clock.setTime(1500);
+    f.clock.start();
+    if (paused) f.clock.pause();
+    for (let i=0; i<2; i++) {
+      f.audio.readyState = 4;
+      f.audio.currentTime = 0;
+      f.audio.dispatchEvent(new Event('playing'));
+      await flush();
+    }
+    assert.equal(f.clock.read(),1500);
+    assert.equal(loads,paused ? 0 : 1);
+    assert.equal(f.clock.error,paused ? null : 'MEDIA_CLOCK_INVALID');
+    assert.equal(f.audio.paused,true);
+  }
+});
+
 test('a fully buffered nonseekable take resumes in place at a nearby action barrier', async () => {
   const f = fixture({enabled:true, onFailure:'text'});
   let seconds = 0;

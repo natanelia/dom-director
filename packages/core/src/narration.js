@@ -74,6 +74,19 @@ export class NarrationClock {
     listen('waiting',()=>{if(active()&&!this.buffering){this.buffering=true;this.progressWall=this.now();this.notify('narration-buffering');}});
     listen('playing',()=>{
       if(!active())return;
+      // A cold WebKit stream can discard its default start position as
+      // metadata arrives. A successful play at zero is the wrong chapter
+      // audio. Reopen that same authorized take once, before advancing.
+      if(this.coldSeek!==null&&!media.seeking&&!media.paused&&!media.ended&&media.readyState>=2){
+        const requested=this.coldSeek;
+        this.coldSeek=null;
+        if(this.last===requested&&media.currentTime>=0&&media.currentTime*1000<requested-100){
+          this.clearTimeout();
+          this.anchor(requested);
+          this.#playTake(true);
+          return;
+        }
+      }
       // Audio can advance while a frame delays delivery of playing. Preserve
       // only the overlap between decoded time and the previous rate bound.
       // Leave last and the clock tolerance untouched until read validates it.
@@ -110,15 +123,27 @@ export class NarrationClock {
       if(this.error&&this.onFailure==='pause'&&this.enabled){this.buffering=true;return;}
       this.authority='text';this.text.setTime(this.last);this.text.start();return;
     }
-    this.authority='audio';this.buffering=true;this.text.pause();
+    this.authority='audio';this.text.pause();
+    this.#playTake(false);
+  }
+  #playTake(reopen){
+    this.buffering=true;
     this.resumeSample=null;
+    this.coldSeek=null;
     const epoch=++this.epoch;
     try{
       this.ensureMedia();const media=this.media;
+      if(reopen){
+        media.pause();
+        media.load();
+        this.hasPlayed=false;
+      }else if(media.readyState===0&&this.last>100){
+        this.coldSeek=this.last;
+      }
       if (!positionTake(media, this.last)) { this.fault('MEDIA_SEEK_UNAVAILABLE'); return; }
       media.playbackRate=this.rate;media.volume=this.volume;
       this.timer=this.setTimer(()=>{if(this.running&&epoch===this.epoch)this.fault('MEDIA_START_TIMEOUT');},this.timeoutMs);
-      // Call play synchronously in the caller's input handler, not after an await.
+      // The first play stays synchronous in the caller's input handler.
       const owner=Symbol('media play');playOwners.set(media,owner);
       Promise.resolve(media.play()).then(()=>{
         if(this.dead||epoch!==this.epoch){if(playOwners.get(media)===owner)media.pause();return;}
