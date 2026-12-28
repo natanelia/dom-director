@@ -7,18 +7,37 @@ function setText(id, value) {
   if (element.textContent !== value) element.textContent = value;
 }
 
-/** A single, initially empty element retains user activation across scene boundaries. */
+/** Only the playback element receives play(). Keep its user activation
+ * across chapters even when the browser ignores preload hints. */
 export function preparedNarration(assets) {
   const audio = new Audio();
+  let upcoming = null;
+  function resolveAsset(id, asset) {
+    if (!Object.hasOwn(assets, id) || asset?.uri !== assets[id].uri) throw Error('Unapproved audio');
+    const url = new URL(asset.uri, location.href);
+    if (url.origin !== location.origin) throw Error('Unapproved audio origin');
+    return url.href;
+  }
   return {
     enabled: false,
     onFailure: 'text',
     createAudio: () => audio,
-    resolveAsset(id, asset) {
-      if (!Object.hasOwn(assets, id) || asset?.uri !== assets[id].uri) throw Error('Unapproved audio');
-      const url = new URL(asset.uri, location.href);
-      if (url.origin !== location.origin) throw Error('Unapproved audio origin');
-      return url.href;
+    resolveAsset,
+    // Warm the browser's media cache for at most one approved take. No
+    // playback, clock or completion callback belongs to this element.
+    preload(id = null) {
+      if ((upcoming?.id ?? null) === id) return;
+      if (upcoming) {
+        upcoming.media.removeAttribute('src');
+        upcoming.media.load();
+        upcoming = null;
+      }
+      if (id === null) return;
+      const source = resolveAsset(id, assets[id]);
+      const media = new Audio();
+      media.preload = 'auto';
+      media.src = source;
+      upcoming = {id, media};
     },
   };
 }

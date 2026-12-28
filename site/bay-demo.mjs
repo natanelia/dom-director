@@ -139,10 +139,11 @@ export function mountBayDemo(kind) {
       return {completed:true};
     }},
   });
+  const narration = preparedNarration(film.assets);
   director = createDirector({
     surface: {viewport:stage, scene:$('scene'), overlay:$('sdk-overlay')}, guidance,
     targets: Object.fromEntries(Object.entries(game.targets).map(([id, element]) => [id, () => element])),
-    narration: preparedNarration(film.assets),
+    narration,
   });
   const version = () => [mode(), fixtures[mode()].revision,
     mode() === 'watch' ? '' : game.getState().time ?? ''].join(':');
@@ -174,6 +175,13 @@ export function mountBayDemo(kind) {
     const {completed} = fixtures[state.mode];
     const waiting = state.waitingFor?.kind === 'gate' ? state.waitingFor : null;
     const running = isPlaying(state), complete = state.status === 'completed';
+    if (!watch || !running || !state.narration.enabled || state.narration.error) {
+      narration.preload();
+    } else if (state.narration.authority === 'audio' && state.timeMs >= 500) {
+      // Let the active take start first. A cold seek still uses the real
+      // media clock, even if the browser has not cached its destination.
+      narration.preload(film.scenes[index + 1]?.narration.audioAsset);
+    }
     const summary = [state.revision, state.sceneId, state.status, state.mode, state.reducedMotion,
       state.captionsEnabled, state.narration.enabled, state.narration.authority, state.narration.error,
       state.caption, state.rate, state.reasons.join(','), waiting?.error, started, manual, busy, !!saved, completed.size].join('|');
@@ -371,13 +379,21 @@ export function mountBayDemo(kind) {
     }
     queueMicrotask(() => render(true));
   });
-  const offFrames = director.onFrame(() => render());
+  const offFrames = director.onFrame(state => {
+    // The outgoing endpoint and incoming start share a pose. The boundary
+    // event above paints once, after the next clock has started. Seeks and
+    // practice barriers must still paint their exact position immediately.
+    if (state.mode === 'watch' && state.status === 'playing' &&
+        (state.timeMs === state.durationMs || state.timeMs === 0)) return;
+    render();
+  });
   $('script-json').textContent = JSON.stringify(script, null, 2);
   if (!result(director.load(film))) throw Error('The Marina Bay tour could not load.');
   render(true);
   on(window, 'pageshow', event => { if (event.persisted) render(true); });
   on(window, 'pagehide', event => {
     pause();
+    narration.preload();
     clearTimeout(toastTimer);
     if (event.persisted) return;
     disposed = true;

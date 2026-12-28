@@ -1,5 +1,5 @@
 import {COURSE} from './map.mjs';
-import {clamp, mix, mixPoint, smooth} from './projection.mjs';
+import {clamp, mix, smooth} from './projection.mjs';
 import {bearing, createRun, distanceTo, GATE_RADIUS, skyCamera, skyView, viewFrom} from './simulation.mjs';
 
 // The public player, editable Studio preview and renderer all sample this same
@@ -46,14 +46,35 @@ export function shotForScene(kind, project, sceneId) {
   return stock[kind].has(target) ? target : null;
 }
 
+// Share a velocity at each interior waypoint. Limit it by the shorter leg
+// so the long approach cannot pull a close-up past its subject. Only the
+// opening and closing frames ease to rest.
+function flightPath(points) {
+  const tangents = points.map((point, i) => {
+    if (!i || i === points.length - 1) return [0, 0, 0];
+    const incoming = point.map((v, j) => v - points[i-1][j]);
+    const outgoing = point.map((v, j) => points[i+1][j] - v);
+    const a = Math.hypot(...incoming), b = Math.hypot(...outgoing);
+    if (!a || !b) return [0, 0, 0];
+    const direction = incoming.map((v, j) => v/a + outgoing[j]/b);
+    const scale = Math.min(a, b) / Math.max(1, Math.hypot(...direction));
+    return direction.map(v => v * scale);
+  });
+  return (i, t) => points[i].map((v, j) =>
+    mix(v, points[i+1][j], smooth(t)) +
+    t * (1-t) * ((1-t) * tangents[i][j] - t * tangents[i+1][j]));
+}
+const flightEye = flightPath(sky.map(key => key[0]));
+const flightFocus = flightPath(sky.map(key => key[1]));
+
 function flightShot(index, fraction) {
-  const [start, from, hour, place] = sky[index];
-  const [end, to, nextHour, nextPlace] = sky[index + 1];
+  const [, , hour, place] = sky[index];
+  const [, , nextHour, nextPlace] = sky[index + 1];
   const t = smooth(fraction);
   const blend = index >= 4 ? smooth((fraction - .16) / .68) : t;
   const labels = index === 3 ? fraction >= .25 : index === 4 || (index === 5 && fraction < .24);
-  const focus = mixPoint(from, to, t);
-  const eye = mixPoint(start, end, t);
+  const focus = flightFocus(index, fraction);
+  const eye = flightEye(index, fraction);
   // Clear the promenade while flying back from the SkyPark.
   if (index === 2) eye[1] += Math.sin(Math.PI * t) * 66;
   return {...viewFrom(eye, focus, t > .3 ? nextPlace : place, mix(hour, nextHour, blend), labels),

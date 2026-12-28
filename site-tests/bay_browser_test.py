@@ -366,6 +366,34 @@ class MarinaBayTests(unittest.TestCase):
                 page.locator('#try-action').wait_for()
                 self.assertFalse(page.evaluate('document.documentElement.scrollWidth>innerWidth'))
 
+    def test_voice_looks_ahead_one_chapter_only_during_playback(self):
+        page = self.page
+        # Observe native media elements. Browsers can ignore preload hints,
+        # so a network request count alone cannot prove which take is queued.
+        page.add_init_script("""window.takes = [];
+          window.Audio = new Proxy(Audio, {construct(target, args) {
+            const audio = Reflect.construct(target, args);
+            takes.push(audio);
+            return audio;
+          }});""")
+        self.visit('run')
+        sources = """() => takes.filter(a => a.hasAttribute('src')).map(a =>
+            [new URL(a.src).pathname.split('/').pop(), a.paused])"""
+        self.assertEqual(page.evaluate(sources), [])
+        page.locator('#chapter-audio').click()
+        page.wait_for_function("+document.querySelector('#seek').value > .75")
+        current = 'voice.bay.run.throttle.mp3'
+        upcoming = 'voice.bay.run.steer.mp3'
+        self.assertEqual(page.evaluate(sources), [[current, False], [upcoming, True]])
+        page.locator('#play').click()
+        self.assertEqual(page.evaluate(sources), [[current, True]])
+        page.locator('#play').click()
+        page.wait_for_function("takes.some(a => a.src.endsWith('steer.mp3'))")
+        page.locator('#sound').click()
+        self.assertEqual(page.evaluate(sources), [[current, True]])
+        page.locator('#exit-tour').click()
+        self.assertEqual(page.evaluate(sources), [])
+
     def test_seek_into_unloaded_chapters_keeps_the_media_clock(self):
         page = self.page
         self.visit('sky')
