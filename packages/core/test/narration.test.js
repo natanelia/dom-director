@@ -39,6 +39,46 @@ test('scene transition detaches old media callbacks',async()=>{const f=fixture({
 test('volume validation and playback sample storage are bounded',async()=>{const f=fixture({enabled:true});assert.throws(()=>f.clock.setVolume(2));f.clock.setVolume(.3);f.clock.start();await flush();assert.equal(f.audio.volume,.3);for(let i=0;i<1000;i++)f.clock.observePresentation(0);assert.equal(f.clock.inspect().samples,512);});
 test('WebVTT export escapes markup, arrows, and multiline cue injection',()=>{const vtt=captionsToVTT([{startMs:0,endMs:1234,text:'<b>A</b>\n\n00:00:00.000 --> 09:00:00.000'}]);assert.match(vtt,/00:00:00.000 --> 00:00:01.234/);assert.ok(!vtt.includes('<b>'));assert.equal(vtt.match(/-->/gu).length,1);assert.throws(()=>captionsToVTT([{startMs:1,endMs:0,text:'bad'}]));});
 
+test('delayed playing delivery preserves decoded time on a cold chapter seek', async () => {
+  for (const rate of [0.5, 1, 2]) {
+    const f = fixture({enabled:true, onFailure:'text'});
+    f.clock.setRate(rate);
+    f.clock.setTime(1500);
+    f.audio.readyState = 0;
+    f.clock.start();
+    f.audio.dispatchEvent(new Event('waiting'));
+    f.advance(80);
+    assert.equal(f.clock.read(), 1500);
+    // The decoder keeps running while the main thread paints a frame.
+    f.advance(420);
+    f.audio.readyState = 4;
+    f.audio.currentTime = 1.5 + .4 * rate;
+    f.audio.dispatchEvent(new Event('playing'));
+    await flush();
+    f.advance(20);
+    f.audio.currentTime = 1.5 + .42 * rate;
+    assert.equal(Math.round(f.clock.read()), 1500 + 420 * rate);
+    assert.equal(f.clock.inspect().authority, 'audio');
+    assert.equal(f.clock.error, null);
+  }
+});
+
+test('playing cannot validate a jump or save unused buffering time for a later jump', async () => {
+  for (const [atEvent, after] of [[2.3, 2.32], [1.52, 1.9], [1.99, 2.16]]) {
+    const f = fixture({enabled:true});
+    f.clock.setTime(1500);
+    f.clock.start();
+    f.advance(400);
+    f.audio.currentTime = atEvent;
+    f.audio.dispatchEvent(new Event('playing'));
+    await flush();
+    f.advance(20);
+    f.audio.currentTime = after;
+    assert.equal(f.clock.read(), 1500);
+    assert.equal(f.clock.error, 'MEDIA_CLOCK_INVALID');
+  }
+});
+
 test('verified audio progress after a seek can end a wait without another playing event', async () => {
   const f = fixture({enabled:true});
   f.clock.setTime(1800);

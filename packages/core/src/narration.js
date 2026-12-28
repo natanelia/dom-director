@@ -72,7 +72,21 @@ export class NarrationClock {
     const listen=(type,fn)=>{media.addEventListener(type,fn);this.cleanups.push(()=>media.removeEventListener(type,fn));};
     const active=()=>!this.dead&&this.running&&this.authority==='audio'&&this.media===media&&!this.error;
     listen('waiting',()=>{if(active()&&!this.buffering){this.buffering=true;this.progressWall=this.now();this.notify('narration-buffering');}});
-    listen('playing',()=>{if(active()){this.buffering=false;this.origin=this.last;this.wall=this.now();this.progressWall=this.wall;this.notify('narration-playing');}});
+    listen('playing',()=>{
+      if(!active())return;
+      // Audio can advance while a frame delays delivery of playing. Preserve
+      // only the overlap between decoded time and the previous rate bound.
+      // Leave last and the clock tolerance untouched until read validates it.
+      const now=this.now();
+      const limit=this.origin+(now-this.wall)*this.rate;
+      const decoded=media.currentTime*1000;
+      const advancing=media.readyState>=2&&!media.seeking&&!media.paused&&!media.ended&&
+        now-this.progressWall<=this.timeoutMs&&Number.isFinite(decoded)&&decoded>this.last;
+      this.origin=advancing?Math.max(this.last,Math.min(decoded,limit)):this.last;
+      this.wall=this.progressWall=now;
+      this.buffering=false;
+      this.notify('narration-playing');
+    });
     listen('ended',()=>{
       if(!active()||!media.ended)return;
       const end=media.duration*1000,value=media.currentTime*1000;

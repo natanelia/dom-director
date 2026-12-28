@@ -356,13 +356,18 @@ class MarinaBayTests(unittest.TestCase):
         self.visit('sky')
         page.locator('#chapter-audio').click()
         page.wait_for_function("+document.querySelector('#seek').value > .25")
-        for target in (12.25, 15.5):
+        for target, scene in [(12.25, 'bay.sky.zoom'), (15.5, 'bay.sky.museum')]:
             with self.subTest(target=target):
                 self.seek(target)
                 page.locator('#play').click()
-                page.wait_for_function("t => +document.querySelector('#seek').value > t + .4", arg=target)
-                self.assertEqual(page.locator('#stage').get_attribute('data-clock'), 'audio')
-                self.assertEqual(page.locator('#player-state').inner_text(), 'Playing with narration')
+                # Check the first progressing frame, before another protocol
+                # round trip can cross the end of this short chapter.
+                sample = page.wait_for_function("""t => {
+                  if (+document.querySelector('#seek').value <= t + .4) return false;
+                  const {scene, clock} = document.querySelector('#stage').dataset;
+                  return [scene, clock, document.querySelector('#player-state').innerText];
+                }""", arg=target).json_value()
+                self.assertEqual(sample, [scene, 'audio', 'Playing with narration'])
 
     def test_optional_voice_and_caption_clocks_survive_chapter_change_and_takeover(self):
         page = self.page
