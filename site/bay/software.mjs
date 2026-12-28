@@ -40,6 +40,7 @@ function lighting(hour) {
     glint: pick('#ffcb86', '#fffbd5', '#94b7fb'),
     lamp: pick('#ffbd75', '#ffe6bf', '#ffbf78'),
     wall: pick('#283756', '#3d5a76', '#08132d'),
+    leaf: pick('#eab454', '#a6c95c', '#294149'),
     cloud: pick('#ffceac', '#fffef1', '#4f547b'),
     glass: pick('#0d425e', '#0c5176', '#031a31'),
     grass: pick('#42675e', '#357563', '#0a2436'),
@@ -56,8 +57,10 @@ function prepare(face, out = {}) {
   const n = Math.hypot(nx, ny, nz) || 1;
   out.nx = nx / n; out.ny = ny / n; out.nz = nz / n;
   out.x = out.y = out.z = 0;
+  let bottom = Infinity, top = -Infinity;
   for (const point of p) {
     out.x += point[0]; out.y += point[1]; out.z += point[2];
+    bottom = Math.min(bottom, point[1]); top = Math.max(top, point[1]);
   }
   out.x /= p.length; out.y /= p.length; out.z /= p.length;
   let radius2 = 0;
@@ -68,6 +71,8 @@ function prepare(face, out = {}) {
   out.radius = Math.sqrt(radius2);
   out.points = p; out.kind = face.kind; out.tint = color(face.color);
   out.ground = (face.kind === 'park' || face.kind === 'road') && Math.abs(out.ny) > .995 && out.y < 6;
+  out.pool = face.kind === 'pool' && Math.abs(out.ny) > .995;
+  out.seawall = face.kind === 'solid' && bottom < 0 && top > 0 && Math.abs(out.ny) < .1;
   out.window = (face.kind === 'glass' || face.kind === 'facade') && Math.abs(out.ny) < .75;
   if (out.window) {
     const scale = 1 / (Math.hypot(nx, nz) * (face.pitch?.[0] || (face.kind === 'facade' ? 4 : 3.2)));
@@ -81,7 +86,8 @@ function shade(f, camera, light) {
   const dx = camera.x - f.x, dz = camera.z - f.z;
   const sign = f.nx * dx + f.ny * (camera.y - f.y) + f.nz * dz > 0 ? 1 : -1;
   const {day, dusk, night, sun} = light;
-  const key = clamp((sun[0] * f.nx + sun[1] * f.ny + sun[2] * f.nz) * sign);
+  const facing = (sun[0] * f.nx + sun[1] * f.ny + sun[2] * f.nz) * sign;
+  const key = clamp(facing);
   const distance = Math.sqrt(dx * dx + dz * dz);
   // A lower-density layer above the quays keeps the tops readable in haze.
   const haze = f.ground ? 0 : smooth((distance - 105) / 2830) * (.92 - .17 * clamp(f.y / 140));
@@ -115,6 +121,17 @@ function shade(f, camera, light) {
     tint = mix(tint, light.horizon, key * (.15 * day + .34 * dusk));
     if (f.kind === 'pool') tint = mix(tint, rgb(31, 196, 195), .43 - .17 * night);
     if (f.kind === 'steel') tint = mix(tint, light.sky, .13 + .12 * night);
+    // Thin leaves pass warm light toward the viewer. Exclude lawns and
+    // broad planted decks that use the same palette as the tree crowns.
+    if (f.kind === 'park' && facing < 0 && f.radius < 16 && f.y > 4) {
+      const dy = camera.y - f.y;
+      const back = clamp(-(dx*sun[0] + dy*sun[1] + dz*sun[2]) / Math.max(.01, Math.hypot(distance, dy)));
+      tint = mix(tint, light.leaf, -facing * (.09 + .48 * back*back) * (1 - night));
+    }
+    if (f.pool || f.seawall) {
+      f.glint = light.glint;
+      f.strength = 119 * key * sun[1] * (1 - night) * (1 - haze);
+    }
   }
   f.base = mix(tint, light.haze, haze);
   if (f.window) {
@@ -175,8 +192,11 @@ function project(f, camera, mirror, temp, screen) {
     if (f.window) {
       temp[i + 3] = point[0] * f.tx + point[2] * f.tz;
       temp[i + 4] = point[1] * f.ty;
-    } else if (f.ground) {
+    } else if (f.ground || f.pool) {
       temp[i + 3] = point[0]; temp[i + 4] = point[2];
+    } else if (f.seawall) {
+      temp[i + 3] = point[0] * f.nz - point[2] * f.nx;
+      temp[i + 4] = point[1];
     }
     i += 5;
   }
@@ -221,6 +241,13 @@ function scanEdges(t, p, size, det) {
   t.lo = lo; t.hi = hi;
 }
 
+// Interpolate the moving axis of each caustic to avoid time quantization.
+function causticWave(noise, across, along) {
+  const x = Math.floor(across) & 255, y = Math.floor(along);
+  const a = noise[((y & 255) << 8) + x], b = noise[(((y+1) & 255) << 8) + x];
+  return a + (b - a) * (along - y);
+}
+
 function raster(f, t, p, size, mirror, field, focal) {
   const {width, left, right, depth, pixels} = t;
   const {noise, rooms, shadows, cast, shadowPower, quay, power} = field;
@@ -234,7 +261,8 @@ function raster(f, t, p, size, mirror, field, focal) {
   // Reciprocal depth and UV/depth are linear in screen space.
   const zx = ((p[7] - p[2]) * d - (p[i + 2] - p[2]) * b) / det;
   const zy = ((p[i + 2] - p[2]) * a - (p[7] - p[2]) * c) / det;
-  const textured = (f.window && f.pattern) || f.ground;
+  const caustics = (f.pool || f.seawall) && f.strength >= 1;
+  const textured = (f.window && f.pattern) || f.ground || caustics;
   let ux, uy, vx, vy;
   if (textured) {
     ux = ((p[8] - p[3]) * d - (p[i + 3] - p[3]) * b) / det;
@@ -255,6 +283,21 @@ function raster(f, t, p, size, mirror, field, focal) {
       }
     } else {
       let u = p[3] + ux * dx + uy * dy, v = p[4] + vx * dx + vy * dy;
+      if (caustics) {
+        // Two crossing, drifting contours suggest light concentrated by the
+        // moving surface. Limit reflected light to the wet edge of a wall.
+        for (; index < limit; index++, z += zx, u += ux, v += vx) {
+          if (z <= depth[index]) continue;
+          depth[index] = z;
+          const s = u / z, h = v / z;
+          const strength = f.strength * (f.pool ? 1 : clamp(1 - h*.42)) * clamp(z*.65);
+          const a = causticWave(noise, s*9, h*13 + field.time*5);
+          const b = causticWave(noise, h*19, s*17 - field.time*3);
+          const glint = Math.max(0, 1 - Math.abs(a - b) / 16);
+          pixels[index] = blend(f.base, f.glint, glint * glint * strength | 0);
+        }
+        continue;
+      }
       if (f.ground) {
         // Horizontal ground shares one distance per row, even where very
         // large shoreline triangles meet. The noise is fixed in world space.
@@ -297,7 +340,9 @@ function raster(f, t, p, size, mirror, field, focal) {
         }
         const pane = mullion ? f.frame : room < 85 ? f.dark : room < 194 ? f.base : f.shine;
         const reflectedSky = Math.min(138, f.heightBias + floor * f.heightScale) | 0;
-        pixels[index] = reflectedSky > 0 ? blend(pane, f.top, reflectedSky) : pane;
+        // The first storeys catch less ambient sky than the top floors.
+        const glass = reflectedSky > 0 ? blend(pane, f.top, reflectedSky) : pane;
+        pixels[index] = h < 7 ? blend(glass, f.dark, clamp(1 - h/7)*138 | 0) : glass;
       }
     }
   }
@@ -386,6 +431,21 @@ function weather(samples) {
   return field;
 }
 
+// Periodic slopes and roughness from the seeded height field. Seven bits
+// per lane let the pixel loop add two octaves without carrying between them.
+function waterNormals(noise) {
+  const slopes = new Uint32Array(noise.length);
+  for (let i = 0; i < noise.length; i++) {
+    const row = i & 0xff00;
+    const dx = noise[row + ((i-1) & 255)] - noise[row + ((i+1) & 255)];
+    const dz = noise[(i-256) & 65535] - noise[(i+256) & 65535];
+    const x = Math.max(0, Math.min(127, 64 + dx*2));
+    const z = Math.max(0, Math.min(127, 64 + dz*2));
+    slopes[i] = x | z << 8 | (noise[i] >> 1) << 16;
+  }
+  return slopes;
+}
+
 // The wake is on the water plane. Work in metres along the boat's local
 // axes so the crest meets the hull as the chase camera moves to the bow.
 function washRow(wake, camera, distance, elevation, width, time) {
@@ -416,7 +476,7 @@ function foamAt(wash, x, wave, noise, waves) {
   return intensity * clamp((ridge * .9 + thrust * .68 + sheet * .32) * (.84 + .37 * variation + swirl * .66));
 }
 
-function background(t, reflection, camera, light, time, {waves, noise}, wake) {
+function background(t, reflection, camera, light, time, {waves, noise, slopes}, wake) {
   const {width, height, pixels, depth} = t;
   const {fx, fy, fz, rx, rz, ux, uy, uz, focal} = camera;
   const [sx, sy, sz] = light.sun;
@@ -426,11 +486,22 @@ function background(t, reflection, camera, light, time, {waves, noise}, wake) {
   const sun = sd > .1 && light.night < 1 && sunX > -focal && sunX < width + focal;
   const halo = mix(rgb(255, 154, 83), rgb(255, 255, 219), light.day);
   const disc = rgb(255, 250, 215), strength = 1 - light.night;
-  const wr = reflection.width, hr = reflection.height, stepX = wr / width, pan = Math.atan2(fz, fx);
+  const wr = reflection.width, hr = reflection.height, stepX = wr / width;
+  // Project the reflected sun separately. Its centre can be in view when
+  // the real sun is above the top of the canvas.
+  const reflectedDepth = sd - 2*fy*sy;
+  const glintX = (rx*sx + rz*sz) / Math.max(.01, reflectedDepth);
+  const glintY = (ux*sx - uy*sy + uz*sz) / Math.max(.01, reflectedDepth);
+  const glints = reflectedDepth > .1 && Math.abs(glintX) < camera.halfW + .5 && strength > 0;
   // Blur the reflected window grid down the water before rippling it.
   // Empty texels use zero to let the open-water sky gradient show through.
   const froth = mix(rgb(211, 248, 241), rgb(104, 176, 188), light.night);
   const reflected = reflection.pixels;
+  // Transform both slope axes into the camera's basis. The factor scales
+  // the packed gradients into reflection offsets.
+  const forwardX = fx / 83, forwardZ = fz / 83, sideX = rx / 83, sideZ = rz / 83;
+  const sparkleX = width*.5 + focal*glintX;
+  const crossWind = time*17, downWind = time*21;
   for (let i = wr; i < reflected.length - wr; i++) {
     if (reflected[i] && reflected[i - wr] && reflected[i + wr]) {
       reflected[i] = blend(reflected[i], blend(reflected[i - wr], reflected[i + wr], 128), 113);
@@ -469,43 +540,49 @@ function background(t, reflection, camera, light, time, {waves, noise}, wake) {
       continue;
     }
     const waterDepth = -up * focal / camera.y;
-    const incidence = smooth(-up * 2.5);
+    const incidence = smooth(-up * 1.9);
     const distance = -camera.y / up, fog = smooth((distance - 880) / 2860);
     const water = mix(mix(light.far, light.near, .21 + .79 * incidence), light.horizon, fog);
-    const opacity = Math.round(174 - 55 * incidence);
     const wash = wake && distance < 60 && washRow(wake, camera, distance, elevation, width, time);
-    // Intersect this row of camera rays with the world water plane. Broad
-    // swells follow the bay as the boat advances. The fine ripples break
-    // up sharp silhouettes without resolving tiny waves in the distance.
-    const dx = rx * distance * 1.7 / focal, dz = rz * distance * 1.7 / focal;
-    let u = (camera.x + (fx + ux * elevation) * distance) * 1.7 - width * .5 * dx + time * .8;
-    let v = (camera.z + (fz + uz * elevation) * distance) * 1.7 - width * .5 * dz - time * .5;
-    const row = Math.floor(y * hr / height);
-    const waveRow = (y * 47 & 63) * 64;
-    const offset = Math.sin(y * 29.2 + time) * 2 + pan * 256 / Math.PI;
-    const drift = Math.sin(y * .73 - time * 1.4) * 1.2;
-    const shine = strength * (1 - fog) / (1 + 24 * (up + sy) ** 2);
-    const amplitude = (1 - fog) * (1 - .83 * smooth((distance - 250) / 860));
+    // Intersect the camera rays with the bay. The normal map moves with
+    // the wind, not the camera. Fade the capillary ripples at distance.
+    const stepU = rx * distance * 4 / focal, stepV = rz * distance * 8 / focal;
+    let u = (camera.x + (fx + ux*elevation)*distance)*2 - width*.25*stepU + time;
+    let v = (camera.z + (fz + uz*elevation)*distance)*4 - width*.25*stepV - time*2;
+    const row = y * hr / height;
+    const amplitude = (1 - fog) * (1 - .78 * smooth((distance - 36) / 615));
+    const reflectX = wr * .021 * amplitude, reflectY = hr * .081 * amplitude;
+    const glint = glints && Math.abs(elevation - glintY) < .6;
     let previous = 0;
-    for (let x = 0; x < width; x += 2, u += 2 * dx, v += 2 * dz) {
+    for (let x = 0; x < width; x += 2, u += stepU, v += stepV) {
       const i = start + x;
       const first = depth[i] < waterDepth;
       const second = x + 1 < width && depth[i + 1] < waterDepth;
       if (!first && !second) { previous = 0; continue; }
-      const j = x * .095 + offset, k = Math.floor(j);
-      const fine = waves[waveRow + (k & 63)] * (1 - j + k) + waves[waveRow + ((k + 1) & 63)] * (j - k);
-      const swell = noise[((v & 255) << 8) + (u & 255)] - 128;
-      const wave = .65 * fine + .006 * swell;
-      const ry = Math.max(0, Math.min(hr - 1, row + Math.round(wave * 3.8 + drift)));
-      const column = Math.max(0, Math.min(wr - 1, Math.floor(x * stepX + wave * 1.8 + drift)));
+      const swell = slopes[((Math.floor(v) & 255) << 8) + (Math.floor(u) & 255)];
+      const chop = slopes[((Math.floor(v*9.8+downWind) & 255) << 8) + (Math.floor(u*7.74-crossWind) & 255)];
+      const packed = swell + chop;
+      const nx = (packed & 255) - 128, nz = ((packed >> 8) & 255) - 128;
+      const wave = nx*forwardX + nz*forwardZ, tilt = nx*sideX + nz*sideZ;
+      const roughness = (packed >> 16) * (1/255);
+      const ripple = .36 + 1.2 * roughness;
+      const ry = Math.max(0, Math.min(hr - 1, row + wave * reflectY * ripple | 0));
+      const column = Math.max(0, Math.min(wr - 1, x * stepX + tilt * reflectX * ripple | 0));
       const reflectionTint = reflected[ry * wr + column];
-      let tint = reflectionTint ? blend(water, reflectionTint, opacity) : water;
-      tint = wave > 0 ? blend(tint, light.far, wave * amplitude * 58 | 0) :
-        blend(tint, light.deep, -wave * amplitude * 76 | 0);
-      if (sun) {
-        const dx = (x - sunX) / focal;
-        const spec = shine / (1 + dx * dx * 95);
-        tint = blend(tint, light.glint, (spec * (wave > .52 ? 226 : 63 + wave * 37)) | 0);
+      let tint = water;
+      if (reflectionTint) {
+        const grazing = clamp(1 + up + .12 * wave);
+        const opacity = (106 + 107 * grazing*grazing*grazing - 20 * roughness) | 0;
+        tint = blend(tint, reflectionTint, opacity);
+      }
+      tint = wave > 0 ? blend(tint, light.far, wave * amplitude * 91 | 0) :
+        blend(tint, light.deep, -wave * amplitude * 96 | 0);
+      if (glint) {
+        const across = (x - sparkleX) / focal - .17 * tilt * up;
+        const along = elevation - glintY + .28 * wave;
+        const error = 244 * across * across + 90 * along * along;
+        const spec = 54 / (1 + error) + 193 * clamp(1 - error * (5 - 2 * roughness));
+        tint = blend(tint, light.glint, spec * strength * (1 - fog) | 0);
       }
       if (wash) {
         const opacity = foamAt(wash, x + 1, wave, noise, waves);
@@ -590,8 +667,9 @@ export function createSoftware(canvas, {faces, high = false}) {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
     rooms[i] = seed >>> 24; waves[i] = (seed & 65535) / 32768 - 1;
   }
+  const noise = weather(waves);
   let field = {
-    rooms, waves, noise: weather(waves), shadows: contactShadows(city), quay: quayLighting(faces),
+    rooms, waves, noise, slopes: waterNormals(noise), shadows: contactShadows(city), quay: quayLighting(faces),
     east: sunShadows(city, -1), west: sunShadows(city, 1),
     lamps: city.filter(face => face.kind === 'light'),
   };
@@ -609,6 +687,7 @@ export function createSoftware(canvas, {faces, high = false}) {
       reflection = target(Math.ceil(width / 3), Math.ceil(height / 3));
     }
     const basis = cameraBasis(frame), light = lighting(frame.hour);
+    field.time = frame.time;
     field.power = .72 * light.night + .17 * light.dusk;
     field.lamp = light.lamp;
     field.cast = light.sun[0] > 0 ? field.east : field.west;

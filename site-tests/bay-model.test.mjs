@@ -9,8 +9,37 @@ import {cameraBasis, projectPoint} from '../site/bay/projection.mjs';
 import {skyCamera, skyView, fly, createRun, drive, inWater, boatCamera} from '../site/bay/simulation.mjs';
 import {sampleShot, shotForScene} from '../site/bay/shots.mjs';
 import {raceFaces} from '../site/bay/entities.mjs';
-import {packGeometry} from '../site/bay/gpu.mjs';
+import {packGeometry, surfaceMap} from '../site/bay/gpu.mjs';
+import {film} from '../site/bay/grade.mjs';
 import {framing} from '../site/bay/graphics.mjs';
+
+test('the material tile is repeatable with unbiased slopes, varied roughness and sparse caustics', () => {
+  const tile = surfaceMap();
+  assert.equal(tile.byteLength, 256 * 256 * 4);
+  assert.deepEqual(tile, surfaceMap());
+  for (const channel of [0,1]) {
+    const slope = tile.filter((_,i) => i%4 === channel);
+    const average = slope.reduce((sum,x) => sum+x, 0) / slope.length;
+    assert.ok(Math.abs(average - 127.5) < .5, String(average));
+    assert.ok(slope.some(x => x < 64) && slope.some(x => x > 192));
+  }
+  const roughness = tile.filter((_,i) => i%4 === 2);
+  assert.ok(roughness.some(x => x < 40) && roughness.some(x => x > 215));
+  const bands = tile.filter((v,i) => i%4 === 3 && v > 80);
+  assert.ok(bands.length>200 && bands.length<tile.length/32);
+});
+
+test('filmic exposure keeps black and separates nominal white from bright emitters', () => {
+  assert.equal(film(0), 0);
+  let previous = 0;
+  for (let i=1; i<=384; i++) {
+    const value = film(i/256);
+    assert.ok(value > previous && value <= 1, String(value));
+    previous = value;
+  }
+  assert.ok(film(1.4) - film(1) > .05);
+  assert.ok(film(.05) > .025);
+});
 
 const near = (a,b,eps = 1e-6) => assert.ok(Math.abs(a-b) < eps, a + ' vs ' + b);
 const fixture = name => JSON.parse(readFileSync(new URL('../examples/brief/' + name + '.json', import.meta.url)));

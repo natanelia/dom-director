@@ -6,7 +6,7 @@ import {boatCamera} from '../site/bay/simulation.mjs';
 import {createGrade} from '../site/bay/grade.mjs';
 import {createSoftware} from '../site/bay/software.mjs';
 import {buildWorld} from '../site/bay/world.mjs';
-import {cameraBasis, projectPoint} from '../site/bay/projection.mjs';
+import {cameraBasis, projectPoint, sunlight} from '../site/bay/projection.mjs';
 
 const pose = {eye: [0, 4, 0], center: [12, 4, 0], fov: 54, hour: 18.55, time: 0};
 const wall = (x, color) => ({
@@ -69,6 +69,75 @@ test('a face crossing the camera is clipped and water hides submerged geometry',
   stage.draw({...pose, moving: [deck(3)]});
   assert.ok(stage.sample(50, 56)[0] > 230);
   assert.notDeepEqual(stage.sample(50, 6), stage.sample(50, 56));
+});
+
+test('water reflects more of a bright facade at a grazing angle', () => {
+  // The reflected facade fills both strips. Compare bright and dark versions
+  // at the same time to subtract the underlying water gradient.
+  const facade = color => fixture([{kind:'lit', color,
+    points:[[75,1,-100], [75,100,-100], [75,100,100], [75,1,100]]}]);
+  const bright = facade('#eac19e'), dark = facade('#25150f');
+  for (const stage of [bright, dark]) stage.draw({...pose, hour:12});
+  function gain(y) {
+    let total = 0;
+    for (let x=10; x<90; x++) total += bright.sample(x,y)[0] - dark.sample(x,y)[0];
+    return total / 80;
+  }
+  assert.ok(gain(41) > gain(60) + 10);
+  bright.destroy();
+  dark.destroy();
+});
+
+test('the sun can glitter on water when the sun itself is out of frame', () => {
+  const stage = fixture([]);
+  const [x,y,z] = sunlight(11).sun;
+  const frame = {...pose, center:[10*x,4-10*y,10*z], hour:11};
+  const sun = projectPoint(cameraBasis(frame),[10*x,4+10*y,10*z],101,65);
+  assert.ok(!sun || sun.y < 0);
+  function centerRed(camera) {
+    stage.draw(camera);
+    let total = 0;
+    for (let i=44; i<=56; i++) total += stage.sample(i,32)[0];
+    return total / 13;
+  }
+  // Turn away at exactly the same elevation to isolate the solar highlight.
+  const away = {...frame,center:[-10*x,4-10*y,-10*z]};
+  assert.ok(centerRed(frame) > centerRed(away) + 10);
+  stage.destroy();
+});
+
+test('moving caustics stay on sunlit pool surfaces and the wet edge of the seawall', () => {
+  const quay = fixture([{kind:'solid', color:'#746e69',
+    points:[[10,-1,-20], [10,9,-20], [10,9,20], [10,-1,20]]}]);
+  const pool = fixture([{kind:'pool', color:'#258d9d',
+    points:[[-5,1,-50], [-5,1,50], [100,1,50], [100,1,-50]]}]);
+  for (const stage of [quay,pool]) {
+    const frame = {...pose, hour:15.5, eye:[0,2,0], center:[10,2,0]};
+    const strip = y => stage.canvas.pixels.slice(4*y*101, 4*(y+3)*101);
+    stage.draw(frame);
+    const dry = strip(8), water = strip(39);
+    stage.draw({...frame, time:1.5});
+    assert.notDeepEqual(strip(39), water);
+    if (stage === quay) assert.deepEqual(strip(8), dry);
+    stage.draw({...frame, hour:22});
+    const night = strip(39);
+    stage.draw({...frame, hour:22, time:1.5});
+    assert.deepEqual(strip(39), night);
+    stage.draw(frame);
+    assert.deepEqual(strip(39), water);
+    stage.destroy();
+  }
+});
+
+test('backlit foliage transmits sunlight while opaque surfaces stay in shade', () => {
+  const face = {...wall(10, '#407a55'), points:[[10,3,-3],[10,9,-3],[10,9,3],[10,3,3]]};
+  const leaf = fixture([{...face,kind:'park'}]), solid = fixture([{...face,kind:'solid'}]);
+  for (const stage of [leaf,solid]) stage.draw({...pose, hour:8});
+  assert.ok(leaf.sample(50,32)[0] > solid.sample(50,32)[0] + 20);
+  for (const stage of [leaf,solid]) stage.draw({...pose, hour:22});
+  assert.deepEqual(leaf.sample(50,32),solid.sample(50,32));
+  leaf.destroy();
+  solid.destroy();
 });
 
 test('the host owns time, size and teardown', () => {

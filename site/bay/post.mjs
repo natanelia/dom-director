@@ -1,7 +1,7 @@
 import {skyVertex} from './shaders.mjs';
 
-// The main view is already display-referred. Extract glints before averaging
-// the image so the smallest lit windows survive the quarter-size reduction.
+// The opaque scene reserves values above nominal white for glints and emitters.
+// Extract before averaging so small windows survive quarter-size reduction.
 const screen = `#version 300 es
 precision highp float;
 in vec2 vScreen;
@@ -9,14 +9,15 @@ out vec4 frag;
 uniform vec2 uPixel;
 uniform sampler2D uImage;
 const vec3 LUMA = vec3(.213,.715,.072);
+vec3 scene(vec2 at) { return 1.5*texture(uImage,at).rgb; }
 `;
 const highlights = screen + `
 uniform float uEvening;
 vec3 glow(vec2 at) {
-  vec3 c = texture(uImage,at).rgb;
+  vec3 c = scene(at);
   float power = dot(c,LUMA) * .66 + max(max(c.r,c.g),c.b) * .34;
-  float lift = smoothstep(.75 - uEvening * .23, .985, power);
-  return c * c * lift;
+  float lift = smoothstep(.81 - uEvening * .34, 1.11, power);
+  return min(vec3(1.),c*c*.73)*lift;
 }
 void main() {
   vec2 uv = vScreen * .5 + .5;
@@ -38,24 +39,27 @@ void main() {
 const finish = screen + `
 uniform sampler2D uLight;
 uniform float uNight, uDusk;
+// Narkowicz's ACES filmic fit. The authored palette is display-referred,
+// so recover approximate linear light before the fit and encode it once.
+vec3 film(vec3 c) {
+  vec3 square = c*c;
+  vec3 x = .58*square + .065*c + .46*square*square*square;
+  return sqrt((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14));
+}
 void main() {
   vec2 uv = vScreen * .5 + .5;
-  vec3 c = texture(uImage, uv).rgb;
+  vec3 c = scene(uv);
   vec3 glow = texture(uLight, uv).rgb;
+  // Bring colored light from signs, lamps and windows into their surroundings
+  // before compressing highlights. Text and controls live outside the canvas.
+  c += vec3(1.,.95,.9)*glow*(.095+.17*uDusk+.78*uNight);
   float y = dot(c,LUMA);
-  // Shape contrast in luminance. Per-channel S-curves oversaturate golden
-  // reflections and turn the brightest roofs flat white.
   float toe = 1. - smoothstep(.04,.5,y);
   float shoulder = smoothstep(.57,.97,y);
-  c += vec3(-.012,.002,.016) * toe * (1.-.65*uNight);
-  c += vec3(.021,.007,-.012) * shoulder * uDusk;
-  c = mix(vec3(dot(c,LUMA)),c,1.033-.028*uNight);
-  c += (smoothstep(.015,1.,y)-y)*(.34-.145*uNight)+.011;
-  vec3 bright = max(c-.68,vec3(0.));
-  c -= bright*bright*(.52-.28*uNight);
-  // Scatter only into nearby shadows, with the strongest halo at night.
-  vec3 haze = vec3(1.,.96,.91) * glow * (.13+.16*uDusk+.53*uNight);
-  c += haze * (1. - min(c,vec3(1.)));
+  c += vec3(-.005,.007,.024) * toe + .023*toe*uNight;
+  c += vec3(.029,.007,-.013) * shoulder * uDusk;
+  c = film(max(vec3(0.),c));
+  c = mix(vec3(dot(c,LUMA)),c,.965);
   float radius = dot(vScreen,vScreen) * .5;
   c *= 1. - .108 * radius * radius;
   // Stable, sub-code-value dither avoids both gradient bands and temporal noise.

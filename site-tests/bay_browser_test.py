@@ -71,7 +71,7 @@ class MarinaBayTests(unittest.TestCase):
             if self.windowed:
                 self.fail('The windowed graphics check requires WebGL 2.')
             self.skipTest('The launched browser does not expose WebGL 2.')
-        self.assertEqual(result['faults'], 10)
+        self.assertEqual(result['faults'], 14)
         self.assertEqual(result['shadowPasses'], 4)
         self.assertTrue(result['deterministic'])
         self.assertTrue(result['fallback'])

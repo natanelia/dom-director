@@ -1,11 +1,15 @@
 import {clamp, smooth} from './projection.mjs';
 
 const edge = t => t * t;
-// Leave headroom for diffusion where the sun catches a pale surface.
-const code = t => {
-  const highlight = Math.max(0, t - .81);
-  return Math.round(255 * clamp(Math.min(.81, t) + highlight / (1 + 2.4 * highlight), 0, 1));
-};
+const code = t => Math.round(255 * clamp(t, 0, 1));
+
+// Match the GPU's exposure and Narkowicz ACES fit in a small lookup table.
+// The software scene has eight-bit channels, so glow is applied after the fit.
+export function film(c) {
+  const square = c*c;
+  const x = .58*square + .065*c + .46*square*square*square;
+  return Math.sqrt((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14));
+}
 
 // A display-space approximation of the GPU grade. Cache the channel curves
 // and edge falloff. Diffusion runs at quarter size. Stills and video use one
@@ -34,12 +38,12 @@ export function createGrade(width, height, detailed = false) {
     const strength = .12 + dusk * .20 + night * .45;
     for (let i = 0; i < 256; i++) {
       const c = i/255;
-      const base = c + (smooth(c) - c) * (.29 - .09*night) + .012;
-      const toe = (1 - smooth((c-.06)/.50)) * (1 - .6*night);
+      const toe = 1 - smooth((c-.04)/.46);
       const shoulder = smooth((c-.49)/.47) * dusk;
-      red[i] = code(base - .019*toe + .035*shoulder);
-      green[i] = code(base + .003*toe + .012*shoulder);
-      blue[i] = code(base + .019*toe - .019*shoulder);
+      const base = c+.023*toe*night;
+      red[i] = code(film(Math.max(0,base - .005*toe + .029*shoulder)));
+      green[i] = code(film(base + .007*toe + .007*shoulder));
+      blue[i] = code(film(base + .024*toe - .013*shoulder));
       light[i] = code(strength * c*c * smooth((c-knee)/(.98-knee)));
     }
   }

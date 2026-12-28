@@ -1,7 +1,8 @@
 import {cameraBasis, sunlight} from './projection.mjs';
 import {QUAY_SIZE, QUAY_SPACING, quayLighting} from './world.mjs';
 import {createPost} from './post.mjs';
-import {meshVertex, meshFragment, skyVertex, waterFragment, shadowVertex, shadowFragment} from './shaders.mjs';
+import {meshVertex, meshFragment, skyVertex, waterFragment, shadowVertex, shadowFragment,
+  reliefVertex, reliefFragment} from './shaders.mjs';
 
 const floatsPerVertex = 12;
 const materials = ['solid','glass','lit','park','road','light','roof','facade','steel','pool'];
@@ -114,6 +115,85 @@ function linearTexture(gl, own) {
   return texture;
 }
 
+// One tile for the whole bay. Wrap each octave before interpolation, then
+// difference the periodic height field so normals also cross seams smoothly.
+// RG stores signed slopes, B the roughness variation, A the focusing pattern.
+export function surfaceMap(size = 256) {
+  const height = new Float32Array(size*size);
+  const data = new Uint8ClampedArray(size*size*4);
+  let seed = 317;
+  for (const [cells, amplitude] of [[4, .48], [8, .27], [16, .155], [32, .082], [64, .043]]) {
+    const grid = new Float32Array(cells*cells);
+    for (let i = 0; i < grid.length; i++) {
+      seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
+      grid[i] = seed / 4294967296 - .5;
+    }
+    const smooth = v => v*v*(3-2*v);
+    for (let y = 0; y < size; y++) {
+      const v = y*cells/size, j = Math.floor(v), b = smooth(v-j);
+      const top = j*cells, bottom = ((j+1)%cells)*cells;
+      for (let x = 0; x < size; x++) {
+        const u = x*cells/size, i = Math.floor(u), a = smooth(u-i), next = (i+1)%cells;
+        const p = (1-a)*grid[top+i] + a*grid[top+next];
+        const q = (1-a)*grid[bottom+i] + a*grid[bottom+next];
+        height[y*size+x] += amplitude * ((1-b)*p + b*q);
+      }
+    }
+  }
+  for (let y = 0; y < size; y++) {
+    const top = ((y+size-1)%size)*size, bottom = ((y+1)%size)*size;
+    for (let x = 0; x < size; x++) {
+      const i = y*size+x, h = height[i];
+      const l = height[y*size+(x+size-1)%size], r = height[y*size+(x+1)%size];
+      const a = height[top+x], b = height[bottom+x];
+      data[4*i] = 127.5 + (l-r)*size*9;
+      data[4*i+1] = 127.5 + (a-b)*size*9;
+      data[4*i+2] = 128 + h*398;
+      // A bent contour breaks the light into bands. Modulate their strength
+      // by local curvature to model focusing without tracing rays per frame.
+      const ridge = Math.max(0,1-Math.abs(h + 2*(l-r+a-b))*19);
+      data[4*i+3] = ridge*ridge*(152+Math.max(0,l+r+a+b-4*h)*18000);
+    }
+  }
+  return new Uint8Array(data.buffer);
+}
+
+function createSurfaceMap(gl, own) {
+  const size = 256;
+  linearTexture(gl,own);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.REPEAT);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.REPEAT);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,size,size,0,gl.RGBA,gl.UNSIGNED_BYTE,surfaceMap(size));
+  gl.generateMipmap(gl.TEXTURE_2D);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
+}
+
+// Project the static city from above once. MAX keeps both the highest roof
+// and a separate low-land mask even where bridges cross the water.
+function createRelief(gl, own, pass, city) {
+  const texture = linearTexture(gl,own);
+  const buffer = own(gl.createFramebuffer(),gl.deleteFramebuffer);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RG8,QUAY_SIZE,QUAY_SIZE,0,gl.RG,gl.UNSIGNED_BYTE,null);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,buffer);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,texture,0);
+  if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw Error('Relief buffer unavailable');
+  gl.viewport(0,0,QUAY_SIZE,QUAY_SIZE);
+  gl.clearColor(0,0,0,0);
+  gl.clear(gl.COLOR_BUFFER_BIT);
+  gl.useProgram(pass.program);
+  gl.uniform1f(pass.uniforms.uQuayScale,1/(QUAY_SIZE*QUAY_SPACING));
+  gl.disable(gl.DEPTH_TEST);
+  gl.disable(gl.CULL_FACE);
+  gl.enable(gl.BLEND);
+  gl.blendEquation(gl.MAX);
+  city.draw();
+  gl.disable(gl.BLEND);
+  gl.blendEquation(gl.FUNC_ADD);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+  gl.generateMipmap(gl.TEXTURE_2D);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
+}
+
 // A single 4.5 MiB city depth texture serves the water, reflection and main
 // passes. Keep the key above the skyline at dusk. The sunset tour and race
 // stay below this elevation, so only a change of daylight rebuilds the map.
@@ -223,8 +303,12 @@ export function createGPU(canvas, gl, world) {
     gl.activeTexture(gl.TEXTURE4);
     linearTexture(gl,own);
     gl.texImage2D(gl.TEXTURE_2D,0,gl.R8,QUAY_SIZE,QUAY_SIZE,0,gl.RED,gl.UNSIGNED_BYTE,quayLighting(world.faces));
+    gl.activeTexture(gl.TEXTURE5);
+    createSurfaceMap(gl,own);
+    gl.activeTexture(gl.TEXTURE6);
+    createRelief(gl,own,compile(reliefVertex,reliefFragment),city);
     gl.activeTexture(gl.TEXTURE0);
-    // This standalone texture has no framebuffer completeness check.
+    // Texture uploads and mipmap creation can fail independently of attachments.
     if (gl.getError() !== gl.NO_ERROR) throw Error('Bay lighting field unavailable.');
     post = createPost(gl,program);
     cleanup.push(() => post.destroy());
@@ -261,6 +345,8 @@ export function createGPU(canvas, gl, world) {
       gl.uniform2fv(u.uLight,light);
       gl.uniform1i(u.uShadow,1);
       gl.uniform1i(u.uQuay,4);
+      gl.uniform1i(u.uSurfaceMap,5);
+      gl.uniform1i(u.uRelief,6);
       gl.uniform1f(u.uQuayScale,1/(QUAY_SIZE*QUAY_SPACING));
     }
     use(mesh);

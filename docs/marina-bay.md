@@ -49,6 +49,40 @@ The [Afterlight engineering guide](https://developers.openai.com/blog/building-a
 
 See [asset provenance](../THIRD_PARTY_NOTICES.md) and [delivery evidence](product-reassessment.md) for the build inventory and checks.
 
+### Where to look for changes in light
+
+Use the same hour and camera for each comparison. The [WebGL shaders](../site/bay/shaders.mjs) and [software renderer](../site/bay/software.mjs) use the supplied shot time for water, cloud and wake motion. Pausing or seeking does not accumulate an animation history.
+
+| Technique | Where to see it | Implementation and limit |
+| --- | --- | --- |
+| Procedural noise | Clouds, grass, rooftops and ripples | Seeded fields at several scales. The water stays anchored to the bay when the camera turns. |
+| Normal mapping | Look across the water from the bow | Two crossing wave trains bend reflections. WebGL adds fine ripples near the camera and perturbs the normals of glass and solid materials. |
+| Roughness map | Watch highlights move over glass and water | A packed texture varies the width of specular highlights and the spread of reflections. Software varies water highlights and distortion. |
+| Ambient occlusion | Bases of towers, trees and covered walkways | WebGL estimates blocked skylight from nearby roof heights at two scales. This overhead view cannot distinguish stacked floors. Software uses ground contact shadows and adds depth comparisons in detailed views. |
+| Soft directional shadows | Move the sun across the promenade | WebGL samples four offsets around each receiver using bilinear depth comparisons. Software blurs projected shadows on the ground. |
+| Subsurface scattering | Backlit foliage on the SkyPark | A thin-leaf transmission approximation lets green and gold light through the crowns. Opaque walls keep their normal shading. |
+| Planar reflection | Approach the hotel from the water | A reflected camera renders the city and boat. Wave slopes displace this image and rough areas spread points of light. |
+| Water caustics | The pool, the seawall and the shallow edge in daylight | Drifting patterns approximate concentrated light. WebGL also uses shoreline coverage and sun visibility. These patterns fade with distance and darkness. |
+| Fresnel rim light | Turn along a glass facade or look toward the far bank | Grazing views reflect more sky and city. The WebGL path also catches highlights along metal edges. |
+| Volumetric fog | Compare the far shore from the water and the sky | WebGL integrates a height-dependent density along the view ray, including both legs of a reflected path. Software uses distance and altitude haze. Neither models individual shafts of light. |
+| Emissive bloom | Night windows, illuminated gates and promenade lamps | A reduced-resolution glow pass spreads light from bright pixels. WebGL preserves colored highlights above nominal white. Captions and controls remain separate. |
+| ACES filmic tone mapping | Pale rooftops, sun glints and shadow detail | Both paths use the [Narkowicz fit](https://knarkowicz.wordpress.com/2016/01/06/aces-filmic-tone-mapping-curve/) with exposure tuned to the authored palette. Software caches channel curves. This approximation has limited highlight range and omits full ACES color management. |
+
+On startup, WebGL builds one 256 × 256 material texture and projects the static city into a 768 × 768 two-channel height and shoreline texture. Including mipmaps, the two textures need about 1.83 MiB of pixel storage before driver overhead. Camera moves, daylight changes and resizes reuse both. Software adds one 256 KiB packed slope and roughness field. Both paths work offline without additional assets or dependencies.
+
+### Software rendering cost
+
+Two paired runs of `python3 performance/run.py --bay` compared the lighting changes with `0af4985` in headless Chromium on Linux. The second pair reversed the order. Each workload warms up for eight frames and records 48 animation callbacks. The numbers below are the means of the two median synchronous draw times in milliseconds. They include the instruments and exclude browser painting and GPU completion.
+
+| Shot | 768 × 432 before | After | 390 × 490 before | After |
+| --- | ---: | ---: | ---: | ---: |
+| Flight orbit | 17.05 | 19.95 | 12.00 | 11.50 |
+| Flight night | 17.45 | 19.00 | 10.70 | 12.65 |
+| Boat boost | 19.25 | 20.30 | 13.70 | 15.00 |
+| Course guide | 16.25 | 18.05 | 10.80 | 10.30 |
+
+The largest increase was 2.90 ms in the wide orbit view. The two portrait boost medians with the changes were 13.0 and 17.0 ms, illustrating the variation between runs. These timings describe this local fixture. They cannot establish a device frame rate.
+
 ## What the two rendering paths share
 
 The moving boat, course, buildings and cameras use local metres. The boat supplies its position, forward direction and speed to the water. The renderer computes the bow wave and two propeller trails where the camera rays meet the water. Turning the camera, taking the controls and seeking in Studio all use the same scene clock for that sample. No trail of previous frames needs to be retained. At rest, the boat generates no foam.

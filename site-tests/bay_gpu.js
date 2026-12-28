@@ -39,6 +39,14 @@ async () => {
           assert(args[8] instanceof Uint8Array && args[8].length===args[3]*args[4], 'Invalid light field');
           assert(args[8].some(x=>x>185), 'Missing waterfront lighting');
         }
+        if(!fault && name==='texImage2D' && args[2]===target.RG8) {
+          counts.relief=(counts.relief||0)+1;
+          assert(args[3]===768 && args[4]===768, 'Unexpected city relief extent');
+        }
+        if(!fault && name==='texImage2D' && args[8] instanceof Uint8Array && args[2]===target.RGBA8) {
+          counts.surface=(counts.surface||0)+1;
+          assert(args[3]===256 && args[4]===256, 'Unexpected material map size');
+        }
         if(name==='readPixels')throw Error('Renderer unexpectedly read back pixels');
         return result;
       };
@@ -46,7 +54,12 @@ async () => {
     return {active,counts,gl,binds,shadowScales};
   }
   let faults=0;
-  for(const [fault,hit] of [['createProgram',2],['createShader',4],['createVertexArray',2],['createTexture',1],['createTexture',2],['createTexture',3],['getError',1],['checkFramebufferStatus',1],['createRenderbuffer',1],['createProgram',4]]) {
+  for(const [fault,hit] of [
+    ['createProgram',2],['createShader',4],['createVertexArray',2],['createTexture',1],
+    ['createTexture',2],['createTexture',3],['getError',1],['checkFramebufferStatus',1],
+    ['createRenderbuffer',1],['createProgram',4],['createTexture',4],['createTexture',5],
+    ['checkFramebufferStatus',2],['createProgram',5],
+  ]) {
     const {gl,active,counts}=instrument(fault,hit);
     let failed=false;
     try{ createGPU(cv,gl,{faces:[]}); }catch {failed=true;}
@@ -75,8 +88,22 @@ async () => {
   assert(cv.toDataURL()!==wake,'missing wake or stale boat uniforms');
   renderer.draw({...shot,wake:boatWake(run)});check('boost replay');
   assert(cv.toDataURL()===wake,'foam must depend on the shot alone');
+  // No sky, moving meshes or wake in this crop. A time change must move
+  // the reflected waterfront and a seek back must recover the same water.
+  function surface(time) {
+    renderer.draw({eye:[85,3.6,200],center:[295,7,110],fov:62,hour:run.hour,time,moving:[]});
+    const bytes=new Uint8Array(160*40*4);
+    context.readPixels(80,10,160,40,context.RGBA,context.UNSIGNED_BYTE,bytes);
+    check('water');
+    return bytes;
+  }
+  const first=surface(4), later=surface(5.7), restoredWater=surface(4);
+  assert(first.every((v,i)=>v===restoredWater[i]),'wave replay changed after seeking');
+  assert(first.some((v,i)=>Math.abs(v-later[i])>12),'water has no visible variation');
   assert(active.size===start,'resized frame leaked resources');
   assert(counts.quay===1,'Light field must survive time changes and resizes');
+  assert(counts.surface===1 && counts.relief===1 && counts.generateMipmap===2,
+    'Material and relief mipmaps must be built once per context');
   assert(binds.length===4,'camera resize invalidated shadows');
   renderer.destroy();renderer.destroy();check('teardown');
   assert(active.size===0,'normal cleanup leak '+[...active.values()]);
