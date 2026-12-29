@@ -3,20 +3,22 @@ import subprocess
 import unittest
 from unittest.mock import patch
 
-from tools.ci_plan import ALL, browsers_for, changed_paths, select
+from tools.ci_plan import ALL, changed_paths, select, shared_browsers
 
 
 class CheckSelectionTests(unittest.TestCase):
-    def test_only_prepare_browsers_in_the_selected_suites(self):
-        for suites in [set(), {'models', 'packages'}]:
-            self.assertEqual(browsers_for(suites), [])
-        self.assertEqual(browsers_for({'sdk-performance'}), ['chromium'])
-        self.assertEqual(browsers_for({'demo', 'bay-performance'}), ['chromium', 'webkit'])
-        for suites in [ALL, {'react'}, {'site'}, {'runtime'}]:
-            self.assertEqual(browsers_for(suites), ['chromium', 'firefox', 'webkit'])
+    def test_only_stage_dependencies_for_browsers_with_multiple_jobs(self):
+        for suites in [set(), {'models', 'packages'}, {'sdk-performance', 'bay-performance'},
+                       {'demo'}, {'react'}, {'runtime'}]:
+            self.assertEqual(shared_browsers(suites), [])
+        self.assertEqual(shared_browsers({'demo', 'bay-performance'}), ['chromium'])
+        self.assertEqual(shared_browsers({'demo', 'react'}), ['chromium', 'webkit'])
+        for suites in [ALL, {'site'}, {'runtime', 'react'}]:
+            self.assertEqual(shared_browsers(suites), ['chromium', 'firefox', 'webkit'])
 
     def test_prose_only_keeps_the_unconditional_design_job(self):
-        self.assertEqual(select(['README.md', 'docs/15-testing-and-performance.md']), set())
+        self.assertEqual(select(['README.md', 'docs/15-testing-and-performance.md',
+                                 'demo/README.md', 'site/README.md', 'performance/README.md']), set())
         self.assertEqual(select(['docs/evidence/brief-tokens.json']), {'models'})
         self.assertEqual(select(['packages/react/README.md']), {'models', 'packages'})
 
@@ -32,8 +34,10 @@ class CheckSelectionTests(unittest.TestCase):
             ('studio-tests/canvas_test.py', {'site'}),
             ('tools/render_video.py', {'site'}),
             ('site/bay/game.css', {'site', 'bay-performance'}),
+            ('performance/bay.mjs', {'bay-performance'}),
             ('demo/tests/browser_test.py', {'demo'}),
             ('demo/src/style.css', {'demo', 'site'}),
+            ('demo/assets/narration.mp3', {'demo', 'site', 'runtime'}),
         ]:
             with self.subTest(path=path):
                 self.assertEqual(select([path]), expected | {'models'})

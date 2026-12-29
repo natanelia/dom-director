@@ -2,6 +2,9 @@ name: Performance and cleanup
 on:
   workflow_call:
     inputs:
+      prepared:
+        required: true
+        type: boolean
       sdk:
         required: true
         type: boolean
@@ -30,6 +33,8 @@ jobs:
         env:
           BROWSER_ENGINE: chromium
         uses: ./.github/actions/test-browser
+        with:
+          prepared: ${{ inputs.prepared }}
       - name: Measure matched workloads and 100 lifecycle cycles
         if: inputs.sdk
         run: python3 -u performance/run.py

@@ -47,7 +47,11 @@ elif [[ "${1:-}" == --prepared ]]; then
   # During a hosted image rollout the installed base packages can differ.
   # Keep the standard --with-deps path when the runner image has changed.
   if [[ "$(<"$dir/image-version")" == "${ImageVersion:?}" ]]; then
-    timeout 480 sudo apt-get install --yes --no-install-recommends "$dir"/*.deb
+    # apt can otherwise download a repository copy even for an explicit
+    # .deb path. Use only this engine's already verified archive cache.
+    mkdir -p "$dir/partial"
+    timeout 480 sudo apt-get -o Dir::Cache::archives="$dir" install \
+      --no-download --yes --no-install-recommends "$dir"/*.deb
     options=()
   fi
 else

@@ -1,11 +1,20 @@
 name: Install test browser
 description: Install this run's Python and Ubuntu dependencies and the pinned Playwright engine
+inputs:
+  prepared:
+    description: Whether this engine has multiple consumers and a shared dependency artifact
+    default: 'true'
 runs:
   using: composite
   steps:
-    - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+    - if: inputs.prepared == 'true'
+      uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
       with:
         name: browser-deps-${{ env.BROWSER_ENGINE }}
         path: ${{ runner.temp }}/browser-deps
-    - shell: bash
+    - if: inputs.prepared == 'true'
+      shell: bash
       run: bash tools/install_test_browser.sh --prepared
+    - if: inputs.prepared != 'true'
+      shell: bash
+      run: bash tools/install_test_browser.sh

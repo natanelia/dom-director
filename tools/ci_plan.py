@@ -15,12 +15,12 @@ PREFLIGHT = {
 def suites_for(path):
     if path in {'docs/evidence/brief-tokens.json', 'tools/brief.mjs', 'tools/measure_brief_tokens.py'}:
         return {'models'}
-    # Design checks (including local links) always run. Package READMEs also
-    # ship in the archives, so handle them with their packages below.
-    if path.startswith(('docs/', 'tests/', '.github/ISSUE_TEMPLATE/')) or path in {
-        'README.md', 'AGENTS.md', 'CHANGELOG.md', 'CONTRIBUTING.md', 'DEPLOYMENT.md',
-        'PUBLISHING.md', 'SECURITY.md', 'THIRD_PARTY_NOTICES.md', 'llms.txt',
-        '.github/pull_request_template.md', 'requirements-dev.txt', 'tools/check_design.py',
+    # Design checks (including local links) always run. Package contents
+    # are also checked against the packed archive allowlist.
+    if path.startswith('packages/') and path.endswith(('.d.ts', '.md')):
+        return {'packages'}
+    if path.endswith('.md') or path.startswith(('docs/', 'tests/', '.github/ISSUE_TEMPLATE/')) or path in {
+        'llms.txt', 'requirements-dev.txt', 'tools/check_design.py',
     }:
         return set()
     if path.startswith(('packages/core/test/', 'packages/studio/test/', 'packages/react/test/',
@@ -29,8 +29,6 @@ def suites_for(path):
         'studio-tests/publication_test.py', 'studio-tests/startup_test.py', 'demo/tests/model.test.cjs',
     } or (path.startswith('site-tests/') and path.endswith('.test.mjs')):
         return {'models'}
-    if path.startswith('packages/') and path.endswith(('.d.ts', '/README.md')):
-        return {'packages'}
     if path.startswith(('packages/core/', 'schemas/')) or path == 'tools/build_runtime.py':
         return {'packages', 'runtime', 'react', 'site', 'sdk-performance', 'bay-performance'}
     if path.startswith(('packages/react/', 'react-tests/')):
@@ -44,6 +42,9 @@ def suites_for(path):
     if path.startswith('demo/'):
         if path == 'demo/requirements-browser.txt':
             return ALL
+        if path == 'demo/assets/narration.mp3':
+            # runtime-tests/narration_test.py also plays this file directly.
+            return {'demo', 'site', 'runtime'}
         # The site consumes the archived HTML, styles, markup and narration.
         return {'demo', 'site'}
     if path.startswith('packages/studio/'):
@@ -55,6 +56,8 @@ def suites_for(path):
         'tools/render_video.py', 'tools/video-render-host.mjs', 'tools/video_tracks.py',
     }:
         return {'site'}
+    if path == 'performance/bay.mjs':
+        return {'bay-performance'}
     if path.startswith('performance/'):
         return {'sdk-performance', 'bay-performance'}
     # Shared infrastructure, new directories and unclassified inputs get full CI.
@@ -74,14 +77,14 @@ def select(paths):
     return suites
 
 
-def browsers_for(suites):
-    if suites & {'runtime', 'react', 'site'}:
-        return ['chromium', 'firefox', 'webkit']
-    if 'demo' in suites:
-        return ['chromium', 'webkit']
-    if suites & {'sdk-performance', 'bay-performance'}:
-        return ['chromium']
-    return []
+def shared_browsers(suites):
+    # Each site browser has multiple groups. An isolated runtime, prototype,
+    # React or benchmark job saves time by installing directly on its runner.
+    count = len(suites & {'runtime', 'react'}) + (4 if 'site' in suites else 0)
+    demo = 'demo' in suites
+    benchmark = bool(suites & {'sdk-performance', 'bay-performance'})
+    consumers = {'chromium': count + demo + benchmark, 'firefox': count, 'webkit': count + demo}
+    return [browser for browser, jobs in consumers.items() if jobs > 1]
 
 
 def changed_paths(base):
@@ -104,4 +107,4 @@ if __name__ == '__main__':
     print('Design checks plus:', ', '.join(sorted(suites)) or 'no additional suites')
     with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
         print('suites=' + json.dumps(sorted(suites)), file=output)
-        print('browsers=' + json.dumps(browsers_for(suites)), file=output)
+        print('browsers=' + json.dumps(shared_browsers(suites)), file=output)
