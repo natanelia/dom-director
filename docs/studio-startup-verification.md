@@ -8,8 +8,13 @@ complete public checks. The original failing setup did not preserve enough
 startup evidence to identify the cause. This is **not** proof of a CDN problem,
 a camera bug, or a repaired runtime defect.
 
-`studio-tests/startup.py` now requires an existing Studio root and an explicit
-`data-ready="true"`. A declared initialization error fails immediately. A missing
+`studio-tests/startup.py` requires exactly one Studio root and an explicit
+`data-ready="true"`. The bounded wait returns the terminal string directly.
+This avoids a second locator request that timed out in Firefox after the wait
+had resolved during [PR #96](https://github.com/natanelia/dom-director/pull/96).
+The saved report showed a ready root, 64 successful resource requests and no
+page errors. The cause of the delayed response is unknown.
+A declared initialization error or duplicate root fails immediately. A missing
 root is not ready merely because JavaScript `undefined` differs from `'false'`.
 Navigation remains bounded by the existing eight-second test deadline. There is
 no automatic reload, test retry, increased timeout, or waived playback assertion.
@@ -35,7 +40,7 @@ the GitHub Pages publication allowlist or runtime permissions. Reports and
 screenshots are for the synthetic Orbit fixture, not arbitrary customer apps.
 
 `startup_test.py` checks the helper without a browser. `startup_browser_test.py`
-injects failed dependency requests, evaluation errors, a missing root, an explicit
+injects failed dependency requests, evaluation errors, missing or duplicate roots, an explicit
 startup error and a frozen JavaScript renderer into the staged fixture, plus a
 real cold-start case. These controlled negative tests run in all three CI engines;
 their shorter injected-failure deadline does not change the ordinary eight-second

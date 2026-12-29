@@ -1,4 +1,5 @@
 """Run every focused Studio review journey before and after publication."""
+import os
 import unittest
 from bay_test import StudioBayTests
 from brief_test import StudioBriefTests
@@ -20,12 +21,31 @@ from timing_link_test import StudioTimingLinkTests
 from timing_link_accessibility_test import StudioTimingLinkAccessibilityTests
 
 
+# Group independent classes by measured browser time. Both CI and the full
+# staged/public runner use this same inventory, including the canvas and Earth
+# regressions. Only methods defined on each class belong to the focused suite.
+GROUPS = {
+    'earth': (EarthDemoTests, StudioEarthTests),
+    'bay': (StudioBayTests, StudioBriefTests, StudioVideoHandoffTests),
+    'player': (
+        StudioVoiceMixTests, StudioVoiceAuditionTests, StudioVoiceImpactTests,
+        StudioAudioExportTests, StudioCaptionSearchTests,
+    ),
+    'editing': (
+        StudioSceneDuplicationTests, StudioAppearanceTests, StudioSelectionTests,
+        StudioReviewTests, StudioCanvasTests, StudioKeyframeTests, StudioTimelineTests,
+        StudioTimingLinkTests, StudioTimingLinkAccessibilityTests,
+    ),
+}
+
+
 def load_tests(loader, tests, pattern):
-    # Explicit own-method selection avoids rerunning the inherited baseline suite.
-    cases = []
-    for case in (StudioBayTests, StudioBriefTests, StudioEarthTests, EarthDemoTests, StudioSceneDuplicationTests, StudioCaptionSearchTests, StudioVoiceMixTests,StudioAppearanceTests, StudioSelectionTests, StudioVoiceAuditionTests, StudioVoiceImpactTests, StudioTimingLinkTests, StudioTimingLinkAccessibilityTests, StudioVideoHandoffTests, StudioReviewTests, StudioCanvasTests, StudioKeyframeTests, StudioTimelineTests, StudioAudioExportTests):
-        cases.extend(case(name) for name in case.__dict__ if name.startswith('test_'))
-    return unittest.TestSuite(cases)
+    group = os.environ.get('STUDIO_REVIEW_GROUP')
+    groups = [GROUPS[group]] if group is not None else GROUPS.values()
+    return unittest.TestSuite(
+        case(name) for classes in groups for case in classes
+        for name in case.__dict__ if name.startswith('test_')
+    )
 
 
 if __name__ == '__main__':

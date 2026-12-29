@@ -1,65 +1,139 @@
-name: SDK site checks
+name: Staged site and Studio
 on:
-  push:
-    branches: [main]
-  pull_request:
+  workflow_call:
 permissions:
   contents: read
-concurrency:
-  group: sdk-site-${{ github.ref }}
-  cancel-in-progress: true
+
 jobs:
-  site:
-    name: SDK site in ${{ matrix.browser }}
+  build:
+    name: Stage the public fixture
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.13'
+      - name: Prepare narration with the pinned Linux encoder
+        run: |
+          python3 -m pip install --disable-pip-version-check --only-binary=:all: --no-deps --require-hashes -r .github/requirements-site.txt
+          mkdir "$RUNNER_TEMP/encoder"
+          ln -s "$(python3 -c 'import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())')" "$RUNNER_TEMP/encoder/ffmpeg"
+          python3 tools/build_runtime.py
+          PATH="$RUNNER_TEMP/encoder:$PATH" python3 tools/build_site.py
+      - name: Share only the allowlisted build, including .nojekyll
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: staged-site
+          path: site-dist/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 7
+
+  browser:
+    name: ${{ matrix.suite }} in ${{ matrix.browser }}
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        browser: [chromium, firefox, webkit]
+        # Share each browser install between a site suite and its Studio group.
+        suite: [earth, bay, player, editing]
+        browser: [webkit, firefox, chromium]
+        include:
+          - {browser: chromium, suite: export}
+          - {browser: chromium, suite: review}
+    env:
+      BROWSER_ENGINE: ${{ matrix.browser }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
           python-version: '3.13'
-      - name: Verify schemas models and public template
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: staged-site
+          path: site-dist/
+      - id: browser
+        uses: ./.github/actions/test-browser
+
+      - name: Exercise the SDK, agent and project subpath against this checkout
+        if: matrix.suite == 'player'
         run: |
           python3 tools/build_runtime.py
-          mkdir -p node_modules/@dom-director
-          ln -s ../../packages/core node_modules/@dom-director/core
-          node --check site/app.mjs
-          node --check site/app-entry.mjs
-          node --check site/bay-demo.mjs
-          node --check site/player-view.mjs
-          node --check site/earth-demo.mjs
-          node --check site/earth.mjs
-          node --check site/agent.mjs
-          node --test site-tests/model.test.mjs
-          python3 site-tests/build_test.py
-          python3 site-tests/preview_test.py
-      - name: Build allowlisted public site with prepared audio
-        run: |
-          bash tools/install_site_tools.sh
-          python3 tools/build_site.py
-      - name: Install browser with bounded downloads
-        env:
-          BROWSER_ENGINE: ${{ matrix.browser }}
-        run: bash tools/install_test_browser.sh
-      - name: Test actual SDK demo and visual authoring consumer
-        env:
-          BROWSER_ENGINE: ${{ matrix.browser }}
-        run: |
+          python3 site-tests/deployed_smoke.py --local-directory site-dist
           python3 site-tests/browser_test.py
-          python3 site-tests/bay_browser_test.py
           python3 site-tests/storyboard_test.py
-      - name: Exercise real shaders with a virtual display in Firefox
-        if: matrix.browser == 'firefox'
+      - name: Exercise both Marina Bay tours
+        if: matrix.suite == 'bay'
+        run: python3 site-tests/bay_browser_test.py
+      - name: Exercise real shaders in a windowed Firefox display
+        if: matrix.suite == 'bay' && matrix.browser == 'firefox'
         env:
-          BROWSER_ENGINE: firefox
           BAY_TEST_WINDOW: '1'
           LIBGL_ALWAYS_SOFTWARE: '1'
         run: |
           xvfb-run -a -s '-screen 0 1280x720x24' python3 site-tests/bay_browser_test.py \
             MarinaBayTests.test_real_webgl_postprocessing_shadow_cache_and_partial_setup_cleanup
+
+      - name: Exercise Studio editing
+        if: matrix.suite == 'editing'
+        run: python3 studio-tests/browser_test.py
+      - name: Verify cold startup and failure diagnostics
+        if: "!cancelled() && steps.browser.outcome == 'success' && matrix.suite == 'editing'"
+        run: python3 studio-tests/startup_browser_test.py
+      - name: Exercise repeated disclosure
+        if: "!cancelled() && steps.browser.outcome == 'success' && matrix.suite == 'editing'"
+        run: python3 studio-tests/disclosure_test.py
+      - name: Exercise focused Studio and Earth journeys
+        if: "!cancelled() && steps.browser.outcome == 'success' && matrix.suite != 'review' && matrix.suite != 'export'"
+        env:
+          STUDIO_REVIEW_GROUP: ${{ matrix.suite }}
+        run: python3 studio-tests/review_test.py
+
+      - name: Install the pinned accessibility engine
+        id: axe
+        if: matrix.suite == 'review'
+        run: npm install --prefix "$RUNNER_TEMP/director-audit" --ignore-scripts --no-audit --no-fund --save-exact axe-core@4.10.3
+      - name: Audit SDK accessibility, keyboard operation and CSP compatibility
+        if: matrix.suite == 'review'
+        env:
+          AXE_PATH: ${{ runner.temp }}/director-audit/node_modules/axe-core/axe.min.js
+        run: python3 site-tests/accessibility_security.py
+      - name: Audit Studio accessibility even if the SDK audit failed
+        if: "!cancelled() && steps.axe.outcome == 'success'"
+        env:
+          AXE_PATH: ${{ runner.temp }}/director-audit/node_modules/axe-core/axe.min.js
+        run: python3 studio-tests/accessibility.py
+
+      - name: Prepare local rendering tools
+        id: renderer
+        if: matrix.suite == 'export'
+        run: |
+          bash tools/install_site_tools.sh
+          python3 tools/build_runtime.py
+          mkdir -p node_modules/@dom-director video-results
+          ln -s ../../packages/core node_modules/@dom-director/core
+      - name: Verify rendered frames and audio parity
+        if: matrix.suite == 'export'
+        run: python3 studio-tests/video_export_test.py
+      - name: Render the complete narrated sample at 720p
+        if: "!cancelled() && steps.renderer.outcome == 'success'"
+        run: python3 tools/render_video.py --sample --output video-results/complete-demo.mp4 --width 1280 --fps 30
+
+      - name: Preserve synthetic diagnostics, audit reports and videos
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: ${{ matrix.suite }}-${{ matrix.browser }}
+          path: |
+            review-results/
+            studio-results/
+            video-results/
+          if-no-files-found: ignore
+          retention-days: 7
