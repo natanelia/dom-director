@@ -2,6 +2,7 @@
 
 ## Unreleased · interactive product demos
 
+- Add [intro and outro title cards](docs/studio-workspace.md#intro-and-outro-title-cards) with a local logo, product name, tagline, colors and duration. Save them in the editable project and include them in local video exports.
 - Direct two 42-second Marina Bay walkthroughs, take the camera or steer the boat. Watch, Try and Guide share local 3D surfaces with separate practice state, prepared optional voice, captions and transcripts. Existing Earth and Orbit links and projects remain available.
 - Start a full draft in Studio or Agent lab with a [compact brief](docs/agent-brief.md). The offline command validates and builds a Watch Tour, editable project and subtitles. Review precedes use. No model service is connected.
 - Edit actual shot previews, switch between narration and scripts and render supported projects through the [local video exporter](docs/video-export.md).

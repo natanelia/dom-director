@@ -1,6 +1,8 @@
 import type {Diagnostic,Rect,Pose,Easing} from '@dom-director/core';
 export const STUDIO_VERSION:'0.1.0-draft.1';
 export const LINKED_STUDIO_VERSION:'0.1.0-draft.2';
+export const CARD_STUDIO_VERSION:'0.1.0-draft.3';
+export const LOGO_LIMITS:Readonly<{width:640;height:240;pixels:49152}>;
 export interface WordTimingLink {captionId:string;wordId:string;boundary:'start'|'end';offsetMs:number;}
 export type TrackKind='camera'|'cursor'|'voice'|'captions';
 export const KINDS:ReadonlyArray<TrackKind>;
@@ -9,7 +11,10 @@ export interface CursorStyle {shape?:'arrow'|'hand'|'dot';size?:number;color?:st
 export const CAPTION_THEME:Readonly<Required<CaptionStyle>>;
 export const CURSOR_THEME:Readonly<Required<CursorStyle>>;
 export const PRESETS:Readonly<Record<'clean'|'contrast'|'minimal',Readonly<Required<CaptionStyle>>>>;
-export interface Scene {id:string;title:string;durationMs:number;}
+/** Base64-encoded, row-major RGBA8 pixels. No file header or data URL. */
+export interface TitleLogo {width:number;height:number;rgba:string;alt:string;}
+export interface TitleCard {heading:string;tagline:string;color:string;background:string;logo:TitleLogo|null;}
+export interface Scene {id:string;title:string;durationMs:number;titleCard?:TitleCard;}
 export interface AudioAsset {id:string;name:string;mime:string;durationMs:number;source:'sample'|'local';sample?:string;sha256?:string;}
 export interface ClipBase {id:string;sceneId:string;startMs:number;durationMs:number;}
 export interface KeyBase {id:string;atMs:number;target:string;x:number;y:number;easing:Easing;timing?:WordTimingLink;}
@@ -23,7 +28,7 @@ export interface VoiceClip extends ClipBase {assetId:string|null;sourceInMs:numb
 export type Clip=CameraClip|CursorClip|CaptionClip|VoiceClip;
 export interface TrackBase {id:string;name:string;enabled:boolean;locked:boolean;}
 export type Track=(TrackBase&{kind:'camera';clips:CameraClip[]})|(TrackBase&{kind:'cursor';clips:CursorClip[];style?:CursorStyle})|(TrackBase&{kind:'voice';clips:VoiceClip[]})|(TrackBase&{kind:'captions';language?:string;style?:CaptionStyle;clips:CaptionClip[]});
-export interface StudioProject {studioVersion:typeof STUDIO_VERSION|typeof LINKED_STUDIO_VERSION;id:string;title:string;canvas:{width:number;height:number};scenes:Scene[];tracks:Track[];assets:AudioAsset[];captionTheme:CaptionStyle;cursorTheme:CursorStyle;captionTrack:string;}
+export interface StudioProject {studioVersion:typeof STUDIO_VERSION|typeof LINKED_STUDIO_VERSION|typeof CARD_STUDIO_VERSION;id:string;title:string;canvas:{width:number;height:number};scenes:Scene[];tracks:Track[];assets:AudioAsset[];captionTheme:CaptionStyle;cursorTheme:CursorStyle;captionTrack:string;}
 export type DeepReadonly<T>=T extends (...args:never[])=>unknown?T:T extends object?{readonly [P in keyof T]:DeepReadonly<T[P]>}:T;
 export type Project=DeepReadonly<StudioProject>;
 export type Validation={ok:true;value:Project}|{ok:false;diagnostics:ReadonlyArray<Diagnostic>};
@@ -50,7 +55,7 @@ export function reorderScene(project:Project,id:string,delta:number):Project;
 export function proposeRetime(project:Project,sceneId:string,newDurationMs:number):{value:Project;changes:Array<{id:string;track:string;before:{startMs:number;durationMs:number};after:{startMs:number;durationMs:number}}>;deltaMs:number};
 export interface StoreSnapshot {project:Project;revision:number;canUndo:boolean;canRedo:boolean;expired:number;label:string;}
 export function createProjectStore(input:unknown,options?:{limit?:number;byteLimit?:number}):{snapshot():StoreSnapshot;commit(next:unknown,label?:string,expectedRevision?:number):StoreSnapshot;replace(next:unknown):StoreSnapshot;undo():StoreSnapshot;redo():StoreSnapshot;};
-export interface PresentationFrame {sceneId:string;sceneTimeMs:number;timeMs:number;camera:Pose;cursor:null|{clipId:string;x:number;y:number;client:{x:number;y:number};style:Required<CursorStyle>;trail:Array<{x:number;y:number}>;gestures:Array<Gesture&{progress:number}>};caption:null|{clipId:string;text:string;style:Required<CaptionStyle>;words:CaptionClip['words']|null;wordIndex:number};voice:Array<{clipId:string;assetId:string|null;sourceTimeMs:number}>;}
+export interface PresentationFrame {sceneId:string;sceneTimeMs:number;timeMs:number;titleCard?:DeepReadonly<TitleCard>;camera:Pose;cursor:null|{clipId:string;x:number;y:number;client:{x:number;y:number};style:Required<CursorStyle>;trail:Array<{x:number;y:number}>;gestures:Array<Gesture&{progress:number}>};caption:null|{clipId:string;text:string;style:Required<CaptionStyle>;words:CaptionClip['words']|null;wordIndex:number};voice:Array<{clipId:string;assetId:string|null;sourceTimeMs:number}>;}
 export function createEvaluator(input:unknown):{project:Project;targets:string[];durationMs:number;sample(timeMs:number,bounds:Record<string,Rect>,box?:Rect,options?:{reducedMotion?:boolean;captionTrack?:string}):PresentationFrame;};
 export function exportSubtitles(project:Project,options?:{trackId?:string;format?:'vtt'|'srt'}):{text:string;warnings:string[]};
 export function parseSubtitles(text:string):Array<{startMs:number;endMs:number;text:string}>;

@@ -1,4 +1,4 @@
-import type {Project,CaptionStyle,CursorStyle,CameraKey,CursorKey,AudioAsset,TrackKind,WordTimingLink,DeepReadonly} from './index.js';
+import type {Project,CaptionStyle,CursorStyle,CameraKey,CursorKey,AudioAsset,TrackKind,WordTimingLink,DeepReadonly,TitleCard} from './index.js';
 export function setAppearance(project:Project,clipId:string,patch:CaptionStyle|CursorStyle,options?:{scope?:'clip'|'track'|'project';reset?:boolean}):Project;
 export function applyCaptionPreset(project:Project,clipId:string,name:'clean'|'contrast'|'minimal',scope?:'clip'|'track'|'project'):Project;
 export function updateKeyframe(project:Project,clipId:string,keyId:string,patch:Partial<Omit<CameraKey,'id'>>|Partial<Omit<CursorKey,'id'>>):Project;
@@ -6,6 +6,10 @@ export function addKeyframe(project:Project,clipId:string,clipTimeMs:number,patc
 export function deleteKeyframe(project:Project,clipId:string,keyId:string):Project;
 export function addGesture(project:Project,clipId:string,clipTimeMs:number,kind?:'click'|'double-click'|'hold'):Project;
 export function addScene(project:Project,options?:{afterId?:string;target?:string;title?:string;durationMs?:number}):{value:Project;sceneId:string};
+/** Insert before the first scene or after the last one. Does not create clips or require a target. */
+export function addTitleCard(project:Project,options:Partial<TitleCard>&{position:'pre'|'post';title?:string;durationMs?:number}):{value:Project;sceneId:string};
+/** Update the artwork independently of scene timing. Pass logo:null to remove a logo. */
+export function updateTitleCard(project:Project,sceneId:string,patch:Partial<TitleCard>):Project;
 /** Duplicate every track's clips after the source scene, with independent IDs/word links and shared audio assets. Locks and project limits still apply. */
 export function duplicateScene(project:Project,sceneId:string):{value:Project;sceneId:string};
 export function deleteScene(project:Project,sceneId:string):Project;

@@ -33,12 +33,47 @@ export function hostCheck(p){
   return hosts.values().next().value??(Object.hasOwn(fallback,p.id)?fallback[p.id]:'orbit');
 }
 
+/** Use the same static composition for the scene rail, preview and every exported frame. */
+export function drawTitleCard(root,card,zoom=1){
+  root.replaceChildren();
+  root.style.backgroundColor=card.background;
+  root.style.color=card.color;
+  const content=document.createElement('div');
+  content.className='card-content';
+  if(card.logo){
+    const {width,height,rgba}=card.logo;
+    const canvas=document.createElement('canvas');
+    canvas.width=width;canvas.height=height;
+    canvas.style.setProperty('--ratio',String(width/height));
+    const bytes=atob(rgba),pixels=new Uint8ClampedArray(bytes.length);
+    for(let i=0;i<bytes.length;i++)pixels[i]=bytes.charCodeAt(i);
+    canvas.getContext('2d').putImageData(new ImageData(pixels,width,height),0,0);
+    content.append(canvas);
+  }
+  for(const key of ['heading','tagline'])if(card[key].trim()){
+    const line=document.createElement('div');
+    line.className='card-'+key;line.dir='auto';line.textContent=card[key];
+    content.append(line);
+  }
+  root.append(content);
+  // Keep long names and wide scripts within the safe area at Fit. Editor zoom stays independent.
+  const available=root.clientHeight*.82;
+  if(content.offsetHeight>available)content.style.setProperty('--type-scale',String(Math.sqrt(available/content.offsetHeight)));
+  const fit=Math.min(1,available/Math.max(1,content.offsetHeight));
+  content.style.transform='scale('+fit*zoom+')';
+}
+
 /** Scene motion uses the existing surface owner. Controls/CC/cursor stay in independent layers. */
 export function createCanvas({stage,scene,overlay,caption,cursor,handles,onInvalidate,targets=TARGETS}){
   const surface=createSurface({viewport:stage,scene,overlay});
   if(surface.kind!=='managed-dom'){surface.destroy();throw new Error('This canvas cannot safely own the application transform.');}
+  const title=stage.querySelector('#title-card');
   let dirty=true,measurement=null,project=null,evaluator=null,lastFrame=null,lastCaption='',disposed=false,viewZoom=1;
   const unsubscribe=surface.subscribe(()=>{dirty=true;onInvalidate?.();});
+  function hideTitle(){
+    if(title.hidden)return;
+    title.hidden=true;title.replaceChildren();title.removeAttribute('aria-label');
+  }
   function geometry(){
     if(dirty||!measurement){
       const elements=targets.map(t=>typeof t.element==='string'?document.getElementById(t.element):t.element),snap=surface.snapshot(elements),bounds=Object.create(null);
@@ -52,12 +87,22 @@ export function createCanvas({stage,scene,overlay,caption,cursor,handles,onInval
     // Do not feed that transient viewport into strict geometry validation or retain
     // handles measured for an earlier layout. Missing real targets still fail below.
     if(stage.isConnected&&scene.isConnected&&overlay.isConnected&&(!stage.clientWidth||!stage.clientHeight)){
-      dirty=true;measurement=null;lastFrame=null;caption.hidden=true;
+      dirty=true;measurement=null;lastFrame=null;caption.hidden=true;hideTitle();
       cursor.replaceChildren();handles.replaceChildren();stage.dataset.layout='pending';
       return null;
     }
     stage.dataset.layout='ready';
-    viewZoom=zoom;const {bounds,box}=geometry(),frame=evaluator.sample(timeMs,bounds,box,{reducedMotion});lastFrame=frame;
+    const previousBox=measurement?.box,{bounds,box}=geometry(),frame=evaluator.sample(timeMs,bounds,box,{reducedMotion});
+    if(!frame.titleCard)hideTitle();
+    else if(lastFrame?.titleCard!==frame.titleCard||viewZoom!==zoom||
+        previousBox?.width!==box.width||previousBox?.height!==box.height){
+      title.hidden=false;
+      drawTitleCard(title,frame.titleCard,zoom);
+      const {heading,tagline,logo}=frame.titleCard;
+      const name=[logo?.alt,heading,tagline].filter(line=>line?.trim()).join(' · ');
+      title.setAttribute('aria-label',name||project.scenes.find(s=>s.id===frame.sceneId).title);
+    }
+    viewZoom=zoom;lastFrame=frame;
     const cx=box.width/2,cy=box.height/2,display={x:cx+(frame.camera.x-cx)*zoom,y:cy+(frame.camera.y-cy)*zoom,scale:frame.camera.scale*zoom};
     surface.apply(display);
     const c=frame.caption;
@@ -86,7 +131,7 @@ export function createCanvas({stage,scene,overlay,caption,cursor,handles,onInval
     return {frame,display,bounds,box};
   }
   function showHandles(clip,keyId,picking=false){
-    handles.replaceChildren();if(!lastFrame)return;
+    handles.replaceChildren();if(!lastFrame||lastFrame.titleCard)return;
     const {bounds,box}=geometry(),cam=surface.pose;handles.setAttribute('viewBox',`0 0 ${box.width} ${box.height}`);
     const point=k=>{const r=bounds[k.target];return {x:cam.x+(r.x+r.width/2+k.x)*cam.scale,y:cam.y+(r.y+r.height/2+k.y)*cam.scale};};
     if(picking){for(const t of targets){const b=bounds[t.id];svg('rect',{x:cam.x+b.x*cam.scale,y:cam.y+b.y*cam.scale,width:b.width*cam.scale,height:b.height*cam.scale,rx:4,fill:'none',stroke:'#456b3b','stroke-width':2,'stroke-dasharray':'5 4'},handles);}return;}
@@ -105,10 +150,10 @@ export function createCanvas({stage,scene,overlay,caption,cursor,handles,onInval
       // Explicit handoff suspends the presentation camera. The same live app can
       // reflow to its native control sizes without changing authored coordinates.
       surface.apply({x:0,y:0,scale:1});dirty=true;measurement=null;lastFrame=null;
-      caption.hidden=true;cursor.replaceChildren();handles.replaceChildren();
+      hideTitle();caption.hidden=true;cursor.replaceChildren();handles.replaceChildren();
     },
     invalidate(){dirty=true;},hitTargets(x,y){const {bounds}=geometry(),cam=surface.pose,px=(x-cam.x)/cam.scale,py=(y-cam.y)/cam.scale;return targets.filter(t=>{const b=bounds[t.id];return px>=b.x&&px<=b.x+b.width&&py>=b.y&&py<=b.y+b.height;});},
-    destroy(){if(disposed)return;disposed=true;unsubscribe();surface.destroy();caption.replaceChildren();cursor.replaceChildren();handles.replaceChildren();},
+    destroy(){if(disposed)return;disposed=true;unsubscribe();surface.destroy();hideTitle();caption.replaceChildren();cursor.replaceChildren();handles.replaceChildren();},
   };
 }
 export function drawWaveform(svgNode,values){

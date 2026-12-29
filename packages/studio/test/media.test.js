@@ -17,6 +17,14 @@ test('media files are bounded and reject unsupported type',async()=>{const bank=
 function harness({audible=false,load=async()=>{},audioDuration=20}={}){let now=0,callback=null;const frames=[],states=[],ctx=context({duration:audioDuration}),bank={context:()=>ctx,load,get:()=>({duration:audioDuration})};const transport=createTransport({bank,onFrame:t=>frames.push(t),onState:s=>states.push(s),now:()=>now,request:fn=>{callback=fn;return 1;},cancel:()=>{callback=null;}});transport.load(createSample());transport.setSound(audible);return {transport,ctx,frames,states,tick(ms){now+=ms;ctx.currentTime+=ms/1000;const fn=callback;callback=null;fn?.();},hasFrame:()=>!!callback};}
 test('silent transport uses elapsed time, never touches audio, and pause is stable',async()=>{let loads=0;const h=harness({load:async()=>{loads++;}});await h.transport.play();h.tick(400);assert.equal(h.transport.inspect().timeMs,400);h.transport.pause();h.tick(1000);assert.equal(h.transport.inspect().timeMs,400);assert.equal(loads,0);assert.equal(h.hasFrame(),false);});
 test('audible transport shares Web Audio time and preserves source offsets',async()=>{const h=harness({audible:true});h.transport.seek(500);await h.transport.play();h.tick(430);assert.equal(Math.round(h.transport.inspect().timeMs),900);const calls=h.ctx.calls.filter(c=>Array.isArray(c)&&c[0]==='start');assert.equal(calls.length,3);assert.equal(calls[0][2],.5);h.transport.pause();assert.equal(h.ctx.calls.filter(c=>c==='stop').length,3);});
+test('loop playback schedules only the overlapping portion of each take',async()=>{
+  const h=harness({audible:true});
+  h.transport.setLoop({startMs:250,endMs:750});
+  await h.transport.play();
+  const starts=h.ctx.calls.filter(c=>Array.isArray(c)&&c[0]==='start');
+  assert.deepEqual(starts,[['start',.03,.25,.5]]);
+  h.transport.destroy();
+});
 test('cancelling preparation cannot start stale media playback',async()=>{let resolve;const h=harness({audible:true,load:()=>new Promise(r=>resolve=r)});const p=h.transport.play();await Promise.resolve();await Promise.resolve();h.transport.pause();resolve();await p;assert.equal(h.transport.inspect().state,'paused');assert.equal(h.ctx.calls.some(c=>Array.isArray(c)&&c[0]==='start'),false);});
 test('actual decoded audio bounds are checked instead of trusting metadata',async()=>{const h=harness({audible:true,audioDuration:.5});await h.transport.play();assert.equal(h.transport.inspect().state,'paused');assert.match(h.states.at(-1).error,/decoded source/);assert.equal(h.ctx.calls.some(c=>Array.isArray(c)&&c[0]==='start'),false);});
 test('invalid playhead/loop are rejected; project replacement clears loop',async()=>{const h=harness();assert.throws(()=>h.transport.seek(NaN));assert.throws(()=>h.transport.setLoop({startMs:1000,endMs:500}));h.transport.setLoop({startMs:0,endMs:500});h.transport.load(createSample());await h.transport.play();h.tick(800);assert.equal(h.transport.inspect().timeMs,800);});

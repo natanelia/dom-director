@@ -88,28 +88,45 @@ export function createTransport({bank,onFrame,onState,now=()=>performance.now(),
     if(disposed||state==='playing'||state==='preparing'||!project)return;
     const token=++epoch;controller=new AbortController();state='preparing';notify();
     try{
-      const signal=controller.signal,voice=project.tracks.filter(t=>t.kind==='voice'&&t.enabled).flatMap(t=>t.clips.filter(c=>c.assetId));
+      const signal=controller.signal,timeline=sceneTimeline(project);
+      const first=loop?.startMs??0,end=loop?.endMs??timeline.at(-1).endMs;
+      const from=time>=end||time<first?first:time;
+      const offsets=new Map(timeline.map(s=>[s.id,s.startMs]));
+      // A silent card can loop without preparing or starting the next scene's narration.
+      const voice=project.tracks.filter(t=>t.kind==='voice'&&t.enabled).flatMap(t=>t.clips.filter(c=>{
+        const start=offsets.get(c.sceneId)+c.startMs;
+        return c.assetId&&start<end&&start+c.durationMs>from;
+      }));
       audio=audible&&voice.length>0;
       if(audio){const ctx=bank.context();await ctx.resume();check(ctx.state==='running','Audio could not start. Enable sound from a user gesture.');for(const id of new Set(voice.map(c=>c.assetId))){await bank.load(project.assets.find(a=>a.id===id),{signal});abort(signal);}}
       if(token!==epoch||disposed)return;
       if(audio)for(const c of voice)check(c.sourceInMs+c.durationMs<=bank.get(c.assetId).duration*1000+2,'A voice clip exceeds the decoded source. Trim it or replace the take.');
-      const total=project.scenes.reduce((n,s)=>n+s.durationMs,0);
-      if(loop&&(time<loop.startMs||time>=loop.endMs))time=loop.startMs;
-      else if(time>=total)time=0;
-      base=time;anchor=audio?bank.context().currentTime*1000+30:now();
-      if(audio){const ctx=bank.context(),offsets=new Map(sceneTimeline(project).map(s=>[s.id,s.startMs]));
-        for(const c of voice){const start=offsets.get(c.sceneId)+c.startMs,end=start+c.durationMs;if(end<=time)continue;
+      base=time=from;anchor=audio?bank.context().currentTime*1000+30:now();
+      if(audio){const ctx=bank.context();
+        for(const c of voice){const start=offsets.get(c.sceneId)+c.startMs;
           const skip=Math.max(0,time-start),at=anchor/1000+Math.max(0,start-time)/1000,remaining=(c.durationMs-skip)/1000;
           const source=ctx.createBufferSource(),gain=ctx.createGain();source.buffer=bank.get(c.assetId);source.connect(gain);gain.connect(ctx.destination);
           const level=ms=>c.gain*Math.min(1,c.fadeInMs?ms/c.fadeInMs:1,c.fadeOutMs?(c.durationMs-ms)/c.fadeOutMs:1);
           gain.gain.setValueAtTime(Math.max(0,level(skip)),at);
           if(c.fadeInMs>skip)gain.gain.linearRampToValueAtTime(c.gain,at+(c.fadeInMs-skip)/1000);
           if(c.fadeOutMs){const fade=Math.max(skip,c.durationMs-c.fadeOutMs);gain.gain.setValueAtTime(Math.max(0,level(fade)),at+(fade-skip)/1000);gain.gain.linearRampToValueAtTime(0,at+remaining);}
-          source.start(at,(c.sourceInMs+skip)/1000,remaining);nodes.push({source,gain});
+          const windowSeconds=(end-Math.max(start,time))/1000;
+          source.start(at,(c.sourceInMs+skip)/1000,Math.min(remaining,windowSeconds));nodes.push({source,gain});
         }
       }
       state='playing';notify();
-      const tick=()=>{if(state!=='playing'||token!==epoch)return;const end=loop?.endMs||total,t=Math.max(base,current());if(t>=end){pause();render(end);if(loop){time=loop.startMs;void play();}return;}render(t);frame=request(tick);};
+      const tick=()=>{
+        if(state!=='playing'||token!==epoch)return;
+        const t=current();
+        if(t>=end){
+          // The loop's exclusive end could be the first frame of a different scene.
+          pause();render(loop?.startMs??end);
+          if(loop&&epoch===token+1)void play();
+          return;
+        }
+        render(t);
+        if(state==='playing'&&token===epoch)frame=request(tick);
+      };
       frame=request(tick);
     }catch(error){if(token!==epoch||disposed)return;pause();if(error.name!=='AbortError')onState?.({state:'error',timeMs:time,audible,error:error.message});}
   }

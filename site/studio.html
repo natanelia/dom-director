@@ -57,7 +57,7 @@
         <a href="./studio.html?voice=off" id="voice-example">Text-only Skyline ↗</a>
       </nav>
       <ol id="scene-list" class="scene-list"></ol>
-      <button id="add-scene" class="full">＋ Add scene</button>
+      <button id="add-scene" class="full" aria-haspopup="dialog" title="Add an intro, app scene or outro">＋ Add scene</button>
       <div class="scene-buttons"><button id="scene-up" aria-label="Move scene earlier">↑ Earlier</button><button id="scene-down" aria-label="Move scene later">↓ Later</button><button id="scene-duplicate" title="Copy this scene and all of its tracks">Duplicate scene</button><button id="scene-delete">Delete scene</button></div>
       <div class="scene-note"><p>Preview never clicks the application.</p><a href="./agent.html">Agent lab ↗</a></div>
     </aside>
@@ -72,6 +72,7 @@
             <div id="review" class="review-card"><span class="eyebrow">Your next step</span><h2>One detail.<br>A better decision.</h2><p>Review the checkpoint before clearing this route.</p><hr><small>Route quality <b>96%</b></small><button id="app-review" tabindex="-1">Review checkpoint ↗</button><p class="tiny">Visual preview · no app actions</p></div></div>
           </div>
         </div>
+        <div id="title-card" class="title-card" role="img" hidden></div>
         <div id="stage-overlays" aria-hidden="true"><svg id="cursor-layer"></svg><div id="caption-overlay"></div><svg id="edit-handles"></svg></div>
         <button id="canvas-picker" hidden>Choose this focus</button><div id="stage-label" class="stage-label">LIVE APP · EDITABLE</div>
       </div></div>
@@ -91,7 +92,7 @@
       </div>
       <p class="canvas-help" id="canvas-help">Select a clip below to edit captions, voice, cursor, or camera.</p>
     </section>
-    <aside class="inspector-panel" aria-label="Selected item settings"><div class="inspector-tabs" role="group" aria-label="Editing track"><button data-kind="captions" aria-pressed="true">CC</button><button data-kind="voice" aria-pressed="false">Voice</button><button data-kind="cursor" aria-pressed="false">Cursor</button><button data-kind="camera" aria-pressed="false">Camera</button></div><div id="inspector"></div></aside>
+    <aside class="inspector-panel" aria-label="Selected item settings"><div class="inspector-tabs" role="group" aria-label="Editing track"><button data-kind="titleCard" aria-pressed="false" hidden>Title card</button><button data-kind="captions" aria-pressed="true">CC</button><button data-kind="voice" aria-pressed="false">Voice</button><button data-kind="cursor" aria-pressed="false">Cursor</button><button data-kind="camera" aria-pressed="false">Camera</button></div><div id="inspector"></div></aside>
   </main>
   <section class="timeline-panel" aria-label="Multitrack timeline"><div class="timeline-toolbar"><strong>Timeline</strong><div><button id="split">Split</button><button id="duplicate">Duplicate</button><button id="delete-clip">Delete</button><label><input type="checkbox" id="snap" checked> Snap</label><label><input type="checkbox" id="ripple"> Ripple</label></div><div class="timeline-zoom"><label>Timeline zoom <input id="timeline-zoom" type="range" min="20" max="180" step="5" value="42"></label><button id="fit-timeline">Fit all</button><button id="clip-list">Clip list</button></div></div><div id="timeline-scroll"><div id="timeline-content"><div id="ruler"></div><div id="lanes"></div><div id="playhead" aria-hidden="true"></div></div></div></section>
   <footer class="statusbar"><span id="status" role="status">Ready · edited in this tab. Save project to keep your work.</span><span id="revision">Revision 0 · in this tab</span><button id="shortcuts">Shortcuts ?</button></footer>

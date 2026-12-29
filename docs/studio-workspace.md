@@ -14,6 +14,18 @@ Preview tour starts from the beginning. The transport supports play/pause, stop,
 
 The timeline supports selecting, moving, trimming, splitting, duplicating and deleting clips, snapping, explicit ripple movement, track visibility and locks. Exact timing inputs and the Clip list provide alternatives to dragging. Scenes can be added from approved focus choices, reordered, [duplicated with all their tracks and independent timing links](scene-duplication.md), and deleted. Illegal overlap, missing targets and locked-track changes fail explicitly.
 
+## Intro and outro title cards
+
+1. Choose **Add scene → Intro** to insert a card before the first scene, or **Outro** to put one after the last scene. Either works on its own.
+2. In **Title card**, edit **Product name** and **Tagline**. For example, open with “Atlas” and “Find your next route”, then end with “Plan your first trip”. Keep at least one of the name, tagline or logo. Long lines wrap to fit.
+3. Use **Choose logo** for a local PNG, JPEG or WebP up to 4 MiB. Studio saves a static, proportionally resized copy in the project. Transparent backgrounds work. Add a **Logo description** when the image conveys something the text leaves out. Choose contrasting text and background colors.
+4. Set **Scene duration (s)** from 0.25 to 180 seconds. The default is three seconds. **Scene title** labels the timeline and exported chapter. Changing it leaves the on-screen wording alone.
+5. Use **Preview tour** to watch from the beginning. **Save project** keeps the cards and logo in the `.director` file.
+
+When there's a card at the other end, the new one starts with a copy of its logo, colors and text. Edit the closing line independently. Duration, captions and narration are separate. You can also move, duplicate, delete and undo cards like other scenes.
+
+Adding an intro shifts the following scenes and their audio and subtitles together. Locked tracks can block that shift. Cards start silent and stay visible with **CC** off. You can add a caption separately. Camera and cursor controls apply only to app scenes. A card belongs to the Studio project and rendered video. A core Tour or subtitle file cannot represent its artwork.
+
 ## Four editing tracks
 
 **CC.** Edit text, timing, font family, weight, size, color, outline, background, width, padding, alignment and position. Apply themes to a caption, its language track or project default. Overrides remain explicit. Import a plain VTT/SRT file as a reviewed language track. Optional word highlighting has editable word boundaries; evenly distributed words are an approximate authoring starting point, not speech alignment. Changing a caption with word timing asks before clearing those timings and does not rewrite voice audio.

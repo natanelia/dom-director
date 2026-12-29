@@ -1,6 +1,6 @@
-import {editProject,findClip,freshId,sceneTimeline,requireProject,proposeRetime,PRESETS} from './project.js';
+import {editProject,findClip,freshId,sceneTimeline,requireProject,proposeRetime,PRESETS,CARD_STUDIO_VERSION} from './project.js';
 import {parseSubtitles} from './subtitles.js';
-import {canonical,freezeData} from '@dom-director/core/data';
+import {canonical,cloneData,freezeData} from '@dom-director/core/data';
 const copy=value=>JSON.parse(JSON.stringify(value));
 const demand=(ok,message)=>{if(!ok)throw new Error(message);};
 
@@ -60,6 +60,39 @@ export function deleteKeyframe(project,clipId,keyId){
 }
 export function addGesture(project,clipId,clipTimeMs,kind='click'){
   return editProject(project,next=>{const {track,clip}=findClip(next,clipId);demand(track.kind==='cursor','Select a cursor clip.');demand(Number.isInteger(clipTimeMs)&&clipTimeMs>=0&&clipTimeMs<clip.durationMs,'Place the playhead inside the selected cursor clip.');clip.gestures.push({id:freshId(next,'gesture'),atMs:clip.offsetMs+clipTimeMs,kind});});
+}
+/** Placement is an insertion choice. The resulting scene can be moved and copied like any other. */
+export function addTitleCard(project,options){
+  const data=cloneData(options);
+  demand(data&&typeof data==='object'&&!Array.isArray(data),'Supply title card options.');
+  const {position,title=position==='pre'?'Intro':'Outro',durationMs=3000,...fields}=data;
+  demand(position==='pre'||position==='post','Choose pre or post for the title card.');
+  let sceneId;
+  const value=editProject(project,next=>{
+    sceneId=freshId(next,position==='pre'?'intro':'outro');
+    next.studioVersion=CARD_STUDIO_VERSION;
+    const name=next.title.replace(/[\u0000-\u001f\u007f\u2028\u2029]/gu,' ').trim();
+    // The sample projects separate the product and film titles with a middle dot.
+    const parts=name.split(' · ');
+    const split=fields.heading===undefined&&fields.tagline===undefined&&
+      parts.length===2&&parts[0].length<=80&&parts[1].length<=160;
+    const heading=(split?parts[0]:name).slice(0,80).replace(/[\ud800-\udbff]$/u,'');
+    const titleCard={
+      heading:heading||(position==='pre'?'Intro':'Outro'),tagline:split?parts[1]:'',
+      color:'#ffffff',background:'#102838',logo:null,...fields,
+    };
+    next.scenes.splice(position==='pre'?0:next.scenes.length,0,{id:sceneId,title,durationMs,titleCard});
+  });
+  return {value,sceneId};
+}
+export function updateTitleCard(project,sceneId,patch){
+  const fields=cloneData(patch);
+  demand(fields&&typeof fields==='object'&&!Array.isArray(fields),'Supply title card fields to edit.');
+  return editProject(project,next=>{
+    const scene=next.scenes.find(s=>s.id===sceneId);
+    demand(scene?.titleCard,'Select an existing title card.');
+    Object.assign(scene.titleCard,fields);
+  });
 }
 export function addScene(project,{afterId=project.scenes.at(-1).id,target,title='New scene',durationMs=4000}={}){
   let sceneId;
@@ -176,7 +209,8 @@ export function describeVoiceReplacementImpact(input,proposed,clipId,{limit=20,o
   const sceneId=original.clip.sceneId,oldScenes=sceneTimeline(before),newScenes=sceneTimeline(after);
   for(const [index,scene] of oldScenes.entries()){
     const next=newScenes[index];
-    compatible(scene.id===next.id&&scene.title===next.title&&(scene.id===sceneId||scene.durationMs===next.durationMs));
+    compatible(scene.id===next.id&&scene.title===next.title&&same(scene.titleCard,next.titleCard)&&
+      (scene.id===sceneId||scene.durationMs===next.durationMs));
   }
   const oldSceneMap=new Map(oldScenes.map(scene=>[scene.id,scene])),newSceneMap=new Map(newScenes.map(scene=>[scene.id,scene]));
   const oldAssets=new Map(before.assets.map(asset=>[asset.id,asset])),newAssets=new Map(after.assets.map(asset=>[asset.id,asset]));

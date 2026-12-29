@@ -107,6 +107,7 @@ export function createEvaluator(input) {
       camera: fit(canvas, box, {paddingPx: 0, minScale: .01, maxScale: 8}).pose,
       cursor: null, caption: null, voice: [],
     };
+    if (scene.titleCard) result.titleCard = scene.titleCard;
     for (const {track, clips} of scene.lanes) {
       const clip = latestStart(clips, at);
       if (!clip) continue;

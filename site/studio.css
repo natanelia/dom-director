@@ -91,7 +91,7 @@ textarea { resize:vertical; min-height:70px; width:100% }
 .scene-card[aria-current=step] { background:var(--selected); box-shadow:inset 3px 0 var(--accent) }
 .scene-card:focus-visible { outline-offset:-3px }
 .scene-art {
-  grid-column:1; grid-row:1/-1; aspect-ratio:16/9; width:100%; align-self:center;
+  position:relative; grid-column:1; grid-row:1/-1; aspect-ratio:16/9; width:100%; align-self:center;
   border-radius:4px; overflow:hidden; background:var(--monitor)
 }
 .scene-art :is(canvas,img) { display:block; width:100%; height:100%; object-fit:cover }
@@ -213,6 +213,24 @@ textarea { resize:vertical; min-height:70px; width:100% }
 #caption-overlay{position:absolute;line-height:1.28;white-space:pre-wrap;overflow-wrap:anywhere;text-align:center;transform:translate(-50%,-50%);pointer-events:none;box-decoration-break:clone;max-height:90%;overflow:hidden}
 #caption-overlay mark{background:#e4bf61;color:#152018;border-radius:2px}
 
+/* The film, its thumbnails and local video share the same 16:9 type and logo proportions. */
+.title-card {
+  position:absolute; inset:0; display:grid; grid-template:100% / 100%; place-items:center;
+  container-type:size; overflow:hidden; pointer-events:none
+}
+#title-card:not([hidden]) ~ .stage-label { display:none }
+.card-content {
+  display:flex; flex-direction:column; align-items:center; width:84%;
+  gap:2cqw; overflow-wrap:anywhere; text-align:center; text-wrap:balance
+}
+.title-card .card-content canvas {
+  width:min(46cqw,calc(22cqh * var(--ratio))); height:auto; flex:none; margin-bottom:1cqw
+}
+.title-card .card-content canvas:only-child { width:min(64cqw,calc(42cqh * var(--ratio))); margin:0 }
+.card-heading { max-width:100%; font:700 calc(7.2cqw * var(--type-scale,1))/1.08 system-ui,sans-serif; letter-spacing:-.048em }
+.card-tagline { max-width:100%; font:400 calc(3.15cqw * var(--type-scale,1))/1.35 system-ui,sans-serif; letter-spacing:-.012em }
+.card-tagline:only-child { font-size:calc(5cqw * var(--type-scale,1)); font-weight:550; line-height:1.2; letter-spacing:-.03em }
+
 /* Clip inspector */
 .inspector-panel { display:flex; flex-direction:column; border-left:1px solid var(--line) }
 .inspector-tabs { padding-inline:10px; gap:3px }
@@ -307,6 +325,7 @@ textarea { resize:vertical; min-height:70px; width:100% }
 .clip .trim.end { right:0 }
 .lane.scene-lane { height:32px }
 .scene-lane .clip { height:27px; font-weight:540 }
+.scene-lane .title-clip { --track:#263f50; --edge:#102838; --swatch:#fff; color:white }
 #playhead { position:absolute; top:0; bottom:0; width:2px; background:var(--accent); pointer-events:none; z-index:2; left:var(--label) }
 #playhead::before {
   content:""; position:absolute; top:0; left:-5px; width:12px; height:12px; background:var(--accent);
@@ -336,6 +355,26 @@ th,td { padding:6px; border-bottom:1px solid var(--line); text-align:left }
 .recording { color:#9b2f21!important; border-color:#a94938!important }
 .empty { padding:14px; background:var(--paper); border-radius:6px }
 .clip-list-item { display:block; width:100%; text-align:left; white-space:normal; margin:5px 0 }
+.card-choices { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px }
+.card-choices button { text-align:left; white-space:normal; padding:12px; line-height:1.4; align-content:start }
+.card-choices button strong { display:block; font-size:15px; letter-spacing:-.02em }
+.card-choices button span { display:block; color:var(--muted); font-size:12px; margin-top:3px }
+.card-choices .card-icon {
+  display:grid; place-items:center; margin-bottom:10px; width:56px; height:32px;
+  font:650 17px/1 system-ui,sans-serif; letter-spacing:-.05em; border-radius:3px;
+  color:white; background:#102838; border-inline-start:3px solid var(--accent)
+}
+.card-choices button:last-child .card-icon { border-inline-start:0; border-inline-end:3px solid var(--accent) }
+#dialog-body:has(.card-choices) h3 { margin:16px 0 0 }
+#dialog-body:has(.card-choices) h3 + p { margin:4px 0 10px; overflow-wrap:anywhere }
+#dialog[open]:has(.card-choices) { display:grid; grid-template-rows:auto minmax(0,1fr) auto; overflow:hidden }
+#dialog-body:has(.card-choices) { overflow:auto; min-height:0; padding:5px; scroll-padding:5px }
+#dialog-body:has(.card-choices) p:first-child { margin-top:0 }
+#dialog:has(.card-choices) #dialog-actions { margin:10px 0 0 }
+@media(max-width:600px) {
+  #dialog[open]:has(.card-choices) { max-height:94dvh; padding:12px }
+  #dialog:has(.card-choices) button { min-height:40px }
+}
 
 /* Motion keys get their own lane: no nested controls or overlap with trim handles. */
 .lane.motion-lane{height:62px}

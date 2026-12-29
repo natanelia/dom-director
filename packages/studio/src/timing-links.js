@@ -1,5 +1,5 @@
 import {freezeData} from '@dom-director/core/data';
-import {editProject, findClip, freshId, requireProject, sceneTimeline, LINKED_STUDIO_VERSION} from './project.js';
+import {editProject, findClip, freshId, requireProject, sceneTimeline, STUDIO_VERSION, LINKED_STUDIO_VERSION} from './project.js';
 import {timingRows} from './timing.js';
 const demand = (ok, message) => {if (!ok) throw new Error(message);};
 
@@ -19,7 +19,7 @@ export function linkKeyframeToCaptionWord(input, clipId, keyId, {captionId, word
   const local = source.clip.startMs + word[boundary === 'start' ? 'startMs' : 'endMs'] + offsetMs - clip.startMs;
   demand(local >= 0 && local <= clip.durationMs, 'The word and delay must place this key inside its visible clip.');
   return editProject(project, next => {
-    next.studioVersion = LINKED_STUDIO_VERSION;
+    if (next.studioVersion === STUDIO_VERSION) next.studioVersion = LINKED_STUDIO_VERSION;
     const word = findClip(next, captionId).clip.words[wordIndex];
     word.id ??= freshId(next, 'word');
     findClip(next, clipId).clip.keys.find(k => k.id === keyId).timing = {captionId, wordId: word.id, boundary, offsetMs};

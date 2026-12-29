@@ -80,6 +80,12 @@ Disabled tracks, source windows, gain and fades retain their existing semantics.
 
 ### Choose how viewers read the film
 
+[Intro and outro cards](studio-workspace.md#intro-and-outro-title-cards) are part
+of the picture in MP4 and WebM, including with `--no-captions` or `--subtitle-track`.
+An intro shifts later subtitles, chapters and narration by its duration. The
+chapter label comes from the scene title. A card without narration leaves a
+silent gap. Use `--silent` when exporting a range with no audible voice.
+
 | Output | Command option | What a viewer gets |
 | --- | --- | --- |
 | MP4 or WebM | Default | Captions in the picture with Studio styling, placement and timed word highlighting |

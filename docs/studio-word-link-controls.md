@@ -43,8 +43,9 @@ both the source and its dependents intact.
 Word/key timing fields expose milliseconds as seconds with three decimal places.
 The model remains integer-millisecond based. Clip source windows, including split
 halves, are respected. Source identities survive save/reopen and remain associated
-with their original language. The first link opts the project into draft.2; legacy
-files are not upgraded just by opening Studio or looking at a proposal. Older
+with their original language. The first link promotes draft.1 to draft.2 and
+preserves draft.3 projects with title cards. Opening Studio or looking at a
+proposal keeps the current version. Older
 strict readers must reject rather than flatten a linked project.
 
 No new provider, microphone request, persistence, page route, runtime schema,

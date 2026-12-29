@@ -1,9 +1,10 @@
 import {DirectorError} from '@dom-director/core';
 import {cloneData, freezeData, canonical} from '@dom-director/core/data';
-import {LINKED_STUDIO_VERSION,checkTimingLinks,synchronizeTimingLinks} from './timing.js';
-export {LINKED_STUDIO_VERSION} from './timing.js';
+import {CARD_STUDIO_VERSION,supportsWordLinks,checkTimingLinks,synchronizeTimingLinks} from './timing.js';
+export {LINKED_STUDIO_VERSION,CARD_STUDIO_VERSION} from './timing.js';
 
 export const STUDIO_VERSION = '0.1.0-draft.1';
+export const LOGO_LIMITS = Object.freeze({width:640, height:240, pixels:49152});
 export const KINDS = Object.freeze(['camera', 'cursor', 'voice', 'captions']);
 export const CAPTION_THEME = Object.freeze({font:'sans',size:30,weight:600,color:'#ffffff',background:'#17251d',opacity:.9,outline:0,x:50,y:87,width:80,align:'center',padding:12,radius:10});
 export const CURSOR_THEME = Object.freeze({shape:'arrow',size:28,color:'#f5d080',stroke:'#17251d',halo:18,opacity:1,trail:false});
@@ -17,6 +18,7 @@ const fail=(message,path='')=>{throw new DirectorError('STUDIO_INVALID',message,
 const num=(v,a,b)=>typeof v==='number'&&Number.isFinite(v)&&v>=a&&v<=b;
 const integer=(v,a,b)=>Number.isInteger(v)&&num(v,a,b);
 const text=(v,max)=>typeof v==='string'&&v.length<=max;
+const color=v=>typeof v==='string'&&/^#[a-f\d]{6}$/iu.test(v);
 const id=v=>typeof v==='string'&&idPattern.test(v);
 function need(ok,message,path=''){if(!ok)fail(message,path);}
 function keys(object,required,optional=[],path=''){
@@ -28,7 +30,7 @@ function style(value,kind,path){
   keys(value,[],Object.keys(defaults),path);
   for(const [k,v] of Object.entries(value)){
     let valid=false;
-    if(['color','background','stroke'].includes(k))valid=typeof v==='string'&&/^#[a-f\d]{6}$/iu.test(v);
+    if(['color','background','stroke'].includes(k))valid=color(v);
     else if(k==='font')valid=['sans','serif','mono'].includes(v);
     else if(k==='shape')valid=['arrow','hand','dot'].includes(v);
     else if(k==='align')valid=['left','center','right'].includes(v);
@@ -41,12 +43,30 @@ function style(value,kind,path){
     need(valid,'Invalid '+kind+' appearance value.',path+'/'+k);
   }
 }
+function validateTitleCard(card,path){
+  keys(card,['heading','tagline','color','background','logo'],[],path);
+  const line=(v,max)=>text(v,max)&&!/[\u0000-\u001f\u007f\u2028\u2029]/u.test(v);
+  need(line(card.heading,80),'Use a single product name of up to 80 characters.',path+'/heading');
+  need(line(card.tagline,160),'Use a single tagline of up to 160 characters.',path+'/tagline');
+  need(color(card.color)&&color(card.background),'Use six-digit hex colors for the title card.',path);
+  need(card.heading.trim()||card.tagline.trim()||card.logo,'Add a product name, tagline or logo.',path);
+  if(card.logo===null)return;
+  // Only bounded, static pixels enter a project. No image decoder, URLs, metadata or animation on replay.
+  keys(card.logo,['width','height','rgba','alt'],[],path+'/logo');
+  const {width,height,rgba,alt}=card.logo;
+  need(integer(width,1,LOGO_LIMITS.width)&&integer(height,1,LOGO_LIMITS.height)&&width*height<=LOGO_LIMITS.pixels,
+    'Logo dimensions exceed the title card limit.',path+'/logo');
+  const bytes=width*height*4,padding=(3-bytes%3)%3;
+  need(typeof rgba==='string'&&rgba.length===4*Math.ceil(bytes/3)&&rgba.endsWith('='.repeat(padding))&&
+    /^[a-zA-Z0-9+/]+$/u.test(rgba.slice(0,rgba.length-padding)),'Invalid logo pixels.',path+'/logo/rgba');
+  need(line(alt,160),'Use a short description for the logo.',path+'/logo/alt');
+}
 export function validateProject(input){
   try{
     const p=cloneData(input);
     keys(p,['studioVersion','id','title','canvas','scenes','tracks','assets','captionTheme','cursorTheme','captionTrack']);
-    need([STUDIO_VERSION,LINKED_STUDIO_VERSION].includes(p.studioVersion),'Unsupported Studio project version.');
-    const linked=p.studioVersion===LINKED_STUDIO_VERSION;
+    const linked=supportsWordLinks(p.studioVersion);
+    need(p.studioVersion===STUDIO_VERSION||linked,'Unsupported Studio project version.');
     need(id(p.id)&&text(p.title,200)&&p.title.trim(),'Give the project a valid identity and title.');
     keys(p.canvas,['width','height']);need(integer(p.canvas.width,320,3840)&&integer(p.canvas.height,240,2160),'Invalid presentation dimensions.');
     need(Array.isArray(p.scenes)&&p.scenes.length>0&&p.scenes.length<=60,'Use 1–60 scenes.');
@@ -55,7 +75,15 @@ export function validateProject(input){
     style(p.captionTheme,'captions','/captionTheme');style(p.cursorTheme,'cursor','/cursorTheme');
     const ids=new Set(),scenes=new Map(),assets=new Map();let count=0;
     function unique(value,path){need(id(value)&&!ids.has(value),'Identifiers must be valid and unique.',path);ids.add(value);}
-    p.scenes.forEach((s,i)=>{keys(s,['id','title','durationMs']);unique(s.id,'/scenes/'+i+'/id');need(text(s.title,160)&&s.title.trim(),'Scene title is required.');need(integer(s.durationMs,250,180000),'Scene duration must be 0.25–180 seconds.');scenes.set(s.id,s);});
+    p.scenes.forEach((s,i)=>{
+      const path='/scenes/'+i;
+      keys(s,['id','title','durationMs'],p.studioVersion===CARD_STUDIO_VERSION?['titleCard']:[],path);
+      unique(s.id,path+'/id');
+      need(text(s.title,160)&&s.title.trim(),'Scene title is required.');
+      need(integer(s.durationMs,250,180000),'Scene duration must be 0.25–180 seconds.');
+      if(s.titleCard!==undefined)validateTitleCard(s.titleCard,path+'/titleCard');
+      scenes.set(s.id,s);
+    });
     need(p.scenes.reduce((n,s)=>n+s.durationMs,0)<=1800000,'Project limit is 30 minutes.');
     p.assets.forEach((a,i)=>{keys(a,['id','name','mime','durationMs','source'],['sample','sha256']);unique(a.id,'/assets/'+i+'/id');need(text(a.name,200)&&/^audio\/(mpeg|mp3|wav|x-wav|webm|ogg|mp4)$/u.test(a.mime),'Unsupported audio metadata.');need(num(a.durationMs,1,180000),'Audio duration must be at most 180 seconds.');need(['sample','local'].includes(a.source),'Remote media URLs are not permitted.');if(a.source==='sample')need(id(a.sample),'Sample requires a host-approved reference.');if(a.sha256!==undefined)need(/^[a-f0-9]{64}$/u.test(a.sha256),'Invalid audio digest.');assets.set(a.id,a);});
     p.tracks.forEach((track,ti)=>{
@@ -77,6 +105,7 @@ export function validateProject(input){
           need(integer(c.sourceInMs,0,180000)&&num(c.gain,0,2)&&integer(c.fadeInMs,0,c.durationMs)&&integer(c.fadeOutMs,0,c.durationMs)&&c.fadeInMs+c.fadeOutMs<=c.durationMs,'Invalid source trim, gain or fade.',cp);
           if(c.assetId)need(c.sourceInMs+c.durationMs<=assets.get(c.assetId).durationMs+1,'Voice clip exceeds its source. Trim it or choose a longer take.',cp);
         }else{
+          need(!scenes.get(c.sceneId).titleCard,'Title cards cannot contain application camera or cursor clips.',cp);
           need(integer(c.offsetMs,0,180000)&&c.offsetMs+c.durationMs<=360000,'Invalid motion source window.',cp);
           need(Array.isArray(c.keys)&&c.keys.length>0&&c.keys.length<=100,'Motion needs 1–100 keyframes.',cp);let last=-1;
           c.keys.forEach((k,ki)=>{keys(k,['id','atMs','target','x','y','easing',...(track.kind==='camera'?['zoom']:['curve'])],linked?['timing']:[]);unique(k.id,cp+'/keys/'+ki+'/id');need(integer(k.atMs,0,360000)&&k.atMs>last,'Keyframe times must increase.');last=k.atMs;need(id(k.target)&&num(k.x,-3840,3840)&&num(k.y,-2160,2160)&&['gentle','direct','overview','instant'].includes(k.easing),'Invalid keyframe target or position.');if(track.kind==='camera')need(num(k.zoom,.1,8),'Camera zoom must be 0.1–8.');else need(num(k.curve,-1000,1000),'Cursor curve is out of range.');});

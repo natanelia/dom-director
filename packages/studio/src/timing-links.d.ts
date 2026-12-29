@@ -5,7 +5,7 @@ export interface TimingLinkDescription {
   readonly captionId:string;readonly captionTrackId:string;readonly wordId:string;readonly wordIndex:number;readonly text:string;
   readonly boundary:'start'|'end';readonly offsetMs:number;readonly sourceTimeMs:number;readonly clipTimeMs:number;readonly projectTimeMs:number;readonly visible:boolean;
 }
-/** Opt in to draft.2. Uses authored words from the active, visible caption language. */
+/** Upgrade draft.1 to draft.2. Uses authored words from the active, visible caption language. */
 export function linkKeyframeToCaptionWord(project:Project,clipId:string,keyId:string,options:WordLinkOptions):Project;
 /** Offsets are whole milliseconds, not speech-rate scaling. Existing locks still apply. */
 export function setTimingLinkOffset(project:Project,clipId:string,keyId:string,offsetMs:number):Project;
