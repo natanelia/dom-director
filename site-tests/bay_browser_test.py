@@ -153,7 +153,11 @@ class MarinaBayTests(unittest.TestCase):
                     self.assertLessEqual(box['right'], width)
                     self.assertLessEqual(box['bottom'], height)
                     page.locator('#hero-play').click()
-                    page.wait_for_function("+document.querySelector('#seek').value>.3")
+                    # The first close-up intentionally crops other panels.
+                    # Check every control during the wide reveal and on pause.
+                    self.seek(4)
+                    page.locator('#play').click()
+                    page.wait_for_function("+document.querySelector('#seek').value>4.15")
                     targets = '#scene :is(button,input,select), #exit-tour, #play, #captions, #sound'
                     def obscured():
                         return page.locator(targets).evaluate_all("""buttons => buttons.filter(b => {
@@ -186,6 +190,50 @@ class MarinaBayTests(unittest.TestCase):
                         self.assertGreater(gap, 0)
                     page.locator('#exit-tour').press('Enter')
                     page.locator('#hero-play').wait_for()
+
+    def test_watch_zoom_frames_every_control_and_releases_at_the_second_phrase(self):
+        page = self.page
+        stage = page.locator('#stage')
+        scale = '() => new DOMMatrix(getComputedStyle(document.querySelector("#scene")).transform).a'
+        for kind in ['sky', 'run']:
+            self.visit(kind)
+            scenes = json.loads(page.locator('#script-json').text_content())['scenes']
+            page.locator('#hero-play').click()
+            for width, height in [(1280, 940), (320, 568), (844, 390)]:
+                self.resize_phone(width, height)
+                for i, scene in enumerate(scenes):
+                    with self.subTest(scene=scene['id'], width=width):
+                        self.seek(i * 7 + 1.6)
+                        self.assertEqual(self.status(), 'paused')
+                        factor = page.evaluate(scale)
+                        if width == 1280:
+                            self.assertGreaterEqual(factor, 1.39)
+                        else:
+                            self.assertTrue(1.1 < factor < 1.25, factor)
+                        target = scene['id'].split('.')[-1]
+                        self.assertTrue(self.control(target).evaluate("""el => {
+                            const r = el.getBoundingClientRect();
+                            const stage = document.querySelector('#stage').getBoundingClientRect();
+                            const outline = document.querySelector('[data-kind=highlight]').getBoundingClientRect();
+                            return r.left >= stage.left && r.top >= stage.top &&
+                              r.right <= stage.right && r.bottom <= stage.bottom &&
+                              ['left','right','top','bottom'].every(k => Math.abs(r[k]-outline[k]) < 1);
+                        }"""))
+                        phrase = scene['narration']['cues'][1]
+                        self.seek(i * 7 + phrase['startMs'] / 1000)
+                        self.assertEqual(page.evaluate(scale), 1)
+                        self.assertEqual(page.locator('#caption-text').inner_text(), phrase['text'])
+            self.seek(1.6)
+            page.emulate_media(reduced_motion='reduce')
+            page.wait_for_function("document.querySelector('#stage').dataset.reducedMotion==='true'")
+            self.assertEqual(page.evaluate(scale), 1)
+            page.emulate_media(reduced_motion='no-preference')
+            page.wait_for_function("document.querySelector('#stage').dataset.reducedMotion==='false'")
+            self.assertGreater(page.evaluate(scale), 1.1)
+            page.locator('#takeover').press('Enter')
+            self.assertEqual(stage.get_attribute('data-manual'), 'true')
+            self.assertEqual(page.evaluate(scale), 1)
+            page.locator('#exit-tour').click()
 
     def test_skyline_seek_is_repeatable_and_manual_handoff_freezes_the_film(self):
         page = self.page

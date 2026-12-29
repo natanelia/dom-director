@@ -22,6 +22,7 @@ In the boat, follow the arrow and pass through the illuminated gates in order. C
 ## Direction, state and accessibility
 
 - **Watch** samples a camera path or boat pose from scene time. Selecting chapters, dragging the seek bar or restoring a visual checkpoint cannot dispatch an application action. When you take the controls, the film and its voice pause. Play returns to the directed view.
+- Each Watch chapter starts wide. At 550 ms the camera moves with the pointer and reaches the control at 1.45 seconds. It holds briefly, then eases back to the full scene by the start of the second spoken phrase. Silent playback uses the same cue times. On large stages the peak ranges from 1.40× to 1.58×. On stages up to 400 pixels wide or 410 pixels high it ranges from 1.16× to 1.23×. The subtitles and Exit stay outside the zoom. Taking control, practicing or choosing reduced motion keeps the full interface available.
 - In the original Skyline sequence, the camera and its focus point move through the five chapter joins at matching incoming and outgoing velocities. The flight eases to rest at the finish. Reordering or independently retiming shots in Studio can change that continuity.
 - **Try it** uses a separate in-memory fixture. Real inputs and observed results earn skills. For example, the boat starts in line with the first gate. Passing through it on cruise earns course progress. The steering lesson still waits for a left or right input. The tour blocks forward seeks across unfinished skills. Reset clears practice progress.
 - **Guide me** also waits at each scene boundary. Choose **Next scene** to continue. An interrupted user gesture never authorizes a persistent action.
@@ -32,6 +33,8 @@ In the boat, follow the arrow and pass through the illuminated gates in order. C
 ## Edit or author a cut
 
 Open `studio.html` or `studio.html?example=run`. Sound starts off even with the prepared takes attached. Add `voice=off` to start with scripts alone. Add `draft=agent` to open the [brief workflow](agent-brief.md). The full [Skyline](../examples/brief/sky.brief.json) and [Bay Run](../examples/brief/run.brief.json) replies also work through the [offline CLI](brief-cli.md).
+
+In the supplied Studio cuts, select a Camera clip to edit its wide view, approach, hold and return. These keys use the same phrase timings as the player on a fixed 960 × 540 design canvas. Changing a take or editing caption times later requires reviewing the camera keys. Existing saved projects keep their own framing.
 
 Stock scene IDs retain their original shots. A custom or duplicated scene can reuse a shot by pointing every enabled cursor clip in that scene at the same supported destination. Ambiguous or unrecognized destinations have no special camera path. The overview remains available. No application interaction is inferred. The interactive lessons are host-authored and separate from an agent's linear Watch Tour.
 

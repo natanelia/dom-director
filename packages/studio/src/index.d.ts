@@ -58,6 +58,7 @@ export type BayKind = 'sky' | 'run';
 export interface BayStep extends Scene {
   target: string;
   control: string;
+  camera: {startMs:number; focusMs:number; releaseMs:number; zoom:number};
   instruction: string;
   text: string;
   captions: Array<{startMs: number; endMs: number; text: string}>;

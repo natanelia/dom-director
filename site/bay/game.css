@@ -55,6 +55,9 @@
 }
 .bay-tools { top: var(--margin); right: var(--margin); }
 .bay-location, .bay-score { top: var(--margin); left: var(--margin); }
+/* Isolate the small native picker during directed zooms. Repainting its
+   rounded border in the enlarged scene can change pixels on return. */
+.bay-live[data-shot^="bay.sky."] .bay-location { will-change: opacity; }
 .bay-location > svg { color: var(--ocean); margin-left: 8px; }
 .bay-location select { padding-inline: 4px 8px; max-width: 218px; }
 .bay-location option { color: #fcfdff; background: #142a38; }

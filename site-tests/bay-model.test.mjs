@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {readFileSync} from 'node:fs';
-import {compile} from '../packages/core/src/index.js';
+import {compile, sampleVisual} from '../packages/core/src/index.js';
 import {BAY_STORIES, BAY_TARGETS, createBaySample} from '../packages/studio/src/bay.js';
-import {createBayTour} from '../site/model.mjs';
+import {createBayTour, bayCamera} from '../site/model.mjs';
 import {COURSE, LANDMARKS} from '../site/bay/map.mjs';
 import {cameraBasis, projectPoint} from '../site/bay/projection.mjs';
 import {skyCamera, skyView, fly, createRun, drive, inWater, boatCamera} from '../site/bay/simulation.mjs';
@@ -288,3 +288,39 @@ test('a custom scene inherits one explicit control destination and never guesses
   track.clips[1].sceneId = 'tour-stop';
   assert.equal(shotForScene('sky', sample, 'tour-stop'), null);
 });
+
+for (const kind of ['sky', 'run']) {
+  test(kind + ' frames each instruction, eases back by its second phrase and stays wide during practice', () => {
+    const steps = BAY_STORIES[kind];
+    const {plan} = compile(createBayTour(kind, steps, BAY_TARGETS[kind]));
+    const practice = createBayTour(kind, steps, BAY_TARGETS[kind], true);
+    assert.ok(practice.scenes.every(scene => !scene.cues.some(c => c.kind === 'camera')));
+    for (const step of steps) {
+      const scene = plan.scenes[step.id];
+      const [close, reveal] = scene.cues.filter(c => c.kind === 'camera');
+      const cursor = scene.cues.find(c => c.kind === 'cursor');
+      assert.equal(close.target, step.target);
+      assert.equal(close.endMs, cursor.endMs);
+      assert.ok(reveal.atMs - close.endMs >= 350);
+      assert.equal(reveal.endMs, step.captions[1].startMs);
+      for (const [width,height] of [[1280,600],[320,335],[575,320]]) {
+        const box = {x:0, y:0, width, height};
+        const bounds = {[step.target]:{space:'scene', rect:{x:width-92,y:height-54,width:82,height:44}}};
+        const sample = (t, reduced = false) => bayCamera(sampleVisual(scene, t, bounds, box, {reduced}).camera, box);
+        const peak = sample(close.endMs).scale;
+        assert.ok(width > 600 ? peak >= 1.4 : peak > 1.1 && peak < 1.25);
+        near(sample(close.endMs, true).scale, 1);
+        near(sample(reveal.endMs).scale, 1);
+        near(sample(scene.durationMs).scale, 1);
+        let prev = 1;
+        for (let t=0; t<=reveal.endMs; t+=10) {
+          const {x,y,scale} = sample(t);
+          assert.ok(x<=0 && y<=0 && x+width*scale>=width-.001 && y+height*scale>=height-.001);
+          assert.ok(Math.abs(scale-prev)<.012);
+          assert.ok(t<=reveal.atMs ? scale>=prev : scale<=prev);
+          prev = scale;
+        }
+      }
+    }
+  });
+}

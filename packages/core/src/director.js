@@ -11,12 +11,13 @@ import {NarrationClock,captionsToVTT} from './narration.js';
 let serial=0;
 class PlanError extends DirectorError {constructor(diagnostics){super('COMPILE_FAILED','Script validation failed.','compile');this.diagnostics=diagnostics;}}
 /** Browser host facade. Expected command failures return structured Results. */
-export function createDirector({surface:surfaceOptions,targets={},registry:createRegistry,mode='watch',scheduler,barriers,clock,narration,guidance}={}){
+export function createDirector({surface:surfaceOptions,targets={},registry:createRegistry,mode='watch',scheduler,barriers,clock,narration,guidance,projectCamera}={}){
   requireValue(!guidance||(!barriers&&typeof guidance.enter==='function'&&typeof guidance.preflight==='function'),'GUIDANCE_OPTIONS','Use guidance or a custom barrier adapter, not both.');
   requireValue(!narration||(!clock&&typeof narration.resolveAsset==='function'),'MEDIA_OPTIONS','Provide a narration resolver or a custom clock, not both.');
+  requireValue(projectCamera===undefined||typeof projectCamera==='function','INVALID_OPTION','Camera projection must be a function.');
   const surface=createSurface(surfaceOptions),doc=surface.scene.ownerDocument,win=doc.defaultView;
   let renderer,registry;
-  try{registry=createRegistry||createTargetRegistry(targets);renderer=createRenderer(surface,registry);}catch(error){surface.destroy();throw error;}
+  try{registry=createRegistry||createTargetRegistry(targets);renderer=createRenderer(surface,registry,projectCamera);}catch(error){surface.destroy();throw error;}
   const timing=scheduler||{now:()=>win.performance.now(),request:fn=>win.requestAnimationFrame(fn),cancel:id=>win.cancelAnimationFrame(id)};
   const preferences=win.matchMedia('(prefers-reduced-motion: reduce)'),listeners=new Set(),frames=new Set(),cleanups=[];
   let session=null,plan=null,info=null,destroyed=false,reduced=preferences.matches,requestedReduced=false,revision=0,lastVisual=null,focusRecord=null,captions=true,mediaClock=null,operation=null;

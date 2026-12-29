@@ -34,6 +34,11 @@ for (const kind of ['sky', 'run']) {
       assert.equal(captions[2*i+1].startMs, split);
       assert.equal(evaluator.sample(split - 1, bounds).caption.text, step.captions[0].text);
       assert.equal(evaluator.sample(split, bounds).caption.text, step.captions[1].text);
+      const wide = evaluator.sample(start, bounds).camera;
+      const focus = evaluator.sample(start + step.camera.focusMs, bounds).camera;
+      assert.ok(focus.scale >= wide.scale * 1.39);
+      assert.deepEqual(evaluator.sample(start + step.camera.focusMs, bounds, undefined, {reducedMotion:true}).camera, wide);
+      assert.deepEqual(evaluator.sample(split, bounds).camera, wide);
       assert.equal(evaluator.sample(start + 2600, bounds).cursor, null);
       assert.equal(evaluator.sample(start + 1500, bounds, undefined, {reducedMotion:true}).cursor, null);
       assert.equal(evaluator.sample(start + 1500, bounds).cursor.gestures[0].kind, 'click');

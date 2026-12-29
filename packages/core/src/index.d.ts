@@ -60,7 +60,7 @@ export interface NarrationOptions {enabled?:boolean;onFailure?:'pause'|'text';ti
 export interface BarrierContext {readonly runId:string;readonly sceneId:string;readonly visitId:string;readonly mode:Mode;readonly script:Tour;readonly revision?:number;}
 export type BarrierOutcome = {completed:true;evidence?:string}|{skipScene:true};
 export interface BarrierAdapter {enter(cue:CompiledCue,context:BarrierContext,signal:AbortSignal):MaybePromise<BarrierOutcome>;hints?(ref:string):ReadonlyArray<string>;}
-export interface DirectorOptions {surface:SurfaceOptions;targets?:Record<string,TargetRegistration>;registry?:TargetRegistry;mode?:Mode;scheduler?:Scheduler;barriers?:BarrierAdapter;clock?:Clock;narration?:NarrationOptions;guidance?:Guidance;}
+export interface DirectorOptions {surface:SurfaceOptions;projectCamera?:(camera:Readonly<Pose>,box:Readonly<Rect>)=>Pose;targets?:Record<string,TargetRegistration>;registry?:TargetRegistry;mode?:Mode;scheduler?:Scheduler;barriers?:BarrierAdapter;clock?:Clock;narration?:NarrationOptions;guidance?:Guidance;}
 export interface Director {readonly sessionId:string;readonly registry:TargetRegistry;readonly surface:Surface;
   load(input:unknown):Result<SessionState>;play():Result<SessionState>;pause():Result<SessionState>;stop():Result<SessionState>;seek(position:{sceneId?:string;timeMs?:number}):Result<SessionState>;
   setRate(rate:number):Result<SessionState>;choose(id:string):Result<SessionState>;next():Result<SessionState>;extendWait():Result<SessionState>;retryBarrier():Result<SessionState>;

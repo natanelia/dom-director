@@ -126,10 +126,23 @@ def exercise_bay(page, base, revision):
         page.locator('#hero-play').click()
         page.wait_for_function("+document.querySelector('#seek').value>.4")
         assert page.locator('#caption').is_visible()
+        def zoom_at(seconds):
+            page.locator('#seek').evaluate('''(el, time) => {
+                el.value = time;
+                el.dispatchEvent(new Event('input', {bubbles:true}));
+            }''', seconds)
+            return page.locator('#scene').evaluate('el => new DOMMatrix(getComputedStyle(el).transform).a')
+        assert zoom_at(1.6) >= 1.4
+        assert zoom_at(4) == 1
         page.set_viewport_size({'width':390, 'height':844})
+        page.wait_for_function("innerWidth === 390 && innerHeight === 844")
+        assert 1.1 < zoom_at(1.6) < 1.25
+        page.locator('#play').click()
+        page.wait_for_function("+document.querySelector('#seek').value > 1.65")
         view = page.locator('.bay-viewport')
         view.press(key)
         assert page.locator('#stage').get_attribute('data-manual') == 'true'
+        assert page.locator('#scene').evaluate('el => new DOMMatrix(getComputedStyle(el).transform).a') == 1
         assert page.locator('[data-control=' + toggle + ']').get_attribute('aria-pressed') == 'true'
         paused = float(page.locator('#seek').input_value())
         if kind == 'run':
