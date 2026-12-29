@@ -5,8 +5,10 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 READY = """() => {
-  const root = document.querySelector('#studio');
-  return !!root && ['true', 'error'].includes(root.dataset.ready);
+  const roots = document.querySelectorAll('#studio');
+  if (roots.length > 1) return 'duplicate';
+  const root = roots[0];
+  return !!root && ['true', 'error'].includes(root.dataset.ready) && root.dataset.ready;
 }"""
 
 
@@ -74,8 +76,16 @@ def navigate_studio(page, url, report_path, *, timeout_ms=8000):
         response = page.goto(url)
         if response is None or response.status != 200:
             raise AssertionError('Studio document did not return HTTP 200.')
-        page.wait_for_function(READY, timeout=timeout_ms)
-        if page.locator('#studio').get_attribute('data-ready', timeout=1000) != 'true':
+        # Return the terminal string from the bounded wait itself. A second
+        # locator round trip can time out after readiness was already observed.
+        handle = page.wait_for_function(READY, timeout=timeout_ms)
+        try:
+            ready = handle.json_value()
+        finally:
+            handle.dispose()
+        if ready == 'duplicate':
+            raise AssertionError('Studio has multiple roots.')
+        if ready != 'true':
             raise AssertionError('Studio reported an initialization error.')
         if errors:
             raise AssertionError('Studio raised a JavaScript error during startup.')

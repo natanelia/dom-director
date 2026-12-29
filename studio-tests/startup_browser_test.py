@@ -67,6 +67,11 @@ class StudioStartupTests(StudioTests):
         self.assertIsNone(report['state']['ready'])
         self.assertTrue(report['state']['unavailable'])
 
+    def test_duplicate_ready_roots_are_ambiguous(self):
+        self.page.route('**/studio.html?*', lambda route: route.fulfill(status=200, content_type='text/html',
+            body='<!doctype html>' + '<div id="studio" data-ready="true"></div>' * 2))
+        self.broken('AssertionError')
+
     def test_explicit_startup_error_is_immediate_failure_not_a_timeout(self):
         self.page.route('**/studio.mjs', lambda route: route.fulfill(status=200, content_type='text/javascript',
                          body="document.querySelector('#studio').dataset.ready='error'; document.querySelector('#status').textContent='Synthetic initialization failure';"))

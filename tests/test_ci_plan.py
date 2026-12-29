@@ -3,10 +3,18 @@ import subprocess
 import unittest
 from unittest.mock import patch
 
-from tools.ci_plan import ALL, changed_paths, select
+from tools.ci_plan import ALL, browsers_for, changed_paths, select
 
 
 class CheckSelectionTests(unittest.TestCase):
+    def test_only_prepare_browsers_in_the_selected_suites(self):
+        for suites in [set(), {'models', 'packages'}]:
+            self.assertEqual(browsers_for(suites), [])
+        self.assertEqual(browsers_for({'sdk-performance'}), ['chromium'])
+        self.assertEqual(browsers_for({'demo', 'bay-performance'}), ['chromium', 'webkit'])
+        for suites in [ALL, {'react'}, {'site'}, {'runtime'}]:
+            self.assertEqual(browsers_for(suites), ['chromium', 'firefox', 'webkit'])
+
     def test_prose_only_keeps_the_unconditional_design_job(self):
         self.assertEqual(select(['README.md', 'docs/15-testing-and-performance.md']), set())
         self.assertEqual(select(['docs/evidence/brief-tokens.json']), {'models'})

@@ -60,7 +60,7 @@ jobs:
           name: staged-site
           path: site-dist/
       - id: browser
-        run: bash tools/install_test_browser.sh
+        uses: ./.github/actions/test-browser
 
       - name: Exercise the SDK, agent and project subpath against this checkout
         if: matrix.suite == 'player'
@@ -81,12 +81,15 @@ jobs:
           xvfb-run -a -s '-screen 0 1280x720x24' python3 site-tests/bay_browser_test.py \
             MarinaBayTests.test_real_webgl_postprocessing_shadow_cache_and_partial_setup_cleanup
 
-      - name: Exercise Studio editing, startup and repeated disclosure
+      - name: Exercise Studio editing
         if: matrix.suite == 'editing'
-        run: |
-          python3 studio-tests/browser_test.py
-          python3 studio-tests/startup_browser_test.py
-          python3 studio-tests/disclosure_test.py
+        run: python3 studio-tests/browser_test.py
+      - name: Verify cold startup and failure diagnostics
+        if: "!cancelled() && steps.browser.outcome == 'success' && matrix.suite == 'editing'"
+        run: python3 studio-tests/startup_browser_test.py
+      - name: Exercise repeated disclosure
+        if: "!cancelled() && steps.browser.outcome == 'success' && matrix.suite == 'editing'"
+        run: python3 studio-tests/disclosure_test.py
       - name: Exercise focused Studio and Earth journeys
         if: "!cancelled() && steps.browser.outcome == 'success' && matrix.suite != 'review' && matrix.suite != 'export'"
         env:

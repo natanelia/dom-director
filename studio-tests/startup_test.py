@@ -33,6 +33,7 @@ class FakePage:
         self.calls.append(('wait', script, timeout))
         if self.failure and self.failure[0] == 'wait':
             raise self.failure[1]
+        return SimpleNamespace(json_value=lambda: self.state, dispose=lambda: self.calls.append(('dispose',)))
 
     def locator(self, selector):
         def read(*args, timeout):
@@ -73,6 +74,8 @@ class StartupContractTests(unittest.TestCase):
         self.assertTrue(all(not listeners for listeners in page.listeners.values()))
         self.assertEqual([c for c in page.calls if c[0] == 'wait'], [('wait', READY, 8000)])
         self.assertIn('!!root', READY)
+        self.assertFalse(any(c[0] == 'read' for c in page.calls))
+        self.assertEqual(page.calls[-1], ('dispose',))
 
     def test_timeout_rethrows_same_error_without_retry_or_budget_change(self):
         error = TimeoutError('original failure')
@@ -86,7 +89,7 @@ class StartupContractTests(unittest.TestCase):
         self.assertEqual(json.loads(self.path.read_text())['state']['ready'], 'false')
 
     def test_error_and_missing_root_never_count_as_ready(self):
-        for state in ['error', None, 'false']:
+        for state in ['error', None, 'false', 'duplicate', True]:
             with self.subTest(state=state), self.assertRaises(AssertionError):
                 self.run_page(FakePage(state))
 

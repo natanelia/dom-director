@@ -26,10 +26,10 @@ jobs:
         with:
           python-version: '3.13'
       - run: python3 tools/build_runtime.py
-      - name: Install browser with bounded official-mirror downloads
+      - name: Install the benchmark browser
         env:
           BROWSER_ENGINE: chromium
-        run: bash tools/install_test_browser.sh
+        uses: ./.github/actions/test-browser
       - name: Measure matched workloads and 100 lifecycle cycles
         if: inputs.sdk
         run: python3 -u performance/run.py

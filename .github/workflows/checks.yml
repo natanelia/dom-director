@@ -18,6 +18,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       suites: ${{ steps.select.outputs.suites }}
+      browsers: ${{ steps.select.outputs.browsers }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
@@ -97,14 +98,42 @@ jobs:
       - run: python3 tools/check_packages.py
       - run: python3 tools/check_studio.py
 
-  site:
+  dependencies:
+    name: Prepare ${{ matrix.browser }} dependencies
     needs: plan
+    if: needs.plan.outputs.browsers != '[]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: ${{ fromJSON(needs.plan.outputs.browsers) }}
+    env:
+      BROWSER_ENGINE: ${{ matrix.browser }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.13'
+      - run: bash tools/install_test_browser.sh --prepare
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: browser-deps-${{ matrix.browser }}
+          path: ${{ runner.temp }}/browser-deps/
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 1
+
+  site:
+    needs: [plan, dependencies]
     if: contains(fromJSON(needs.plan.outputs.suites), 'site')
     uses: ./.github/workflows/site-checks.yml
 
   runtime:
     name: Core runtime in ${{ matrix.browser }}
-    needs: plan
+    needs: [plan, dependencies]
     if: contains(fromJSON(needs.plan.outputs.suites), 'runtime')
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -122,12 +151,12 @@ jobs:
         with:
           python-version: '3.13'
       - run: python3 tools/build_runtime.py
-      - run: bash tools/install_test_browser.sh
+      - uses: ./.github/actions/test-browser
       - run: python3 -m unittest discover -s runtime-tests -p '*_test.py' -v
 
   demo:
     name: Prototype in ${{ matrix.browser }}
-    needs: plan
+    needs: [plan, dependencies]
     if: contains(fromJSON(needs.plan.outputs.suites), 'demo')
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -144,16 +173,16 @@ jobs:
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
           python-version: '3.13'
-      - run: bash tools/install_test_browser.sh
+      - uses: ./.github/actions/test-browser
       - run: python3 demo/tests/browser_test.py
 
   react:
-    needs: plan
+    needs: [plan, dependencies]
     if: contains(fromJSON(needs.plan.outputs.suites), 'react')
     uses: ./.github/workflows/react-checks.yml
 
   performance:
-    needs: plan
+    needs: [plan, dependencies]
     if: contains(fromJSON(needs.plan.outputs.suites), 'sdk-performance') || contains(fromJSON(needs.plan.outputs.suites), 'bay-performance')
     uses: ./.github/workflows/performance-checks.yml
     with:

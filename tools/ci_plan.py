@@ -74,6 +74,16 @@ def select(paths):
     return suites
 
 
+def browsers_for(suites):
+    if suites & {'runtime', 'react', 'site'}:
+        return ['chromium', 'firefox', 'webkit']
+    if 'demo' in suites:
+        return ['chromium', 'webkit']
+    if suites & {'sdk-performance', 'bay-performance'}:
+        return ['chromium']
+    return []
+
+
 def changed_paths(base):
     if not base:
         return []
@@ -94,3 +104,4 @@ if __name__ == '__main__':
     print('Design checks plus:', ', '.join(sorted(suites)) or 'no additional suites')
     with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
         print('suites=' + json.dumps(sorted(suites)), file=output)
+        print('browsers=' + json.dumps(browsers_for(suites)), file=output)
