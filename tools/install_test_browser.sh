@@ -12,7 +12,13 @@ Path('/etc/apt/apt.conf.d/99-director-ci-timeouts').write_text('Acquire::Retries
 PY
 fi
 # This bounds infrastructure setup only, not test execution or assertions.
-timeout 480 python3 -m playwright install --with-deps "$browser"
+options=(--with-deps)
+if [[ "${GITHUB_ACTIONS:-}" == 'true' && "$browser" == chromium ]]; then
+  # Every Chromium job uses Playwright's default headless shell. The windowed
+  # WebGL check uses Firefox. Keep full installs available for local debugging.
+  options+=(--only-shell)
+fi
+timeout 480 python3 -m playwright install "${options[@]}" "$browser"
 if [[ "${GITHUB_ACTIONS:-}" == 'true' && ( "$browser" == 'firefox' || "$browser" == 'webkit' ) ]]; then
   # Give Firefox and WebKit's GStreamer backend a clocked output device
   # on headless Linux. Keep the browser's own media clock and autoplay policy.

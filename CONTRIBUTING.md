@@ -2,6 +2,28 @@
 
 Start with [AGENTS.md](AGENTS.md) and the [release-candidate report](docs/release-candidate.md). Keep PRs focused, preserve the controlled-surface and host-permission contracts, and record evidence rather than claiming broad compatibility.
 
+## Pull request checks
+
+The read-only [Checks workflow](.github/workflows/checks.yml) runs on pull requests and pushes to `main`. A new revision cancels earlier checks for that ref. Use **Run workflow** on Checks for the full matrix. The deployment and public playback workflows stay separate.
+
+Design checks always run. [The selector](tools/ci_plan.py) compares the tested merge tree to the PR base, includes both sides of renames and combines all affected suites. Missing history, an empty diff, CI changes and unknown paths select the full matrix. To preview a committed branch locally, run the following from the repository root.
+
+```sh
+BASE_SHA=$(git merge-base origin/main HEAD) GITHUB_OUTPUT=/dev/stdout python3 tools/ci_plan.py
+```
+
+| Change | Additional checks |
+| --- | --- |
+| Prose in `docs/` or the root README | None |
+| Pure model tests or the CLI evidence file | Generated files, syntax, models and build contracts |
+| Core runtime or schemas | Models, packed consumers, runtime, React, staged site and performance |
+| React bindings | Models, packed consumers and React |
+| Studio package | Models, packed consumers and staged site |
+| Site application | Models and staged site, plus the Bay benchmark for `site/bay/` |
+| Prototype source | Models, prototype browsers and staged site |
+
+The [staged site checks](.github/workflows/site-checks.yml) share one `staged-site` artifact. Pair it with the same checkout for reproduction. The player jobs check the exact manifest and exercise playback at a project subpath. Studio's focused journeys run in four groups. For example, run `STUDIO_REVIEW_GROUP=editing python3 studio-tests/review_test.py` for the editing and canvas cases. Omit the variable for all groups. The startup and repeated disclosure regressions run alongside the baseline Studio journeys. Chromium also runs the automated audits, video acceptance and complete sample render.
+
 ## Fast checks
 
 Use Node 22 and Python 3.13 as the reference environment. The core itself has no runtime dependencies.
@@ -12,10 +34,13 @@ python3 tools/check_design.py
 python3 -m unittest discover -s tests -v
 python3 tools/build_runtime.py
 python3 tools/build_types.py
-node --test packages/core/test/*.test.js
-node --test packages/react/test/*.test.js
-node --test site-tests/model.test.mjs
+mkdir -p node_modules/@dom-director
+if [ ! -e node_modules/@dom-director/core ]; then
+  ln -s ../../packages/core node_modules/@dom-director/core
+fi
+node --test demo/tests/model.test.cjs packages/core/test/*.test.js packages/react/test/*.test.js packages/studio/test/*.test.js site-tests/*.test.mjs
 python3 tools/check_packages.py
+python3 tools/check_studio.py
 ```
 
 The package check uses temporary clean consumers and test-only registry dependencies, with install scripts disabled. It tests packed archive contents, entry points, server rendering and positive/negative TypeScript cases. It does not publish packages.

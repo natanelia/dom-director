@@ -175,7 +175,7 @@ The text-track cases also exercise clipped multilingual captions, special charac
 in scene titles, missing cues, silent movies, chapter-only exports, the lower
 instrument positions in each Marina Bay example and early detection of changed text.
 
-The `Studio video export` workflow keeps synthetic videos, sampled DOM frames and
+The [staged site export and sample jobs](../.github/workflows/site-checks.yml) keep synthetic videos, sampled DOM frames and
 render reports for review. No user project or private audio is used in those tests.
 Inspect its actual result before claiming a particular revision passed; a test
 being present is not a passing measurement. This renderer does not close the

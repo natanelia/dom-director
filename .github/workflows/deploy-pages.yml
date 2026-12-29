@@ -17,15 +17,13 @@ on:
       - '.github/workflows/deploy-pages.yml'
       - '.github/workflows/verify-public-demo.yml'
       - 'LICENSE'
-  pull_request:
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
   group: github-pages-${{ github.ref }}
-  # PRs never publish; obsolete test runs must not block the corrected revision.
-  # Main-branch publication remains serialized and is never cancelled by this rule.
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  # PRs exercise the staged site in the read-only checks workflow.
+  cancel-in-progress: false
 jobs:
   acceptance:
     name: Public artifact acceptance in ${{ matrix.browser }}
