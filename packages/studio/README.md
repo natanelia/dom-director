@@ -34,3 +34,29 @@ Run `node --test packages/studio/test/*.test.js` with the local core linked unde
 `duplicateScene(project, sceneId)` from `@dom-director/studio/editing` copies a whole scene after its source. It returns `{value, sceneId}`, retains shared media, and remaps copied word links to independent identities. Locked content and project limits remain enforced. See [scene duplication](../../docs/scene-duplication.md).
 
 `describeVoiceReplacementImpact(before, after, clipId)` from the same editing entry describes the actual validated replacement without committing it. It returns exact before/after timeline and source positions, linked-word details, shifted-scene counts, and bounded per-track pages. See [voice-retiming review](../../docs/voice-retiming-review.md) for the comparison scope, pagination options, and creator workflow.
+
+## Intro and outro title cards
+
+Use `addTitleCard` to insert a scene at the start (`pre`) or end (`post`). It returns `{value, sceneId}`. The card is an ordinary movable scene with a default duration of 3,000 ms. Reuse its artwork explicitly for a matching outro, then edit either independently.
+
+```js
+import {createSample, createEvaluator} from '@dom-director/studio';
+import {addTitleCard, updateTitleCard} from '@dom-director/studio/editing';
+
+const intro = addTitleCard(createSample(), {
+  position: 'pre', heading: 'Atlas', tagline: 'Find your next route', durationMs: 2000,
+});
+const outro = addTitleCard(intro.value, {
+  position: 'post', ...intro.value.scenes[0].titleCard,
+});
+const film = updateTitleCard(outro.value, outro.sceneId, {tagline: 'Plan your first trip'});
+const opening = createEvaluator(film).sample(0, {}).titleCard;
+```
+
+Adding a card opts into `0.1.0-draft.3` (`CARD_STUDIO_VERSION`). It retains word links and adds optional `scene.titleCard`. Opening and saving draft.1 or draft.2 keeps the original version. Deleting the last card keeps draft.3. Older strict readers reject draft.3. No core Tour changes are needed.
+
+The evaluator exposes `frame.titleCard` only during card scenes. Render it in place of the app, independently of captions. Cards allow voice and captions and reject camera and cursor clips. Scene timings, locks, undo and subtitle offsets follow the normal timeline.
+
+The required card fields are `heading` and `tagline` (single-line strings of up to 80 and 160 UTF-16 code units), `color` and `background` (six-digit hex colors with a leading `#`), and `logo` (a `TitleLogo` or `null`). Keep at least one nonblank text field or a logo. Pass `{logo: null}` to remove a logo.
+
+A logo contains `width`, `height`, `rgba` (base64 of row-major RGBA8 pixels) and `alt` (up to 160 UTF-16 code units). `LOGO_LIMITS` caps width at 640, height at 240 and total pixels at 49,152. Each copy counts toward project and undo size limits. The [Studio editor](../../docs/studio-workspace.md#intro-and-outro-title-cards) converts a local image to these static pixels. Projects carry no image URLs or executable artwork.

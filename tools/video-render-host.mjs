@@ -102,8 +102,10 @@ async function frame(timeMs) {
   check(canvas && !closed && Number.isFinite(timeMs) && timeMs >= 0 && timeMs <= duration(project), 'Invalid render frame.');
   if (app?.showShot) {
     const sample = locate(project, timeMs);
-    const shot = shotForScene($('studio').dataset.host, project, sample.scene.id);
-    app.showShot(shot ?? sample.scene.id, sample.timeMs, sample.scene.durationMs);
+    if (!sample.scene.titleCard) {
+      const shot = shotForScene($('studio').dataset.host, project, sample.scene.id);
+      app.showShot(shot ?? sample.scene.id, sample.timeMs, sample.scene.durationMs);
+    }
   }
   const result = canvas.render(project, timeMs, {reducedMotion: options.reducedMotion, captions: options.captions, zoom: 1});
   check(result, 'The application canvas has no drawable area.');

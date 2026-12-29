@@ -232,6 +232,40 @@ class VideoBrowserTests(unittest.TestCase):
         shutil.copyfile(output,self.evidence / output.name)
         (self.evidence / 'mp4-report.json').write_text(json.dumps({'render':report,'parity':parity},indent=2))
 
+    def test_title_cards_are_in_video_even_with_separate_captions_and_reduced_motion(self):
+        project = deepcopy(self.sample)
+        project['studioVersion'] = '0.1.0-draft.3'
+        app = project['scenes'][0]
+        app['durationMs'] = 250
+        for track in project['tracks']:
+            track['clips'] = track['clips'][:1]
+            track['clips'][0]['durationMs'] = 250
+        card = {'heading': 'Atlas', 'tagline': 'Chart a course', 'background': '#102838', 'color': '#ffffff',
+                'logo': {'width': 1, 'height': 1, 'rgba': '/wD//w==', 'alt': 'Magenta square'}}
+        project['scenes'] = [
+            {'id': 'opening', 'title': 'Intro', 'durationMs': 250, 'titleCard': card},
+            app,
+            {'id': 'closing', 'title': 'Outro', 'durationMs': 250,
+             'titleCard': {**card, 'tagline': 'Get started', 'background': '#184939'}},
+        ]
+        path = self.bundle(project)
+        output, report, frames = self.render('cards.mp4', project=path, end=750, probes=[0, 5, 6, 11, 12, 17],
+                                             extra=['--reduced-motion', '--chapters', '--subtitle-track'])
+        self.assertEqual([frame['sceneId'] for _, frame in frames.values()],
+                         ['opening', 'opening', 'overview', 'overview', 'closing', 'closing'])
+        self.assertEqual((report['frames'], report['chapterCount'], report['subtitleCues']), (18, 3, 1))
+        self.assertFalse(report['captionsBurnedIn'])
+        self.assertNotIn('Chart a course', json.dumps(report))
+        MovieTracks((Entry(0, 250, 'Intro'), Entry(250, 500, app['title']), Entry(500, 750, 'Outro')),
+                    (Entry(250, 500, project['tracks'][3]['clips'][0]['text']),), 'en').verify(output)
+        for index, background in [(0, '102838'), (12, '184939'), (17, '184939')]:
+            expected = rgb(frames[index][0])
+            self.assertEqual(expected[:3], bytes.fromhex(background))
+            self.assertGreater(expected.count(bytes.fromhex('ff00ff')), 5000, 'Missing logo')
+            self.assertGreater(expected.count(bytes.fromhex('ffffff')), 500, 'Missing card text')
+            self.assertLess(difference(expected, video_frame(output, index)), 8)
+        self.assertGreater(difference(rgb(frames[5][0]), rgb(frames[6][0])), 20)
+
     def test_webm_includes_local_audio_at_exact_timeline_placement(self):
         stream=io.BytesIO()
         with wave.open(stream,'wb') as wav:

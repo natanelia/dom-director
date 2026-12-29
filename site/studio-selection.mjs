@@ -27,7 +27,7 @@ export function createSelectionTools(host){
     if(!group.includes(host.active().clipId))activate(group[0]);
     return true;
   }
-  function clear(){cancelDrag?.();if(group.length>1)host.resetLoop();group=[];}
+  function clear(){cancelDrag?.();host.resetLoop();group=[];}
   function set(values,primary=values[0],{focus=false}={}){
     cancelDrag?.();const range=selectionBounds(project(),values);
     if(range.clipIds.length===1){clear();host.selectSingle(range.clipIds[0]);if(focus)focusClip(range.clipIds[0]);return;}

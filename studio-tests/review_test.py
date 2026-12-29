@@ -6,6 +6,7 @@ from brief_test import StudioBriefTests
 from earth_test import StudioEarthTests, EarthDemoTests
 from caption_search_test import StudioCaptionSearchTests
 from scene_duplication_test import StudioSceneDuplicationTests
+from title_card_test import StudioTitleCardTests
 from selection_test import StudioSelectionTests
 from appearance_test import StudioAppearanceTests
 from voice_mix_test import StudioVoiceMixTests
@@ -32,7 +33,7 @@ GROUPS = {
         StudioAudioExportTests, StudioCaptionSearchTests,
     ),
     'editing': (
-        StudioSceneDuplicationTests, StudioAppearanceTests, StudioSelectionTests,
+        StudioSceneDuplicationTests, StudioTitleCardTests, StudioAppearanceTests, StudioSelectionTests,
         StudioReviewTests, StudioCanvasTests, StudioKeyframeTests, StudioTimelineTests,
         StudioTimingLinkTests, StudioTimingLinkAccessibilityTests,
     ),

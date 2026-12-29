@@ -3,6 +3,8 @@ import {canonical} from '@dom-director/core/data';
 
 // Opt-in document revision. Legacy projects are not rewritten on read/save.
 export const LINKED_STUDIO_VERSION = '0.1.0-draft.2';
+export const CARD_STUDIO_VERSION = '0.1.0-draft.3';
+export const supportsWordLinks = version => version === LINKED_STUDIO_VERSION || version === CARD_STUDIO_VERSION;
 const identifier = /^[A-Za-z][A-Za-z0-9._-]{0,79}$/u;
 const demand = (ok, message, path = '') => {
   if (!ok) throw new DirectorError('STUDIO_INVALID', message, 'compile', path);
@@ -20,7 +22,7 @@ export function timingRows(project) {
     for (const [ci, clip] of track.clips.entries()) for (const [ki, key] of clip.keys.entries()) {
       if (key.timing === undefined) continue;
       const path = `/tracks/${ti}/clips/${ci}/keys/${ki}/timing`, link = key.timing;
-      demand(project.studioVersion === LINKED_STUDIO_VERSION, 'Persistent word links require Studio project draft.2.', path);
+      demand(supportsWordLinks(project.studioVersion), 'Persistent word links require Studio project draft.2 or later.', path);
       const fields = ['captionId', 'wordId', 'boundary', 'offsetMs'];
       demand(link && typeof link === 'object' && !Array.isArray(link) &&
         Object.keys(link).length === fields.length && fields.every(k => Object.hasOwn(link, k)), 'Invalid word timing link.', path);

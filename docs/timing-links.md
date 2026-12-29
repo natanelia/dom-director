@@ -7,7 +7,9 @@ the linked key synchronized. Audio and application actions are never changed by 
 
 ## Format and compatibility
 
-Creating the first link explicitly promotes that project to `0.1.0-draft.2`.
+Creating the first link in a draft.1 project promotes it to `0.1.0-draft.2`.
+Projects with [title cards](studio-workspace.md#intro-and-outro-title-cards)
+keep `0.1.0-draft.3` when adding links. Both versions support the same link records.
 The reader still accepts `0.1.0-draft.1` projects without rewriting them. Saving an
 old project alone does not migrate it. Draft.2 adds optional stable word IDs and
 keyframe `timing` records with `captionId`, `wordId`, `boundary` and `offsetMs`.

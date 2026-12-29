@@ -1,12 +1,12 @@
-import {createSample,createEarthSample,createProjectStore,createEvaluator,editProject,findClip,freshId,duration,sceneTimeline,locate,updateClip,moveClip,trimClip,splitClip,deleteClip,duplicateClip,reorderScene,proposeRetime,exportSubtitles,CAPTION_THEME,CURSOR_THEME} from './studio-sdk/index.js';
+import {createSample,createEarthSample,createProjectStore,createEvaluator,editProject,findClip,freshId,duration,sceneTimeline,locate,updateClip,moveClip,trimClip,splitClip,deleteClip,duplicateClip,reorderScene,proposeRetime,exportSubtitles,CAPTION_THEME,CURSOR_THEME,LOGO_LIMITS} from './studio-sdk/index.js';
 import {showBrief} from './studio-brief.mjs';
 import {createBaySample} from './studio-sdk/bay.js';
 import {addPreview} from './bay/graphics.mjs';
 import {sampleShot, shotForScene} from './bay/shots.mjs';
 import {createBayApp} from './bay/game.mjs';
 import {createMediaBank,createTransport,saveProjectBundle,readProjectBundle,generateVoiceTake,createTakeAuditioner} from './studio-sdk/media.js';
-import {setAppearance,applyCaptionPreset,distributeCaptionWords,addKeyframe,updateKeyframe,deleteKeyframe,addGesture,addScene,deleteScene,addCaption,proposeCaptionImport,proposeVoiceReplacement,describeVoiceReplacementImpact,createTimelineSnapper,moveTimelineKeyframe,captionWordAnchors} from './studio-sdk/editing.js';
-import {createCanvas,TARGETS,drawWaveform,hostCheck,hostNames,catalogs,prepared,samples} from './studio-view.mjs';
+import {setAppearance,applyCaptionPreset,distributeCaptionWords,addKeyframe,updateKeyframe,deleteKeyframe,addGesture,addScene,addTitleCard,updateTitleCard,deleteScene,addCaption,proposeCaptionImport,proposeVoiceReplacement,describeVoiceReplacementImpact,createTimelineSnapper,moveTimelineKeyframe,captionWordAnchors} from './studio-sdk/editing.js';
+import {createCanvas,TARGETS,drawTitleCard,drawWaveform,hostCheck,hostNames,catalogs,prepared,samples} from './studio-view.mjs';
 import {createEarthApp} from './earth.mjs';
 import {createSelectionTools} from './studio-selection.mjs';
 import {planVoiceMix,renderVoiceMix} from './studio-sdk/audio-export.js';
@@ -47,7 +47,7 @@ let voiceProvider=null,activeAudition=null,selectionTools=null;
 const project=()=>store.snapshot().project;
 const revision=()=>store.snapshot().revision;
 const scene=()=>project().scenes.find(s=>s.id===selected.sceneId)||project().scenes[0];
-const selectedClip=()=>{try{return findClip(project(),selected.clipId);}catch{return null;}};
+const selectedClip=()=>{if(!selected.clipId)return null;try{return findClip(project(),selected.clipId);}catch{return null;}};
 function on(node,type,callback,options){node.addEventListener(type,callback,options);cleanups.push(()=>node.removeEventListener(type,callback,options));}
 function node(tag,text,parent){const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(parent)parent.append(n);return n;}
 function button(text,parent,callback,id){const n=node('button',text,parent);n.type='button';if(id)n.id=id;n.addEventListener('click',callback);return n;}
@@ -134,9 +134,17 @@ function flush(){
 }
 function ensure(){if(disposed||busy||recording||!flush())return false;if(trying)setTrying(false,{focus:false});return true;}
 function seek(at){if(trying)setTrying(false,{focus:false});stop();time=Math.max(0,Math.min(duration(project()),Math.round(at)));transport.seek(time);draw();}
+function chooseScene(item,kind=selected.kind){
+  selectionTools?.clear();
+  selected={sceneId:item.id,kind:item.titleCard?'titleCard':kind==='titleCard'?'captions':kind,clipId:null,keyId:null};
+}
 function normalizeSelection(){
   if(selectionTools?.normalize())return;
-  if(!project().scenes.some(s=>s.id===selected.sceneId))selected.sceneId=project().scenes[0].id;
+  if(!project().scenes.some(s=>s.id===selected.sceneId))chooseScene(project().scenes[0]);
+  if(!scene().titleCard&&selected.kind==='titleCard')selected.kind='captions';
+  if(scene().titleCard&&['camera','cursor','titleCard'].includes(selected.kind)){
+    selected.kind='titleCard';selected.clipId=null;selected.keyId=null;return;
+  }
   let found=selectedClip();
   if(!found||found.clip.sceneId!==selected.sceneId||found.track.kind!==selected.kind||(found.track.kind==='captions'&&found.track.id!==project().captionTrack)){const tracks=project().tracks.filter(t=>t.kind===selected.kind&&(t.kind!=='captions'||t.id===project().captionTrack));found=tracks.map(track=>({track,clip:track.clips.find(c=>c.sceneId===selected.sceneId)})).find(x=>x.clip);selected.clipId=found?.clip.id||null;}
   if(!found?.clip.keys?.some(k=>k.id===selected.keyId))selected.keyId=found?.clip.keys?.[0]?.id||null;
@@ -149,14 +157,22 @@ function refresh(){
   $('studio').dataset.voice=clips.length&&clips.every(c=>c.assetId)?'ready':clips.some(c=>c.assetId)?'partial':'none';
   normalizeSelection();renderScenes();renderTimeline();if(!fieldCommit)renderInspector();else refreshTimingHints();$('project-title').value=project().title;const s=store.snapshot();$('undo').disabled=!s.canUndo;$('redo').disabled=!s.canRedo;$('revision').textContent='Revision '+s.revision+(lastExport===s.revision?' · exported':' · in this tab');$('seek').max=String(duration(project())/1000);draw();
 }
-function commit(next,label='Edit project',expected=revision(),{start=false}={}){
-  hostCheck(next);stop();const at=start?0:time;const result=store.commit(next,label,expected);
+function resetWorkspaceScroll(){
+  $('timeline-scroll').scrollLeft=$('scene-list').scrollLeft=$('inspector').scrollTop=0;
+  document.querySelector('.scene-panel').scrollTop=0;
+}
+function commit(next,label='Edit project',expected=revision(),{start=false,focusScene}={}){
+  hostCheck(next);stop();const result=store.commit(next,label,expected);
+  let at=time;
   if(start){
     if(result.revision===expected)throw Error('This draft is already on the timeline.');
-    selectionTools.clear();scope='clip';
-    selected={sceneId:next.scenes[0].id,kind:'captions',clipId:null,keyId:null};
-    $('timeline-scroll').scrollLeft=$('scene-list').scrollLeft=$('inspector').scrollTop=0;
-    document.querySelector('.scene-panel').scrollTop=0;
+    scope='clip';focusScene=next.scenes[0].id;
+    resetWorkspaceScroll();
+  }
+  if(focusScene){
+    const item=sceneTimeline(project()).find(s=>s.id===focusScene);
+    chooseScene(item,start?'captions':selected.kind);
+    at=item.startMs;$('inspector').scrollTop=0;
   }
   loop=false;$('loop').setAttribute('aria-pressed','false');transport.load(project());transport.setSound(sound);transport.seek(Math.min(at,duration(project())));dirtyFields.clear();refresh();message(label+(store.snapshot().canUndo?' · undo available.':' · previous history is unavailable.')+' Save project to keep your work.');
 }
@@ -186,8 +202,7 @@ function restoreHistory(command){
   if(!restored.some(s=>s.id===priorId)){
     const index=before.findIndex(s=>s.id===priorId);
     const neighbors=[...before.slice(0,Math.max(0,index)).reverse(),...before.slice(index+1)];
-    selected.sceneId=neighbors.find(s=>restored.some(r=>r.id===s.id))?.id||restored[0].id;
-    selected.clipId=null;selected.keyId=null;
+    chooseScene(neighbors.find(s=>restored.some(r=>r.id===s.id))||restored[0]);
   }
   normalizeSelection();
   const target=restored.find(s=>s.id===selected.sceneId);
@@ -200,7 +215,21 @@ function restoreHistory(command){
 }
 function act(work){if(!ensure())return;try{work();}catch(error){message(error.message,true);}}
 function selectClip(id,{jump=true}={}){if(!ensure())return;selectionTools?.clear();const found=findClip(project(),id);stop();if(found.track.kind==='captions'&&project().captionTrack!==found.track.id)commit(editProject(project(),p=>{p.captionTrack=found.track.id;}),'Choose caption language');selected={sceneId:found.clip.sceneId,kind:found.track.kind,clipId:id,keyId:found.clip.keys?.[0]?.id||null};scope='clip';if(jump)seek(sceneTimeline(project()).find(s=>s.id===selected.sceneId).startMs+found.clip.startMs);refresh();}
-function selectScene(id){if(!ensure())return;selectionTools?.clear();selected.sceneId=id;selected.clipId=null;stop();seek(sceneTimeline(project()).find(s=>s.id===id).startMs);refresh();}
+function selectScene(id){
+  if(!ensure())return;
+  const origin=document.activeElement?.closest('#scene-list, .scene-lane');
+  const item=sceneTimeline(project()).find(s=>s.id===id);
+  chooseScene(item);seek(item.startMs);refresh();
+  if(origin){
+    const list=origin.id==='scene-list'?'#scene-list':'.scene-lane';
+    document.querySelector(list+' [aria-current=step]').focus({preventScroll:true});
+  }
+  revealPlayhead();
+}
+function revealPlayhead(){
+  const scroller=$('timeline-scroll'),left=parseFloat($('playhead').style.left);
+  if(left<scroller.scrollLeft+135||left>scroller.scrollLeft+scroller.clientWidth-120)scroller.scrollLeft=left-165;
+}
 function timelineKeyButton(clipId,keyId){return [...$('lanes').querySelectorAll('[data-timeline-key]')].find(b=>b.dataset.keyClip===clipId&&b.dataset.timelineKey===keyId);}
 function placeTimelineKey(button,clip,key,scale,sceneStart){
   const local=key.atMs-clip.offsetMs,absolute=sceneStart+clip.startMs+local,pixels=absolute/1000*scale;
@@ -238,10 +267,13 @@ function draw(override=project()){
     else{
       // The same playhead drives the 3D shot and the overlaid camera, pointer and captions.
       const playing = transport.inspect().state === 'playing';
-      app?.showShot?.(shotForScene(hostKind, override, at.scene.id) ?? at.scene.id, at.timeMs, at.scene.durationMs, playing);
+      if(!at.scene.titleCard)app?.showShot?.(shotForScene(hostKind, override, at.scene.id) ?? at.scene.id, at.timeMs, at.scene.durationMs, playing);
       if(!view.render(override,time,{reducedMotion:reduced,captions:cc,zoom:viewZoom})){transport.pause();return;}
-      let found;try{found=findClip(override,selected.clipId);}catch{}
-      view.showHandles(playing||selectionTools?.size>1?null:found?.clip,selected.keyId);
+      let found;
+      if(!playing&&selected.clipId&&selectionTools?.size<=1&&!at.scene.titleCard){
+        try{found=findClip(override,selected.clipId);}catch{}
+      }
+      view.showHandles(found?.clip,selected.keyId);
     }
   }
   catch(error){transport.pause();message(error.message,true);}
@@ -262,7 +294,12 @@ function renderScenes() {
     if (s.id === selected.sceneId) card.setAttribute('aria-current', 'step');
     const art = node('div', undefined, card);
     art.className = 'scene-art';
-    const shot = shotForScene(hostKind, project(), s.id);
+    if(s.titleCard){
+      const preview=node('div',undefined,art);preview.className='title-card';
+      preview.setAttribute('aria-hidden','true');
+      drawTitleCard(preview,s.titleCard);
+    }
+    const shot = !s.titleCard && shotForScene(hostKind, project(), s.id);
     if (shot) {
       const pose = sampleShot(hostKind, shot, s.durationMs * .74, s.durationMs);
       addPreview(art, hostKind, pose, shot);
@@ -279,7 +316,13 @@ function renderTimeline(){
   $('timeline-content').style.width=Math.max($('timeline-scroll').clientWidth,135+total/1000*scale+30)+'px';$('timeline-content').style.backgroundSize=scale+'px 100%';ruler.replaceChildren();lanes.replaceChildren();
   const interval=scale<30?5:scale<65?2:1;for(let s=0;s<=total/1000;s+=interval){const tick=node('span',s.toFixed(0)+'s',ruler);tick.style.left=s*scale+'px';}
   function lane(label,kind){const row=node('div',undefined,lanes);row.className='lane';row.dataset.kind=kind;const head=node('div',undefined,row);head.className='lane-label';node('i',undefined,head).className='swatch';node('strong',label,head);const body=node('div',undefined,row);body.className='lane-body';return {row,head,body};}
-  const scenes=lane('Scenes','scenes');scenes.row.classList.add('scene-lane');for(const s of project().scenes){const b=button(s.title,scenes.body,()=>selectScene(s.id));b.className='clip';b.style.left=offsets.get(s.id)/1000*scale+'px';b.style.width=s.durationMs/1000*scale+'px';}
+  const scenes=lane('Scenes','scenes');scenes.row.classList.add('scene-lane');
+  for(const s of project().scenes){
+    const b=button(s.title,scenes.body,()=>selectScene(s.id));
+    b.className=s.titleCard?'clip title-clip':'clip';
+    if(s.id===selected.sceneId)b.setAttribute('aria-current','step');
+    b.style.left=offsets.get(s.id)/1000*scale+'px';b.style.width=s.durationMs/1000*scale+'px';
+  }
   for(const track of project().tracks){
     const l=lane(track.name,track.kind);l.row.classList.toggle('off',!track.enabled);l.row.classList.toggle('motion-lane',['camera','cursor'].includes(track.kind));
     const enabled=button(track.enabled?'●':'○',l.head,()=>act(()=>commit(editProject(project(),p=>{p.tracks.find(t=>t.id===track.id).enabled=!track.enabled;}),'Toggle '+track.name)));enabled.setAttribute('aria-label',(track.enabled?'Hide ':'Show ')+track.name);enabled.setAttribute('aria-pressed',String(track.enabled));
@@ -315,7 +358,14 @@ function field(parent,id,label,value,change,{type='text',min,max,step,options,ma
   if(type==='checkbox')input.checked=!!value;else input.value=value??'';
   let savedValue=type==='checkbox'?input.checked:input.value;
   const error=node('span','',wrap);error.id=id+'-error';error.className='error';input.setAttribute('aria-describedby',error.id);
-  input.addEventListener('input',()=>{stop();dirtyFields.add(input);if(preview)try{preview(input.value);}catch{}});
+  input.addEventListener('input',()=>{
+    stop();
+    // Restoring the original value may fire input without a later native change event.
+    if((type==='checkbox'?input.checked:input.value)===savedValue&&!input.validity.badInput){
+      dirtyFields.delete(input);input.removeAttribute('aria-invalid');error.textContent='';return;
+    }
+    dirtyFields.add(input);if(preview)try{preview(input.value);}catch{}
+  });
   input.addEventListener('change',()=>{
     if(disposed)return;stop();
     try{
@@ -339,17 +389,121 @@ function renderInspector(){
   // Capture native disclosure state synchronously, before replacing any DOM.
   // Queued toggle events from detached nodes must not overwrite the new controls.
   for(const detail of p.querySelectorAll(':scope > details[data-section]'))inspectorSections.set(detail.dataset.section,detail.open);
-  p.replaceChildren();normalizeSelection();if(selectionTools?.renderInspector(p)){p.scrollTop=Math.min(scroll,p.scrollHeight);return;}const found=selectedClip();
-  document.querySelectorAll('.inspector-tabs [data-kind]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.kind===selected.kind)));
+  p.replaceChildren();normalizeSelection();
+  const card=scene().titleCard;
+  for(const b of document.querySelectorAll('.inspector-tabs [data-kind]')){
+    const kind=b.dataset.kind;
+    b.hidden=card?kind==='camera'||kind==='cursor':kind==='titleCard';
+    b.setAttribute('aria-pressed',String(kind===selected.kind));
+  }
+  for(const id of ['split','duplicate','delete-clip'])$(id).disabled=selected.kind==='titleCard';
+  if(selectionTools?.renderInspector(p)){p.scrollTop=Math.min(scroll,p.scrollHeight);return;}
+  if(selected.kind==='titleCard'){titleCardInspector(p,scene());p.scrollTop=Math.min(scroll,p.scrollHeight);return;}
+  const found=selectedClip();
   node('h2', {captions:'Captions', voice:'Voiceover', cursor:'Cursor path', camera:'Camera framing'}[selected.kind], p);
   node('div',scene().title,p).className='context';
   if(!found){node('p','No '+names[selected.kind].toLowerCase()+' clip in this scene.',p).className='empty';if(selected.kind==='captions')button('Add caption',p,()=>act(()=>{const r=addCaption(project(),selected.sceneId);selected.clipId=r.clipId;commit(r.value,'Add caption');}),'add-caption');if(selected.kind==='voice')button('Add voiceover',p,()=>act(()=>{const id=freshId(project(),'voice');const q=editProject(project(),d=>{const t=d.tracks.find(t=>t.kind==='voice');t.clips.push({id,sceneId:selected.sceneId,startMs:0,durationMs:scene().durationMs,assetId:null,sourceInMs:0,script:'',gain:1,fadeInMs:0,fadeOutMs:0});});selected.clipId=id;commit(q,'Add voiceover');}),'add-voice');return;}
   const {track,clip}=found;if(track.locked)node('p','This track is locked. Unlock it on the timeline to edit.',p).className='warning';
   if(track.kind==='captions')captionInspector(p,track,clip);else if(track.kind==='voice')voiceInspector(p,track,clip);else motionInspector(p,track,clip);
   const details=group('Scene and clip timing',{collapsed:true});timing(details,clip);
-  field(details,'scene-title','Scene title',scene().title,v=>commit(editProject(project(),d=>{d.scenes.find(s=>s.id===selected.sceneId).title=v;}),'Rename scene'),{maxLength:160});
-  field(details,'scene-duration','Scene duration (s)',seconds(scene().durationMs),v=>{const nextMs=Math.round(v*1000);if(nextMs===scene().durationMs)return;const origin=revision(),proposal=proposeRetime(project(),scene().id,nextMs);modal('Resize this scene?',body=>node('p',proposal.changes.length+' clip timings change; later scenes move by '+seconds(proposal.deltaMs)+' seconds. Voice is never stretched. Locked tracks block retiming.',body),[['Cancel',()=>{closeDialog();renderInspector();}],['Apply timing',()=>{try{commit(proposal.value,'Resize scene',origin);closeDialog();}catch(e){message(e.message,true);}},true]]);dialogCleanup=()=>renderInspector();},{type:'number',min:.25,max:180,step:.01});
+  sceneFields(details);
   p.scrollTop=Math.min(scroll,p.scrollHeight);
+}
+function sceneFields(details){
+  field(details,'scene-title','Scene title',scene().title,v=>commit(editProject(project(),d=>{d.scenes.find(s=>s.id===selected.sceneId).title=v;}),'Rename scene'),{maxLength:160});
+  field(details,'scene-duration','Scene duration (s)',scene().durationMs/1000,v=>{
+    const nextMs=Math.round(v*1000);if(nextMs===scene().durationMs)return;
+    const origin=revision(),proposal=proposeRetime(project(),scene().id,nextMs);
+    if(scene().titleCard&&!proposal.changes.length){
+      commit(proposal.value,'Resize title card',origin,{focusScene:selected.sceneId});return;
+    }
+    modal('Resize this scene?',body=>node('p',proposal.changes.length+' clip timings change. Later scenes move by '+seconds(proposal.deltaMs)+' seconds. Voice is never stretched. Locked tracks block retiming.',body),[['Cancel',()=>{closeDialog();renderInspector();}],['Apply timing',()=>{try{commit(proposal.value,'Resize scene',origin);closeDialog();}catch(e){message(e.message,true);}},true]]);
+    dialogCleanup=()=>renderInspector();
+  },{type:'number',min:.25,max:180,step:.001});
+}
+function titleCardInspector(p,item){
+  const card=item.titleCard;
+  const update=patch=>updateTitleCard(project(),item.id,patch);
+  function checkContrast(){
+    const {color,background,heading,tagline}=scene().titleCard;
+    function luminance(hex){
+      const [r,g,b]=hex.slice(1).match(/../gu).map(pair=>{
+        const value=parseInt(pair,16)/255;
+        return value<=.04045?value/12.92:((value+.055)/1.055)**2.4;
+      });
+      return .2126*r+.7152*g+.0722*b;
+    }
+    const a=luminance(color),b=luminance(background);
+    const low=(Math.max(a,b)+.05)/(Math.min(a,b)+.05)<4.5;
+    warning.hidden=!low||!(heading.trim()||tagline.trim());
+  }
+  function appearance(parent,key,label,type,maxLength){
+    return field(parent,'card-'+key,label,card[key],
+      value=>{commit(update({[key]:value}),'Edit title card');checkContrast();},
+      {type,maxLength,preview:value=>draw(update({[key]:value}))});
+  }
+  node('h2','Title card',p);
+  node('div','Shown even when captions are off.',p).className='context';
+  appearance(p,'heading','Product name','text',80);
+  appearance(p,'tagline','Tagline','text',160).placeholder='Add a short line';
+  const file=node('input',undefined,p);
+  file.type='file';file.id='logo-file';file.accept='image/png,image/jpeg,image/webp';file.hidden=true;
+  const actions=node('div',undefined,p);actions.className='actions';
+  const choose=button(card.logo?'Replace logo':'Choose logo',actions,()=>{if(ensure())file.click();},'choose-logo');
+  choose.setAttribute('aria-describedby','logo-help');
+  file.addEventListener('change',()=>{
+    const image=file.files[0];file.value='';
+    if(image)void importLogo(image,item.id);
+  });
+  if(card.logo){
+    button('Remove logo',actions,()=>act(()=>{
+      commit(update({logo:null}),'Remove logo');$('choose-logo').focus();
+    }),'remove-logo');
+    field(p,'logo-alt','Logo description',card.logo.alt,value=>{
+      commit(update({logo:{...scene().titleCard.logo,alt:value}}),'Describe logo');
+    },{maxLength:160}).placeholder='Optional if the name is shown';
+  }
+  const help=node('p','PNG, JPEG or WebP up to 4 MiB. The project keeps a resized copy.',p);
+  help.className='note';help.id='logo-help';
+  const colors=node('div',undefined,p);colors.className='row';
+  appearance(colors,'color','Text color','color');
+  appearance(colors,'background','Background','color');
+  const warning=node('p','Low text contrast. Choose a lighter or darker color to make the words easier to read.',p);
+  warning.className='warning';warning.id='card-contrast';warning.setAttribute('role','status');
+  checkContrast();
+  const row=node('div',undefined,p);row.className='row';
+  sceneFields(row);
+}
+async function importLogo(file,sceneId){
+  const origin=revision();
+  await runAsync(async signal=>{
+    if(!file.size||file.size>4*1024*1024)throw Error('Choose a logo up to 4 MiB.');
+    const header=String.fromCharCode(...new Uint8Array(await file.slice(0,12).arrayBuffer()));
+    const supported=header.startsWith('\x89PNG\r\n\x1a\n')||header.startsWith('\xff\xd8\xff')||
+      (header.startsWith('RIFF')&&header.slice(8)==='WEBP');
+    if(!supported)throw Error('Choose a PNG, JPEG or WebP logo.');
+    signal.throwIfAborted();
+    let image;
+    try{image=await createImageBitmap(file);}catch{throw Error('This logo could not be decoded. Choose a different image.');}
+    try{
+      signal.throwIfAborted();
+      if(revision()!==origin||selected.sceneId!==sceneId||dirtyFields.size)
+        throw Error('The draft changed while loading the logo. Choose it again.');
+      const scale=Math.min(1,LOGO_LIMITS.width/image.width,LOGO_LIMITS.height/image.height,
+        Math.sqrt(LOGO_LIMITS.pixels/(image.width*image.height)));
+      const canvas=document.createElement('canvas');
+      const width=canvas.width=Math.max(1,Math.floor(image.width*scale));
+      const height=canvas.height=Math.max(1,Math.floor(image.height*scale));
+      const ctx=canvas.getContext('2d');
+      ctx.imageSmoothingQuality='high';ctx.drawImage(image,0,0,width,height);
+      const data=ctx.getImageData(0,0,width,height).data;
+      let bytes='';
+      for(let i=0;i<data.length;i+=8192)bytes+=String.fromCharCode(...data.subarray(i,i+8192));
+      const logo={width,height,rgba:btoa(bytes),alt:''};
+      commit(updateTitleCard(project(),sceneId,{logo}),'Set title card logo',origin);
+      $('choose-logo').focus({preventScroll:true});
+    }finally{image.close();}
+  });
 }
 function captionInspector(p,track,clip){
   captionDependencies(p,clip);
@@ -583,10 +737,36 @@ async function startRecording(clipId){
   }catch(error){if(token.cancelled||disposed||recording!==token){release();return;}release();closeDialog();message(error.name==='NotAllowedError'?'Microphone permission was not granted. You can import a take instead.':'Recording could not start. Import a take instead.',true);}
 }
 async function openProject(file){await runAsync(async signal=>{
-  if(file.size>36*1024*1024)throw Error('Project files must be smaller than 36 MiB.');const origin=revision(),bundle=await readProjectBundle(await file.text());hostCheck(bundle.project);signal.throwIfAborted();
-  modal('Open this project?',body=>{node('p',bundle.project.title+' · '+bundle.project.scenes.length+' scenes',body);node('p','This replaces the current draft and its undo history. Save your current project first. Local audio is validated before replacement.',body);},[['Cancel',closeDialog],['Open project',()=>{closeDialog();void runAsync(async signal=>{const staging=makeBank();try{for(const m of bundle.media){const actual=await staging.ingest(m.asset.id,m.asset.name,m.asset.mime,m.bytes,{signal});if(Math.abs(actual.durationMs-m.asset.durationMs)>20)throw Error('Audio duration differs from the saved take.');}signal.throwIfAborted();if(revision()!==origin)throw Error('Your draft changed while opening the project. It was not replaced.');stop();selectionTools?.clear();transport.destroy();const old=bank;bank=staging;store.replace(bundle.project);mountHost(project());selected={sceneId:bundle.project.scenes[0].id,kind:'captions',clipId:null,keyId:null};sound=false;loop=false;time=0;lastExport=revision();transport=makeTransport();transport.load(project());dirtyFields.clear();refresh();$('sound').textContent='Sound off';$('sound').setAttribute('aria-pressed','false');await old.destroy();message('Project reopened. Audio and all style tracks retained.');}catch(e){await staging.destroy();throw e;}});},true]]);
+  if(file.size>36*1024*1024)throw Error('Project files must be smaller than 36 MiB.');
+  const origin=revision(),bundle=await readProjectBundle(await file.text());
+  hostCheck(bundle.project);signal.throwIfAborted();
+  modal('Open this project?',body=>{
+    node('p',bundle.project.title+' · '+bundle.project.scenes.length+' scenes',body);
+    node('p','This replaces the current draft and its undo history. Save your current project first. Local audio is validated before replacement.',body);
+  },[['Cancel',closeDialog],['Open project',()=>{
+    closeDialog();
+    void runAsync(async signal=>{
+      const staging=makeBank();
+      try{
+        for(const m of bundle.media){
+          const actual=await staging.ingest(m.asset.id,m.asset.name,m.asset.mime,m.bytes,{signal});
+          if(Math.abs(actual.durationMs-m.asset.durationMs)>20)throw Error('Audio duration differs from the saved take.');
+        }
+        signal.throwIfAborted();
+        if(revision()!==origin)throw Error('Your draft changed while opening the project. It was not replaced.');
+        stop();selectionTools?.clear();transport.destroy();
+        const old=bank;bank=staging;store.replace(bundle.project);mountHost(project());
+        chooseScene(project().scenes[0],'captions');resetWorkspaceScroll();
+        sound=false;loop=false;time=0;lastExport=revision();
+        transport=makeTransport();transport.load(project());dirtyFields.clear();refresh();
+        $('loop').setAttribute('aria-pressed','false');
+        $('sound').textContent='Sound off';$('sound').setAttribute('aria-pressed','false');
+        await old.destroy();message('Project reopened. Audio and all style tracks retained.');
+      }catch(e){await staging.destroy();throw e;}
+    });
+  },true]]);
 });}
-function exportDialog(){if(!ensure())return;modal('Keep or share your work',body=>{node('p','Save project keeps all tracks, styles and local audio in a .director file. Subtitle files keep text and timing, not the visual theme.',body);node('p','Rendered video and interactive publishing are not available in this Studio build.',body).className='note';},[['Close',closeDialog],['VTT',()=>exportCC('vtt')],['SRT',()=>exportCC('srt')],['Voice WAV…',voiceMixDialog],['Save project',()=>{closeDialog();void save();},true]]);}
+function exportDialog(){if(!ensure())return;modal('Keep or share your work',body=>{node('p','Save project keeps title cards, logos, tracks, styles and local audio in a .director file. Subtitle files keep text and timing, not the visual theme.',body);node('p','Rendered video and interactive publishing are not available in this Studio build.',body).className='note';},[['Close',closeDialog],['VTT',()=>exportCC('vtt')],['SRT',()=>exportCC('srt')],['Voice WAV…',voiceMixDialog],['Save project',()=>{closeDialog();void save();},true]]);}
 function voiceMixDialog(){
   if(!ensure())return;
   const snapshot=store.snapshot(),current=sceneTimeline(snapshot.project).find(s=>s.id===selected.sceneId);
@@ -643,15 +823,65 @@ async function exportVoiceMix(snapshot,config){
 }
 function exportCC(format){try{const result=exportSubtitles(project(),{format});download(result.text,'walkthrough.'+format,'text/plain');message('Subtitle download started. Caption appearance is not included.');closeDialog();}catch(e){message(e.message,true);}}
 async function save(){await runAsync(async()=>{const snapshot=store.snapshot(),text=await saveProjectBundle(snapshot.project,bank);download(text,'walkthrough.director','application/x-dom-director');lastExport=snapshot.revision;$('revision').textContent='Revision '+revision()+(revision()===lastExport?' · exported':' · changes since export');message('Project download started. Check your downloads; this tab does not autosave.');});}
-function play(fromStart=false){if(!ensure())return;activeAudition?.stop();if(fromStart)seek(0);if(transport.inspect().state==='playing')stop();else void transport.play();}
-function selectKind(kind){if(!ensure())return;selectionTools?.clear();stop();selected.kind=kind;selected.clipId=null;selected.keyId=null;normalizeSelection();const c=selectedClip();if(c)seek(sceneTimeline(project()).find(s=>s.id===c.clip.sceneId).startMs+c.clip.startMs);refresh();}
+function resetLoop(){
+  if(!loop)return;
+  loop=false;transport.setLoop(null);$('loop').setAttribute('aria-pressed','false');
+}
+function play(fromStart=false){
+  if(!ensure())return;
+  activeAudition?.stop();
+  if(fromStart){resetLoop();seek(0);}
+  if(transport.inspect().state==='playing')stop();else void transport.play();
+}
+function selectKind(kind){
+  if(!ensure())return;
+  selectionTools?.clear();stop();selected.kind=kind;selected.clipId=null;selected.keyId=null;normalizeSelection();
+  const clip=selectedClip()?.clip;
+  if(clip||kind==='titleCard')seek(sceneTimeline(project()).find(s=>s.id===selected.sceneId).startMs+(clip?.startMs??0));
+  refresh();
+}
+function addSceneDialog(){
+  stop();
+  const snapshot=store.snapshot(),draft=snapshot.project;
+  modal('Add scene',body=>{
+    node('p','Show a logo, product name or tagline on a title card.',body);
+    const choices=node('div',undefined,body);choices.className='card-choices';
+    const error=node('p','',body);error.className='error';error.setAttribute('role','alert');
+    function insert(make,label){
+      try{
+        const {value,sceneId}=make();
+        commit(value,label,snapshot.revision,{focusScene:sceneId});
+        closeDialog();
+        const current=$('scene-list').querySelector('[aria-current=step]');
+        current.scrollIntoView({block:'nearest',inline:'nearest'});
+        revealPlayhead();
+        if(scene().titleCard){
+          $('card-heading').focus();$('card-heading').select();
+        }else current.focus({preventScroll:true});
+      }catch(e){error.textContent=e.message;error.scrollIntoView({block:'nearest'});}
+    }
+    for(const [position,label] of [['pre','Intro'],['post','Outro']]){
+      const pre=position==='pre',other=draft.scenes.at(pre?-1:0).titleCard;
+      const choice=button('',choices,()=>insert(()=>addTitleCard(draft,{position,...other}),'Add '+label.toLowerCase()),'add-'+position+'scene');
+      const icon=node('i','Aa',choice);icon.className='card-icon';icon.setAttribute('aria-hidden','true');
+      node('strong',label,choice);
+      node('span',pre?'Before the first scene':'After the last scene',choice);
+      if(other)node('span',pre?'Starts with a copy of the last card.':'Starts with a copy of the first card.',choice);
+    }
+    node('h3','App scene',body);
+    node('p','Choose a focus to insert after “'+scene().title+'”.',body);
+    for(const target of targets){
+      button(target.label,body,()=>insert(()=>addScene(draft,{afterId:selected.sceneId,target:target.id,title:target.label}),'Add scene')).className='clip-list-item';
+    }
+  },[['Cancel',closeDialog]]);
+}
 function changeSelection(work){act(()=>{work();refresh();});}
 function setup(){
   mountHost(project());
   transport=makeTransport();transport.load(project());
   selectionTools=createSelectionTools({document,snapshot:()=>store.snapshot(),active:()=>selected,
     setActive:value=>{selected=value;scope='clip';},ensure,stop,commit,refresh,message,modal,closeDialog,
-    selectSingle:selectClip,time:()=>time,resetLoop:()=>{loop=false;transport.setLoop(null);$('loop').setAttribute('aria-pressed','false');}});
+    selectSingle:selectClip,time:()=>time,resetLoop});
   ready=true;refresh();$('studio').dataset.ready='true';
   on($('try-controls'),'click',()=>{if(trying)setTrying(false);else if(ensure())setTrying(true);});
   on($('agent-draft'),'click',agentDraft);
@@ -668,11 +898,20 @@ function setup(){
   on($('seek'),'input',()=>{if(flush())seek(Number($('seek').value)*1000);});
   on($('sound'),'click',()=>act(()=>{sound=!sound;transport.setSound(sound);$('sound').textContent=sound?'Sound on':'Sound off';$('sound').setAttribute('aria-pressed',String(sound));message(!sound?'Silent preview.':$('studio').dataset.voice==='none'?'No audible takes on this timeline. Add a take in Voice.':'Sound enabled. Play prepares the selected takes.');}));
   on($('captions'),'click',()=>{cc=!cc;draw();});on($('motion'),'click',()=>{reduced=!reduced;app?.setReducedMotion(reduced);draw();});on($('canvas-zoom'),'change',()=>{viewZoom=Number($('canvas-zoom').value);draw();});
-  on($('loop'),'click',()=>act(()=>{const range=selectionTools.bounds();loop=!loop;transport.setLoop(loop?{startMs:range.startMs,endMs:range.endMs}:null);$('loop').setAttribute('aria-pressed',String(loop));}));
+  on($('loop'),'click',()=>act(()=>{
+    if(loop){resetLoop();return;}
+    const range=selected.kind==='titleCard'?sceneTimeline(project()).find(s=>s.id===selected.sceneId):selectionTools.bounds();
+    transport.setLoop({startMs:range.startMs,endMs:range.endMs});
+    loop=true;$('loop').setAttribute('aria-pressed','true');
+  }));
   for(const command of ['undo','redo'])on($(command),'click',()=>act(()=>restoreHistory(command)));
-  on($('add-scene'),'click',()=>act(()=>modal('Choose the new scene’s focus',body=>{for(const target of targets)button(target.label,body,()=>{try{const r=addScene(project(),{afterId:selected.sceneId,target:target.id,title:target.label});selectionTools?.clear();selected.sceneId=r.sceneId;selected.clipId=null;commit(r.value,'Add scene');seek(sceneTimeline(project()).find(s=>s.id===r.sceneId).startMs);closeDialog();}catch(e){message(e.message,true);}}).className='clip-list-item';},[['Cancel',closeDialog]])));
-  for(const [id,delta] of [['scene-up',-1],['scene-down',1]])on($(id),'click',()=>act(()=>commit(reorderScene(project(),selected.sceneId,delta),'Reorder scene')));
-  on($('scene-delete'),'click',()=>act(()=>commit(deleteScene(project(),selected.sceneId),'Delete scene')));
+  on($('add-scene'),'click',()=>act(addSceneDialog));
+  for(const [id,delta] of [['scene-up',-1],['scene-down',1]])on($(id),'click',()=>act(()=>commit(reorderScene(project(),selected.sceneId,delta),'Reorder scene',revision(),{focusScene:selected.sceneId})));
+  on($('scene-delete'),'click',()=>act(()=>{
+    const index=project().scenes.findIndex(s=>s.id===selected.sceneId);
+    const next=deleteScene(project(),selected.sceneId);
+    commit(next,'Delete scene',revision(),{focusScene:next.scenes[Math.max(0,index-1)].id});
+  }));
   on($('split'),'click',()=>act(()=>{if(selectionTools.size>1)throw Error('Select one clip before splitting.');const c=selectedClip()?.clip;if(!c)throw Error('Select a clip first.');const at=locate(project(),time);if(at.scene.id!==c.sceneId)throw Error('Place the playhead inside the clip.');commit(splitClip(project(),c.id,Math.round(at.timeMs)),'Split clip');}));
   on($('duplicate'),'click',()=>act(()=>selectionTools.size>1?selectionTools.duplicate():commit(duplicateClip(project(),selected.clipId),'Duplicate clip')));on($('delete-clip'),'click',()=>act(removeSelectedClip));
   on($('timeline-zoom'),'input',()=>{renderTimeline();draw();});on($('fit-timeline'),'click',()=>{$('timeline-zoom').value=String(Math.max(20,Math.min(180,Math.floor(($('timeline-scroll').clientWidth-165)/(duration(project())/1000)))));renderTimeline();draw();});

@@ -10,6 +10,8 @@ Show a workflow in a real web app, then let the viewer finish it. Direct camera 
 
 Studio is the creator-facing video-style workspace: a real-DOM canvas, scene rail, four timeline tracks and selected-item settings for **CC, Voice, Cursor and Camera**. Preview uses one transport. Caption styling, voice takes, cursor paths and camera keyframes remain independently editable. Open inspector sections stay open during edits; explicitly closing them is respected.
 
+Choose **Add scene → Intro** or **Outro** to [start or end with a title card](docs/studio-workspace.md#intro-and-outro-title-cards). Add a product logo, name and tagline, then adjust the colors and duration. Cards appear in preview and local video exports even with captions off.
+
 Save project downloads a `.director` file with the rich project and local audio. Open validates it before replacing the current draft. VTT/SRT exports preserve caption text and timing, not the visual theme. Save before refreshing; this build has no autosave.
 
 This checkout opens [Skyline flight and Bay Run](docs/marina-bay.md), two 42-second interactive tours of a hand-built Singapore waterfront. Watch a scene, fly the camera or steer the boat. Try waits for real input. Guide adds a pause between steps. Use `?example=earth` for [Earth Observatory](docs/earth-demo.md) and `?example=orbit` for the route dashboard. Existing projects open in the matching host.

@@ -8,7 +8,9 @@ The optional `@dom-director/studio/editing` entry provides validated project edi
 
 `addKeyframe`, `updateKeyframe`, and `deleteKeyframe` preserve stable identity and sorted source-time keys. A new key uses clip-relative time, converted through its motion source window. It initially copies the preceding key unless the caller supplies a sampled composition. Hosts should supply that sampled composition when inserting a key into an in-progress move to preserve the appearance. `addGesture` creates a visual cursor pulse only, never a DOM click.
 
-Scene and caption operations create valid IDs, reject overlaps, and enforce the existing project budgets. New scenes use references supplied by the integrating host, or reuse the preceding scene’s first camera reference when the option is omitted; no sample-specific reference is introduced. These helpers do not authorize a reference merely because its syntax is valid.
+Scene and caption operations create valid IDs, reject overlaps and enforce the existing project budgets. `addScene` uses a reference supplied by the integrating host or reuses the preceding scene’s first camera reference when available. Supply a focus explicitly after a title card. These helpers do not authorize a reference merely because its syntax is valid.
+
+`addTitleCard` inserts an [intro or outro](studio-workspace.md#intro-and-outro-title-cards) without a host target. `updateTitleCard` changes its text, colors or static logo. Both return the validated project for the caller to commit. See the [editing example and data format](../packages/studio/README.md#intro-and-outro-title-cards).
 
 ## Import and voice replacement
 
@@ -18,4 +20,4 @@ Scene and caption operations create valid IDs, reject overlaps, and enforce the 
 
 ## Verification
 
-Fourteen editing tests cover style isolation, lock checks, stable keyframe identity, gesture safety, scene round-trips, overlap refusal, cross-scene subtitle imports, longer/shorter take proposals, and complete undo. Run `node --test packages/studio/test/*.test.js`. Packed consumer checks cover the editing subpath and its TypeScript declaration. Browser integration is a separate implementation slice.
+Editing tests cover style isolation, lock checks, stable keyframe identity, gesture safety, title cards, scene round-trips, overlap refusal, cross-scene subtitle imports, longer/shorter take proposals and complete undo. Run `node --test packages/studio/test/*.test.js`. Packed consumer checks cover the editing subpath and its TypeScript declaration.
