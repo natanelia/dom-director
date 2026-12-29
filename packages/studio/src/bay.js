@@ -2,6 +2,10 @@ import {freezeData} from '@dom-director/core/data';
 import {STUDIO_VERSION, CAPTION_THEME, CURSOR_THEME, requireProject} from './project.js';
 
 const DURATION = 7000;
+// Vary the emphasis by control size. The pullback lands on the second
+// phrase in both the editable project and the public Watch tour.
+const zoom = {orbit:1.42, zoom:1.58, museum:1.46, labels:1.54, night:1.45, home:1.5,
+  throttle:1.52, steer:1.44, boost:1.56, view:1.5, assist:1.52, finish:1.4};
 
 // The split follows the second spoken phrase in each prepared English take.
 // Keep titles, action prompts, the transport and the editable cut in sync.
@@ -10,6 +14,7 @@ function story(kind, steps) {
     const id = 'bay.' + kind + '.' + control;
     return {
       id, target: id, control, title, instruction, durationMs: DURATION,
+      camera: {startMs:550, focusMs:1450, releaseMs:Math.round(split * .65), zoom:zoom[control]},
       text: first + ' ' + second,
       captions: [
         {startMs: 0, endMs: split, text: first},
@@ -77,20 +82,29 @@ export function createBaySample(kind = 'sky', {narrated = true} = {}) {
   const common = (s, track) => ({id: track + '.' + s.id, sceneId: s.id, startMs: 0, durationMs: s.durationMs});
   const track = (id, kind, name, clips) => ({id, kind, name, clips, enabled: true, locked: false});
   const key = (id, atMs, target) => ({id, atMs, target, x: 0, y: 0, easing: 'gentle'});
-  // The 3D host supplies the flight path from scene-local time. The Studio
-  // camera frames the whole interface. Editors may still crop or pan over it.
+  // Studio and video share a fixed 960 × 540 canvas. Pan the overview
+  // toward the control's corner so the rest of its panel stays in shot.
   const [overview, world] = BAY_TARGETS[kind];
-  const camera = steps.map(s => ({
-    ...common(s, 'camera'), offsetMs: 0,
-    keys: [{...key('frame.' + s.id, 0, overview.id), zoom: 1}],
-  }));
+  const camera = steps.map(s => {
+    const {startMs, focusMs, releaseMs, zoom} = s.camera;
+    const right = ['labels','night','throttle','boost'].includes(s.control);
+    const top = ['museum','view','assist','finish'].includes(s.control);
+    const pan = 1 - 1 / zoom;
+    const wide = (id, at) => ({...key(id + s.id, at, overview.id), zoom:1, easing:'overview'});
+    const close = (id, at) => ({...wide(id, at), zoom,
+      x:(right ? 1 : -1) * 440 * pan, y:(top ? -1 : 1) * 245 * pan});
+    return {...common(s, 'camera'), offsetMs:0, keys:[
+      wide('frame.', 0), wide('start.', startMs), close('focus.', focusMs),
+      close('hold.', releaseMs), wide('reveal.', s.captions[1].startMs),
+    ]};
+  });
   const cursor = steps.map(s => ({
     ...common(s, 'cursor'), durationMs: 2600, offsetMs: 0,
     keys: [
       {...key('from.' + s.id, 0, world.id), curve: 0},
-      {...key('to.' + s.id, 950, s.target), curve: 25},
+      {...key('to.' + s.id, s.camera.focusMs, s.target), curve: 25},
     ],
-    gestures: [{id: 'click.' + s.id, atMs: 1450, kind: 'click'}],
+    gestures: [{id: 'click.' + s.id, atMs: s.camera.focusMs, kind: 'click'}],
   }));
   const voice = steps.map((s, i) => ({
     ...common(s, 'voice'), assetId: assets[i]?.id ?? null, script: s.text,

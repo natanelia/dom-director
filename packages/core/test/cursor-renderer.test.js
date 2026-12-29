@@ -5,7 +5,7 @@ import {createTargetRegistry} from '../src/targets.js';
 
 const cue=(id,target,atMs=0,durationMs=600,extra={})=>({id,target,kind:'cursor',gesture:'point',atMs,durationMs,endMs:atMs+durationMs,...extra});
 const pan=(id,target,durationMs=1200)=>({id,target,kind:'camera',atMs:0,durationMs,endMs:durationMs,minScale:.1,maxScale:3,paddingPx:24});
-function fixture(scenes={a:{durationMs:1200,cues:[cue('point.a','a')]},b:{durationMs:1200,cues:[cue('point.b','b',0,1200)]}},extraTargets={}){
+function fixture(scenes={a:{durationMs:1200,cues:[cue('point.a','a')]},b:{durationMs:1200,cues:[cue('point.b','b',0,1200)]}},extraTargets={},projectCamera){
   // Only the DOM boundary is mocked. Target validation, geometry caching and
   // the complete renderer execute together, including completed-visit caches.
   class Element{
@@ -19,7 +19,7 @@ function fixture(scenes={a:{durationMs:1200,cues:[cue('point.a','a')]},b:{durati
   const scene=new Element(doc),overlay=new Element(doc),state={...points,available:Object.fromEntries(ids.map(id=>[id,true])),reads:Object.fromEntries(ids.map(id=>[id,0]))};
   const surface={scene,overlay,kind:'managed',pose:{x:0,y:0,scale:1},revision:0,subscribe:()=>()=>{},apply(pose){this.pose=pose;},snapshot:()=>({origin:{x:0,y:0},box:{x:0,y:0,width:800,height:600},bounds:[]})};
   const registry=createTargetRegistry(Object.fromEntries(ids.map(id=>[id,{label:id,bounds(){state.reads[id]++;return {width:20,height:20,...state[id],space:'scene',visible:state.available[id]};}}])));
-  const renderer=createRenderer(surface,registry),plan={script:{targets:Object.fromEntries(ids.map(id=>[id,{ref:id}])),defaults:{easing:'gentle'}},scenes};
+  const renderer=createRenderer(surface,registry,projectCamera),plan={script:{targets:Object.fromEntries(ids.map(id=>[id,{ref:id}])),defaults:{easing:'gentle'}},scenes};
   const pointers=()=>overlay.children[0].children.filter(node=>node.dataset.kind==='cursor');
   const point=()=>{const node=pointers()[0];if(!node)return null;const [,x,y]=node.style.transform.match(/translate\(([^p]+)px, ([^p]+)px\)/u);return {x:Number(x),y:Number(y)};};
   return {state,renderer,registry,point,pointers,surface,
@@ -245,4 +245,24 @@ test('a gap without a travel cue never looks up a future target before its autho
   for(const time of [0,300,899])visible(f.render('b',time));
   assert.equal(f.state.reads.b,reads,'no speculative future geometry read');
   assert.throws(()=>f.render('b',900),error=>error.diagnostic.code==='TARGET_HIDDEN');f.renderer.destroy();
+});
+
+test('display projection moves the camera and pointer together without compounding on replay',()=>{
+  const scenes={
+    a:{durationMs:1200,cues:[pan('zoom','a'),cue('point.a','a')]},
+    b:{durationMs:1200,cues:[cue('point.b','b',0,1200)]},
+  };
+  const project=(camera,box)=>({x:box.width/10,y:0,scale:(camera.scale+1)/2});
+  for(const warm of [true,false]){
+    const f=fixture(scenes,{},project);
+    if(warm)near(f.render('a',1200),{x:300,y:220});
+    near(f.render('b',0),{x:300,y:220});
+    assert.deepEqual(f.surface.pose,{x:80,y:0,scale:2});
+    assert.equal(f.render('a',1100,{reduced:true}),null);
+    assert.deepEqual(f.surface.pose,{x:0,y:0,scale:1});
+    f.renderer.destroy();
+  }
+  const invalid=fixture(scenes,{},()=>({x:0,y:0,scale:NaN}));
+  assert.throws(()=>invalid.render('a',0),error=>error.diagnostic.code==='INVALID_POSE');
+  invalid.renderer.destroy();
 });

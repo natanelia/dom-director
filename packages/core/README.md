@@ -25,6 +25,8 @@ The host supplies an intentional, initially untransformed wrapper inside a clipp
 
 Camera motion resolves with `completed`, `interrupted` or `destroyed`; malformed input throws `DirectorError`. An AbortSignal cancels a shot without undoing host actions. Reduced motion restores the non-moving overview. Camera focus does not steal keyboard focus.
 
+A managed host can pass a synchronous `projectCamera(camera, box)` function to `createDirector` to adapt the sampled pose to the current safe rectangle. Return a finite `{x, y, scale}` with positive scale. Keep it pure and cheap. It can also run for the previous scene’s cursor departure. The scene, pointer and highlights use the resulting pose together. The timeline retains its original coordinates for replay and resize. Reduced motion and overlay-only mode bypass the function. This hook belongs to trusted host code and cannot be supplied in a Tour.
+
 ## Data-only scripts and playback
 
 `compile(jsonTextOrPlainObject)` returns a frozen plan or bounded diagnostics. It validates the canonical schema, resolves narration anchors, checks graph reachability and visual-track conflicts, and never resolves targets or fetches assets. `preview` exposes planned scenes and requested capabilities without copying action arguments.

@@ -60,6 +60,26 @@ export function earthLabelOpacity(steps, index, timeMs) {
   return opacity;
 }
 
+// Keep the camera inside a full-bleed scene. Reduce both zoom and travel
+// together on narrow or short stages, including landscape phones.
+export function bayCamera({x, y, scale}, {width, height}) {
+  const room = Math.min((width - 400) / 560, (height - 410) / 130);
+  const strength = .4 + .6 * Math.max(0, Math.min(1, room));
+  const extra = (scale - 1) * strength;
+  const pan = (offset, size) => Math.max(-size * extra, Math.min(0, offset * strength));
+  return {x:pan(x, width), y:pan(y, height), scale:1 + extra};
+}
+
+function watchCamera({id, target, camera, captions}) {
+  const {startMs, focusMs, releaseMs, zoom} = camera;
+  return [
+    {id:'close.' + id, kind:'camera', at:startMs, durationMs:focusMs - startMs,
+      target, paddingPx:0, maxScale:zoom, easing:'overview'},
+    {id:'reveal.' + id, kind:'camera', at:releaseMs, durationMs:captions[1].startMs - releaseMs,
+      reset:true, easing:'overview'},
+  ];
+}
+
 /** A Watch film is random-access. Practice adds real, host-owned conditions.
  * Both modes retain a declaration for entering the isolated Try fixture. */
 export function createBayTour(kind, steps, catalog, practice = false) {
@@ -81,10 +101,12 @@ export function createBayTour(kind, steps, catalog, practice = false) {
         cues: step.captions.map((cue, i) => ({id:'speech.' + step.id + '.' + i, ...cue})),
       },
       cues: [
-        // Hold the establishing shot before a control is framed. At time
-        // zero the public cover has no visible or focusable game controls.
-        {id: 'cursor.' + step.id, kind: 'cursor', at: 250, durationMs: 700, target: step.target, gesture: 'point'},
-        {id: 'focus.' + step.id, kind: 'highlight', at: 950, durationMs: 1650, target: step.target, style: 'outline'},
+        // Keep the whole interface available during hands-on lessons.
+        ...(practice ? [] : watchCamera(step)),
+        {id: 'cursor.' + step.id, kind: 'cursor', at:step.camera.startMs,
+          durationMs:step.camera.focusMs - step.camera.startMs, target:step.target, gesture:'point'},
+        {id: 'focus.' + step.id, kind: 'highlight', at:step.camera.focusMs,
+          durationMs:2600 - step.camera.focusMs, target:step.target, style:'outline'},
         ...(practice ? [{
           id: 'try.' + step.id, kind: 'gate', at: 1800, conditionRef: step.id,
           timeoutMs: 180000, onTimeout: 'pause', instruction: step.instruction,

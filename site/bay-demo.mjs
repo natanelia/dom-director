@@ -4,7 +4,7 @@ import {addPreview} from './bay/graphics.mjs';
 import {sampleShot} from './bay/shots.mjs';
 import {createBayApp} from './bay/game.mjs';
 import {bindPlayer, preparedNarration, renderPosition, renderTransport, scrollToDemo} from './player-view.mjs';
-import {timeline, createBayTour} from './model.mjs';
+import {timeline, createBayTour, bayCamera} from './model.mjs';
 
 const $ = id => document.getElementById(id);
 const modes = ['watch', 'try', 'guide'];
@@ -94,6 +94,9 @@ export function mountBayDemo(kind) {
     // Motion preferences must no longer resample the directed camera.
     game.releaseShot();
     result(director.pause());
+    // The paused frame can be a close-up. Reproject it immediately even
+    // when the game is idle and has no further drawing work.
+    director.registry.invalidate();
     render(true);
   }
   const game = createBayApp({
@@ -108,6 +111,10 @@ export function mountBayDemo(kind) {
       }
       render(true);
     },
+  });
+  // Keyboard navigation can reach controls outside the current crop.
+  on($('scene'), 'focusin', event => {
+    if (!cover && event.target.matches(':focus-visible')) handoff();
   });
   const initial = game.getState();
   const fresh = revision => ({state: initial, completed: new Set(), revision});
@@ -141,6 +148,7 @@ export function mountBayDemo(kind) {
   });
   const narration = preparedNarration(film.assets);
   director = createDirector({
+    projectCamera: (camera, box) => manual ? {x:0, y:0, scale:1} : bayCamera(camera, box),
     surface: {viewport:stage, scene:$('scene'), overlay:$('sdk-overlay')}, guidance,
     targets: Object.fromEntries(Object.entries(game.targets).map(([id, element]) => [id, () => element])),
     narration,
@@ -166,7 +174,7 @@ export function mountBayDemo(kind) {
     if (!cover && watch && !manual && !busy) {
       game.showShot(step.id, state.timeMs, step.durationMs, state.status === 'playing');
     }
-    const pointing = started && !manual && state.timeMs < 2600 && state.status !== 'completed';
+    const pointing = started && !manual && state.timeMs >= step.camera.startMs && state.timeMs < 2600 && state.status !== 'completed';
     if ($('sdk-overlay').hidden === pointing) $('sdk-overlay').hidden = !pointing;
     const now = performance.now();
     if (!force && now-lastUi < 70 && stage.dataset.reducedMotion === String(state.reducedMotion)) return;

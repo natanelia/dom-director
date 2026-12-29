@@ -1,4 +1,4 @@
-import {IDENTITY,interpolate} from './geometry.js';
+import {IDENTITY,interpolate,pose} from './geometry.js';
 import {requireValue} from './errors.js';
 import {createGeometryCache} from './targets.js';
 import {sampleVisual,neededTargets,clientBounds} from './visual.js';
@@ -14,7 +14,7 @@ function highlightClip(target, {origin, box}) {
 }
 
 /** One owned overlay subtree; all text is textContent, never executable markup. */
-export function createRenderer(surface,registry){
+export function createRenderer(surface,registry,projectCamera){
   const doc=surface.scene.ownerDocument,win=doc.defaultView,root=doc.createElement('div'),nodes=new Map();
   for(let ancestor=surface.overlay;ancestor;ancestor=ancestor.parentElement){
     const css=win.getComputedStyle(ancestor);
@@ -60,10 +60,15 @@ export function createRenderer(surface,registry){
       }
       const ids=refs.map(alias=>plan.script.targets[alias].ref),measurement=cache.measure(ids),bounds=Object.create(null);
       for(const alias of refs)bounds[alias]=measurement.bounds[plan.script.targets[alias].ref];
+      // Keep authored poses in the visit cache. Project only for display,
+      // including the previous pointer's departure in the current viewport.
+      const display=projectCamera&&cursorEnabled
+        ? camera=>pose(projectCamera({...camera},{...measurement.box}))
+        : camera=>camera;
       let initial=IDENTITY,initialCursor=null,result,cursor;
       for(const visit of snapshot.path){
         const scene=plan.scenes[visit.sceneId],current=visit.visitId===snapshot.visitId,time=current?snapshot.timeMs:scene.durationMs;
-        const departure=cursorAnchor(initialCursor,initial,measurement.box);
+        const previous=initial;
         // Completed visits do not require targets from a previous route to remain mounted.
         if(!current&&endpoints.has(visit.visitId))initial=endpoints.get(visit.visitId);
         else{
@@ -73,6 +78,7 @@ export function createRenderer(surface,registry){
           if(!current&&scene.cues.some(cue=>cue.kind==='camera'))endpoints.set(visit.visitId,{...initial});
         }
         if(!current&&cursorEndings.has(visit.visitId)){initialCursor=cursorEndings.get(visit.visitId);continue;}
+        const departure=initialCursor?cursorAnchor(initialCursor,display(previous),measurement.box):null;
         let retained=cursorHistory.get(visit.visitId);if(!retained){retained=new Map();cursorHistory.set(visit.visitId,retained);}
         cursor=sampleCursor(scene,time,bounds,{initial:departure,preset:plan.script.defaults?.easing||'gentle',retained,reduced:!cursorEnabled});initialCursor=cursor.endpoint;
         for(const [id,point]of cursor.destinations)retained.set(id,point);
@@ -91,11 +97,12 @@ export function createRenderer(surface,registry){
       }
       lastRevision=revision;lastVisit=snapshot.visitId;lastTime=snapshot.timeMs;lastPose=result.camera;
       // All geometry reads finished before any transform/overlay writes.
-      surface.apply(result.camera);
       if(snapshot.timeMs>=plan.scenes[snapshot.sceneId].durationMs){
         if(plan.scenes[snapshot.sceneId].cues.some(cue=>cue.kind==='camera'))endpoints.set(snapshot.visitId,{...result.camera});
         if(cursorEnabled)cursorEndings.set(snapshot.visitId,initialCursor);
       }
+      result.camera=display(result.camera);
+      surface.apply(result.camera);
       const visible=new Set();
       for(const cue of result.overlays){
         if(cue.kind==='cursor')continue;
