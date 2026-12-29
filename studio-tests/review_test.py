@@ -25,17 +25,16 @@ from timing_link_accessibility_test import StudioTimingLinkAccessibilityTests
 # staged/public runner use this same inventory, including the canvas and Earth
 # regressions. Only methods defined on each class belong to the focused suite.
 GROUPS = {
-    'earth': (EarthDemoTests,),
-    'projects': (StudioBayTests, StudioBriefTests, StudioEarthTests),
-    'editing': (
-        StudioSceneDuplicationTests, StudioCaptionSearchTests, StudioAppearanceTests,
-        StudioSelectionTests, StudioReviewTests, StudioCanvasTests, StudioKeyframeTests,
-        StudioTimelineTests,
-    ),
-    'media': (
+    'earth': (EarthDemoTests, StudioEarthTests),
+    'bay': (StudioBayTests, StudioBriefTests, StudioVideoHandoffTests),
+    'player': (
         StudioVoiceMixTests, StudioVoiceAuditionTests, StudioVoiceImpactTests,
-        StudioTimingLinkTests, StudioTimingLinkAccessibilityTests, StudioVideoHandoffTests,
-        StudioAudioExportTests,
+        StudioAudioExportTests, StudioCaptionSearchTests,
+    ),
+    'editing': (
+        StudioSceneDuplicationTests, StudioAppearanceTests, StudioSelectionTests,
+        StudioReviewTests, StudioCanvasTests, StudioKeyframeTests, StudioTimelineTests,
+        StudioTimingLinkTests, StudioTimingLinkAccessibilityTests,
     ),
 }
 

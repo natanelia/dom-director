@@ -10,16 +10,19 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
           python-version: '3.13'
-      - run: |
-          bash tools/install_site_tools.sh
+      - name: Prepare narration with the pinned Linux encoder
+        run: |
+          python3 -m pip install --disable-pip-version-check --only-binary=:all: --no-deps --require-hashes -r .github/requirements-site.txt
+          mkdir "$RUNNER_TEMP/encoder"
+          ln -s "$(python3 -c 'import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())')" "$RUNNER_TEMP/encoder/ffmpeg"
           python3 tools/build_runtime.py
-          python3 tools/build_site.py
+          PATH="$RUNNER_TEMP/encoder:$PATH" python3 tools/build_site.py
       - name: Share only the allowlisted build, including .nojekyll
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
@@ -37,26 +40,27 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [earth, projects, bay, player, editing, media]
-        browser: [chromium, firefox, webkit]
+        # Share each browser install between a site suite and its Studio group.
+        suite: [earth, bay, player, editing]
+        browser: [webkit, firefox, chromium]
         include:
-          - {browser: chromium, suite: sample}
           - {browser: chromium, suite: export}
           - {browser: chromium, suite: review}
     env:
       BROWSER_ENGINE: ${{ matrix.browser }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
           python-version: '3.13'
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
         with:
           name: staged-site
           path: site-dist/
-      - run: bash tools/install_test_browser.sh
+      - id: browser
+        run: bash tools/install_test_browser.sh
 
       - name: Exercise the SDK, agent and project subpath against this checkout
         if: matrix.suite == 'player'
@@ -78,13 +82,13 @@ jobs:
             MarinaBayTests.test_real_webgl_postprocessing_shadow_cache_and_partial_setup_cleanup
 
       - name: Exercise Studio editing, startup and repeated disclosure
-        if: matrix.suite == 'projects'
+        if: matrix.suite == 'editing'
         run: |
           python3 studio-tests/browser_test.py
           python3 studio-tests/startup_browser_test.py
           python3 studio-tests/disclosure_test.py
       - name: Exercise focused Studio and Earth journeys
-        if: contains(fromJSON('["earth","projects","editing","media"]'), matrix.suite)
+        if: "!cancelled() && steps.browser.outcome == 'success' && matrix.suite != 'review' && matrix.suite != 'export'"
         env:
           STUDIO_REVIEW_GROUP: ${{ matrix.suite }}
         run: python3 studio-tests/review_test.py
@@ -105,17 +109,18 @@ jobs:
         run: python3 studio-tests/accessibility.py
 
       - name: Prepare local rendering tools
-        if: matrix.suite == 'export' || matrix.suite == 'sample'
+        id: renderer
+        if: matrix.suite == 'export'
         run: |
           bash tools/install_site_tools.sh
           python3 tools/build_runtime.py
-          mkdir -p node_modules/@dom-director
+          mkdir -p node_modules/@dom-director video-results
           ln -s ../../packages/core node_modules/@dom-director/core
       - name: Verify rendered frames and audio parity
         if: matrix.suite == 'export'
         run: python3 studio-tests/video_export_test.py
       - name: Render the complete narrated sample at 720p
-        if: matrix.suite == 'sample'
+        if: "!cancelled() && steps.renderer.outcome == 'success'"
         run: python3 tools/render_video.py --sample --output video-results/complete-demo.mp4 --width 1280 --fps 30
 
       - name: Preserve synthetic diagnostics, audit reports and videos

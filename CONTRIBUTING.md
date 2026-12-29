@@ -22,7 +22,9 @@ BASE_SHA=$(git merge-base origin/main HEAD) GITHUB_OUTPUT=/dev/stdout python3 to
 | Site application | Models and staged site, plus the Bay benchmark for `site/bay/` |
 | Prototype source | Models, prototype browsers and staged site |
 
-The [staged site checks](.github/workflows/site-checks.yml) share one `staged-site` artifact. Pair it with the same checkout for reproduction. The player jobs check the exact manifest and exercise playback at a project subpath. Studio's focused journeys run in four groups. For example, run `STUDIO_REVIEW_GROUP=editing python3 studio-tests/review_test.py` for the editing and canvas cases. Omit the variable for all groups. The startup and repeated disclosure regressions run alongside the baseline Studio journeys. Chromium also runs the automated audits, video acceptance and complete sample render.
+The [staged site checks](.github/workflows/site-checks.yml) share one `staged-site` artifact. Pair it with the same checkout for reproduction. The player jobs check the exact manifest and exercise playback at a project subpath. The fixture uses a [pinned Linux FFmpeg wheel](.github/requirements-site.txt) to prepare the Orbit narration. Pages and video export use Ubuntu FFmpeg. Different encoder builds can produce different MP3 bytes. Each staged artifact is verified against its own manifest.
+
+Each browser runs four groups. Earth covers the globe, Bay covers both tours and project handoff, player covers the SDK, agent, captions and voice, and editing covers the editor, canvas, startup and disclosure. To run just the focused Studio journeys for one group, use `STUDIO_REVIEW_GROUP=editing python3 studio-tests/review_test.py`. Omit the variable for all groups. Chromium also runs the automated audits, video acceptance and complete sample render.
 
 ## Fast checks
 
